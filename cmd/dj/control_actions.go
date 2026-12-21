@@ -4,6 +4,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 )
 
 func (m model) applyControlAction(
@@ -124,14 +125,21 @@ func (m model) applyControlAction(
 
 		m = m.leaveCommandMode()
 		m.ListeningHistoryOpen = true
+		m.ListeningHistoryFilter = 0
 		m.ListeningHistoryOffset = 0
 
+		return m, nil
+
+	case controls.ActionPlaybackInspector:
+		m = m.leaveCommandMode()
+		m.PlaybackInspectorOpen = true
+		m.PlaybackInspectorOffset = 0
 		return m, nil
 
 	case controls.ActionOpenStationHealth:
 		m = m.leaveCommandMode()
 		m.StationHealthOpen = true
-		m.StationHealthOffset = 0
+		m.StationHealthIndex = 0
 		return m, nil
 
 	case controls.ActionToggleLyrics:
@@ -146,16 +154,14 @@ func (m model) applyControlAction(
 
 		if m.StationHistory.CanBack() {
 
-			tune, ok :=
-				m.StationHistory.Back()
+			history := m.StationHistory
+			tune, ok := history.Back()
 
 			if !ok {
 				return m, nil
 			}
 
-			m = m.tuneHistory(
-				tune,
-			)
+			m = m.tuneHistory(tune, history)
 
 			m = m.leaveCommandMode()
 
@@ -171,16 +177,14 @@ func (m model) applyControlAction(
 
 		if m.StationHistory.CanForward() {
 
-			tune, ok :=
-				m.StationHistory.Forward()
+			history := m.StationHistory
+			tune, ok := history.Forward()
 
 			if !ok {
 				return m, nil
 			}
 
-			m = m.tuneHistory(
-				tune,
-			)
+			m = m.tuneHistory(tune, history)
 
 			m = m.leaveCommandMode()
 
@@ -190,6 +194,35 @@ func (m model) applyControlAction(
 		m = m.nextStation()
 		m = m.leaveCommandMode()
 
+		return m, nil
+
+	case controls.ActionTakeMeSideways:
+		m = m.leaveCommandMode()
+		current, found := m.CurrentStation()
+		if !found || !m.ActiveIntent.Active() {
+			m.PlaybackStatus = "Start a vibe, mood, or genre to take a sideways turn."
+			return m, nil
+		}
+		station, ok := radio.ChooseSideways(*current, m.StationHistory, radio.ChooseOptions{
+			RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: m.FailedStationIDs,
+		})
+		if !ok {
+			m.PlaybackStatus = "No available station in a different genre at similar energy."
+			return m, nil
+		}
+		m, _ = m.loadStation(station)
+		return m, nil
+
+	case controls.ActionStopPlayback:
+		m = m.leaveCommandMode()
+		if err := m.Player.Stop(); err != nil {
+			m.PlaybackStatus = err.Error()
+			return m, nil
+		}
+		m = m.clearLoadedPlayback()
+		m.LastPlayback = playbackSnapshot{IsIdle: true}
+		m.ActiveIntent = radio.Intent{}
+		m.FailedStationIDs = nil
 		return m, nil
 
 	case controls.ActionTogglePause:

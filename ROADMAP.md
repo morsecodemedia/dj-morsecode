@@ -14,8 +14,12 @@ DJ MorseCode currently provides:
 - mood, genre, and vibe-based station discovery
 - browser-style station back/forward navigation
 - cross-session listening history for confirmed station tunes, qualified radio tracks, and curated media
-- persistent station health warnings in the Info menu
+- persistent station health warnings, recent outcomes, and retry in the Info menu
 - persistent favorite stations and a recent listening preview on Home
+- day-grouped listening history with entry-type filters
+- a live playback and metadata inspector
+- user-managed station configuration and reviewed local M3U imports
+- Take Me Sideways detours and history-based station return notes
 - provider-neutral source identity and provenance
 - M3U playlist parsing and station proposals
 - curated YouTube media playback
@@ -38,7 +42,6 @@ Listening history is intentionally separate from browser-style station navigatio
 
 Future work includes:
 
-- filtering and grouping
 - source and provenance display
 - session summaries
 - listening intelligence
@@ -59,7 +62,7 @@ Move toward less obvious selections, deep cuts, and musical neighborhoods outsid
 
 ### Take Me Sideways
 
-Keep similar energy while moving into a different genre.
+Available during programmed listening. Take a one-station detour into another genre within one energy point and resume the original intent on the next selection.
 
 ### Cool It Down
 
@@ -90,7 +93,7 @@ The DJ should learn without turning listening into configuration work.
 
 ## Station Health
 
-Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning.
+Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning. Select a flagged station to inspect its latest outcomes and press Enter to retry.
 
 Future work may include review and rehabilitation of persistently unreliable stations. Use the recorded tune outcomes to support those decisions.
 
@@ -98,7 +101,7 @@ Future work may include review and rehabilitation of persistently unreliable sta
 
 Inspired by VH1 Pop-Up Video.
 
-Occasionally surface small pieces of context without interrupting playback.
+Now Playing can briefly show how long it has been since a station was last heard. Other short contextual notes are future work.
 
 ### Examples:
 
@@ -171,13 +174,11 @@ The lyrics panel should default to hidden while still exposing whether lyrics ar
 
 Potential station-catalog improvements include:
 
-- user-managed station configuration
-- user-managed M3U catalog configuration
+- refreshing configured M3U feeds
 - multiple endpoints per station
 - preferred codec/quality selection
 - endpoint failover
 - catalog health tooling
-- persistent imported catalogs
 
 ## Catalog Intelligence
 
@@ -224,9 +225,7 @@ Future ingestion sources may include:
 
 Observation History provides raw runtime evidence, but debugging should not require exiting DJ MorseCode or adding temporary logging.
 
-Add a live, read-only playback and metadata inspector under the Info controls.
-
-Useful diagnostic state includes:
+The live, read-only inspector is available under Info with `p`. It includes:
 
 - current mpv path
 - idle state
@@ -234,13 +233,13 @@ Useful diagnostic state includes:
 - raw mpv metadata
 - normalized playback metadata
 - source media identity and provenance
-- current and pending station identity
-- resolved station identity
+- requested and confirmed playback entries
+- latest station tune outcome
 - track identity
 - enrichment status and provider
 - lyric state and lookup duration
 
-The inspector should update through the normal application tick and must not become another state machine.
+The inspector uses the playback snapshot from the normal application tick.
 
 ## Interface
 
@@ -250,11 +249,9 @@ Station Health on Home is deferred. The Station Health view is available through
 
 Additional interface work includes:
 
-- live playback and metadata inspector
-- DJ Notes
+- additional DJ Notes
 - optional Follow Mode
 - broader UI cleanup
-- history filtering and grouping
 
 It should still feel like another pane in tmux rather than another application.
 
@@ -279,8 +276,7 @@ Every feature should still make someone smile.
   → review and rehabilitation for persistently unreliable stations
 
 ### TODO: Catalog evolution
-  → stations become data rather than compiled Go
-  → user-managed M3U catalogs
+  → refreshed M3U feeds
   → assisted URL/homepage importer
   → taxonomy-constrained LLM classification
   → review/provenance workflow
@@ -289,13 +285,11 @@ Every feature should still make someone smile.
   → Keep Cookin'
   → Surprise Me
   → Go Deeper
-  → Take Me Sideways
   → Go Harder
   → Cool It Down
   → Encore
 
 ### TODO: Experience/UI
-  → DJ Notes
-  → live playback/metadata debug inspector
+  → additional DJ Notes
   → optional Follow Mode
   → broader UI cleanup

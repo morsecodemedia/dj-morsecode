@@ -41,6 +41,12 @@ func Resolve(
 
 		switch key {
 
+		case "s":
+			return ActionStopPlayback
+
+		case "x":
+			return ActionTakeMeSideways
+
 		case "b":
 			return ActionBack
 
@@ -106,6 +112,9 @@ func Resolve(
 	case ModeInfo:
 
 		switch key {
+
+		case "p":
+			return ActionPlaybackInspector
 
 		case "o":
 			return ActionOpenObservations

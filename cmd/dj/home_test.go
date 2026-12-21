@@ -172,8 +172,13 @@ func TestHomePreviewsSavedListeningHistory(t *testing.T) {
 
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
 	full := next.(model)
-	if !full.ListeningHistoryOpen || !strings.Contains(full.View(), "older-station") {
+	if !full.ListeningHistoryOpen || !strings.Contains(full.View(), "older-station") || !strings.Contains(full.View(), start.Local().Format("2006-01-02")) {
 		t.Fatal("h on Home did not open the full history")
+	}
+	next, _ = full.Update(tea.KeyMsg{Type: tea.KeyTab})
+	filtered := next.(model).View()
+	if !strings.Contains(filtered, "Filter Stations") || strings.Contains(filtered, "Curated Song") || strings.Contains(filtered, "Radio Song") {
+		t.Fatalf("unexpected station-only history: %s", filtered)
 	}
 	next, _ = full.Update(tea.KeyMsg{Type: tea.KeyEscape})
 	if !strings.Contains(next.(model).View(), "RECENT LISTENING") {

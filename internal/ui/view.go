@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
-	"github.com/morsecodemedia/dj-morsecode/internal/history"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
@@ -336,76 +334,6 @@ func RenderGenrePicker(
 
 	return s.String()
 
-}
-
-func RenderListeningHistory(
-	entries []history.Entry,
-	width int,
-	status string,
-) string {
-
-	if width == 0 {
-		width = 72
-	}
-
-	var s strings.Builder
-
-	s.WriteString(Divider(width))
-	s.WriteString("\n\n")
-
-	s.WriteString(Center(
-		Header.Render("HISTORY"),
-		width,
-	))
-
-	s.WriteString("\n\n")
-	s.WriteString(Divider(width))
-	s.WriteString("\n\n")
-
-	if len(entries) == 0 {
-
-		s.WriteString(
-			Artist.Render(
-				"No listening history yet.",
-			),
-		)
-
-	} else {
-
-		for _, entry := range entries {
-
-			label := listeningEntryLabel(entry)
-
-			if label == "" {
-				continue
-			}
-
-			timestamp :=
-				entry.PlayedAt.Format(
-					"2006-01-02 15:04:05",
-				)
-
-			s.WriteString(
-				Artist.Render(
-					ansi.Truncate(timestamp+"  "+label, width, "…"),
-				),
-			)
-
-			s.WriteString("\n")
-		}
-
-	}
-
-	if status != "" {
-		s.WriteString(Footer.Render(ansi.Truncate(status, width, "…")))
-		s.WriteString("\n")
-	}
-	s.WriteString(Center(
-		Footer.Render(ansi.Truncate("↑/↓ or j/k to scroll • h or esc to return", width, "…")),
-		width,
-	))
-
-	return s.String()
 }
 
 func RenderObservationHistory(

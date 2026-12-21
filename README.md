@@ -128,11 +128,14 @@ Core interactions include:
 - muting and unmuting
 - changing volume
 - showing or hiding lyrics
+- stopping playback and returning to Home
 - signing off
 
 Pickers support arrow keys and `j` / `k` navigation, `Enter` to select, and `Esc` to return.
 
-The terminal footer displays the controls available in the current context.
+The terminal footer displays the controls available in the current context. Press `c`, then `s`, to stop playback and return Home. Curated media also returns Home when it finishes.
+
+During a programmed radio session, press `c`, then `x`, for **Take Me Sideways**. The DJ chooses an available station in another genre within one energy point of the current station and keeps the original session intent for the next selection.
 
 ## Listening Modes
 
@@ -177,6 +180,32 @@ The station picker provides direct access to the curated radio catalog.
 
 Manual station selection clears any active vibe, mood, or genre intent. From that point DJ MorseCode stays on the station you chose until you make another selection.
 
+### User Station Catalog
+
+Add a `stations.json` file inside the local `dj-morsecode` user config directory. It contains a JSON array of station records. An existing station ID overrides only the fields you supply. Keep that ID when you change its name or URL so existing history, favorites, and health data still refer to it.
+
+```json
+[
+  {
+    "id": "my-jazz-station",
+    "name": "My Jazz Station",
+    "stream_url": "https://example.com/radio",
+    "genre": "Jazz",
+    "energy": 2
+  }
+]
+```
+
+New stations need an ID, a name, and an HTTP(S) stream URL. Optional fields include `homepage`, `genre`, `tags`, `moods`, `contexts`, and `energy`. Use lower-case IDs with letters, digits, hyphens, or underscores. Energy runs from 1 to 5, with 0 meaning unspecified. Reload the app to apply file edits.
+
+Review a local radio playlist with:
+
+```bash
+go run ./cmd/dj import-m3u ./stations.m3u
+```
+
+The importer skips invalid and duplicate streams, shows the proposed stations, and saves only the numbers you approve. Enter `all` to approve the whole list or press Enter to cancel. An HLS manifest belongs in the catalog as a single stream URL.
+
 ### Favorite Stations
 
 Choose **Tune a station** from Home, or press `t` then `s`. Highlight a station and press `f` to toggle its star without tuning it.
@@ -220,13 +249,13 @@ Failed tune attempts are not added to listening history.
 
 ## Station Health
 
-Open Station Health with `i`, then `s`. A station appears after five consecutive failed tune attempts. The view shows the failure count and the latest failure time. A confirmed tune clears the warning, and flagged stations remain available to tune.
+Open Station Health with `i`, then `s`. A station appears after five consecutive failed tune attempts. The view shows the failure count and the latest failure time. A confirmed tune clears the warning, and flagged stations remain available to tune. Highlight a station to see its three latest outcomes and press Enter to retry it.
 
 Tune outcomes persist across launches in the same local file as listening history. Each accepted tune that remains idle past the grace period contributes one failure. A paused tune gets a fresh grace period on resume.
 
 ## Listening History
 
-DJ MorseCode keeps chronological listening history across launches. Home shows up to three recent entries, newest first. Press `h` there to open the full history, or use `i`, then `h` while listening. The view opens at the newest entries, and you can scroll back with the arrow keys or `j` / `k`.
+DJ MorseCode keeps chronological listening history across launches. Home shows up to three recent entries, newest first. Press `h` there to open the full history, or use `i`, then `h` while listening. The view opens at the newest entries and groups them by local day. Scroll with the arrow keys or `j` / `k`. Press Tab to cycle through all entries, stations, radio tracks, and curated media.
 
 Listening history is derived from successful playback evidence rather than navigation state:
 
@@ -241,6 +270,12 @@ Radio station back/forward navigation maintains its own browser-style history an
 Raw station, playback, and source-media observations remain available separately for the current session. Saved listening history lives in `dj-morsecode/listening-history.jsonl` under the user config directory, such as `~/Library/Application Support` on macOS or `~/.config` by default on Linux.
 
 Radio track entries include the artist, title, and station and use the time the counted listening began. The timer pauses during silence, buffering, pauses, and gaps in usable metadata. Switching stations, retuning, changing tracks, or encountering a recognized ad, station ID, or program ends the airing. A later airing can qualify again.
+
+## Playback Inspector and DJ Notes
+
+Open the live inspector with `i`, then `p`. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state.
+
+Now Playing can briefly show a note when a confirmed station was last heard at least seven days ago. Notes last eight seconds, with at least 30 minutes between notes in the same session.
 
 ## Lyrics
 

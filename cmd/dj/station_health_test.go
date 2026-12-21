@@ -38,23 +38,24 @@ func TestStationHealthAcrossLaunches(t *testing.T) {
 			session = newSession()
 		}
 		session.observeStation(observation.StationTuneRequested, station.ID)
+		session.PendingEntryID = 1
 		session.PendingStationID = station.ID
 		session.PendingSince = now
 		now = now.Add(stationTuneGracePeriod)
 
 		// A paused tune remains pending and gets time to start after resuming.
-		session, _ = session.reconcileStationLifecycle(nil, false, "", true, true, now)
+		session, _ = session.reconcilePlayback(playbackSnapshot{Valid: true, IsIdle: true, Paused: true}, now)
 		if session.PendingStationID != station.ID || !session.PendingSince.Equal(now) {
 			t.Fatalf("paused tune lost its pending attempt or grace period")
 		}
-		session, _ = session.reconcileStationLifecycle(nil, false, "", true, false, now)
+		session, _ = session.reconcilePlayback(playbackSnapshot{Valid: true, IsIdle: true}, now)
 		if session.PendingStationID != station.ID {
 			t.Fatal("tune failed immediately after resuming")
 		}
 
 		now = now.Add(stationTuneGracePeriod)
-		session, _ = session.reconcileStationLifecycle(nil, false, "", true, false, now)
-		session, _ = session.reconcileStationLifecycle(nil, false, "", true, false, now.Add(time.Second))
+		session, _ = session.reconcilePlayback(playbackSnapshot{Valid: true, IsIdle: true}, now)
+		session, _ = session.reconcilePlayback(playbackSnapshot{Valid: true, IsIdle: true}, now.Add(time.Second))
 		if count := len(session.ObservationHistory.StationOutcomes()); count != attempt+1 {
 			t.Fatalf("after attempt %d, got %d outcomes", attempt+1, count)
 		}
@@ -72,9 +73,10 @@ func TestStationHealthAcrossLaunches(t *testing.T) {
 		t.Fatalf("unexpected station health view: %s", view)
 	}
 	session.observeStation(observation.StationTuneRequested, station.ID)
+	session.PendingEntryID = 1
 	session.PendingStationID = station.ID
 	session.PendingSince = now
-	session, _ = session.reconcileStationLifecycle(station, true, station.StreamURL, false, false, now)
+	session, _ = session.reconcilePlayback(playbackSnapshot{Valid: true, RootID: 1, Path: station.StreamURL}, now)
 	session = openHealth(newSession())
 	if view := session.View(); !strings.Contains(view, "No stations with 5 consecutive failed tunes.") {
 		t.Fatalf("confirmed tune did not clear warning: %s", view)

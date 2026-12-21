@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
@@ -8,6 +9,7 @@ import (
 
 type playbackSnapshot struct {
 	Duration time.Duration
+	Position time.Duration
 
 	RawTitle string
 	Artist   string
@@ -16,39 +18,55 @@ type playbackSnapshot struct {
 	TrackID  string
 	Path     string
 
-	IsNetwork bool
-	IsRadio   bool
-	IsIdle    bool
+	EntryID int64
+	RootID  int64
+	IsRadio bool
+	IsIdle  bool
+	Paused  bool
+	Muted   bool
+	Volume  float64
+	Audible bool
+	Valid   bool
+	Error   string
 
 	Metadata map[string]string
 }
 
-func snapshotPlayback(
-	playback *player.Player,
-) playbackSnapshot {
-
-	if playback == nil {
-		return playbackSnapshot{}
+func snapshotPlayback(playback *player.Player) playbackSnapshot {
+	entry, root, err := playback.PlayingEntry()
+	if err != nil {
+		return playbackSnapshot{Error: err.Error()}
 	}
-
+	idle, err := playback.CoreIdle()
+	if err != nil {
+		return playbackSnapshot{Error: err.Error()}
+	}
+	paused, err := playback.PauseState()
+	if err != nil {
+		return playbackSnapshot{Error: err.Error()}
+	}
 	snapshot := playbackSnapshot{
-		Duration: playback.Duration(),
-		RawTitle: playback.Title(),
-		Artist:   playback.Artist(),
-		Title:    playback.TrackTitle(),
-		Album:    playback.Album(),
-		TrackID:  playback.TrackID(),
-		Path:     playback.Path(),
-
-		IsNetwork: playback.IsNetwork(),
-		IsIdle:    playback.IsIdle(),
+		EntryID: entry, RootID: root, IsIdle: idle, Paused: paused, Valid: true,
+		Muted: playback.Muted(), Volume: playback.Volume(),
+	}
+	if entry == 0 {
+		return snapshot
 	}
 
-	if snapshot.IsNetwork {
-		snapshot.Metadata =
-			playback.Metadata()
-	}
+	snapshot.Path = playback.Path()
+	snapshot.Duration = playback.Duration()
+	snapshot.Position = playback.Position()
+	snapshot.RawTitle = playback.Title()
+	snapshot.Artist = playback.Artist()
+	snapshot.Title = playback.TrackTitle()
+	snapshot.Album = playback.Album()
+	snapshot.TrackID = fmt.Sprintf("%d\x00%s", entry, snapshot.RawTitle)
+	snapshot.Metadata = playback.Metadata()
+	snapshot.Audible = !idle && !paused && playback.Audible()
 
+	active, _, err := playback.PlayingEntry()
+	if err != nil || active != entry {
+		return playbackSnapshot{Error: "playback changed while sampling"}
+	}
 	return snapshot
-
 }

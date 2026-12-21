@@ -15,7 +15,7 @@ func (m model) updateWindowSize(
 	}
 
 	if m.StationHealthOpen {
-		m.StationHealthOffset = min(m.StationHealthOffset, m.maxStationHealthOffset())
+		m.StationHealthIndex = min(m.StationHealthIndex, m.maxStationHealthIndex())
 	}
 
 	return m, nil

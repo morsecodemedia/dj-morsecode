@@ -70,7 +70,7 @@ func RenderIdle(
 	recent := make([]string, 0, recentListeningLimit)
 	for i := len(historyEntries) - 1; i >= 0 && len(recent) < min(recentListeningLimit, availableRows-1); i-- {
 		entry := historyEntries[i]
-		label := strings.Join(strings.Fields(listeningEntryLabel(entry)), " ")
+		label := strings.Join(strings.Fields(ListeningEntryLabel(entry)), " ")
 		if label == "" {
 			continue
 		}
@@ -90,7 +90,7 @@ func RenderIdle(
 	return strings.Join(append(lines, footerLines...), "\n")
 }
 
-func listeningEntryLabel(entry history.Entry) string {
+func ListeningEntryLabel(entry history.Entry) string {
 	switch entry.Kind {
 	case history.KindStation, history.KindTrack:
 		stationName := entry.StationID

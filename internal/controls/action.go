@@ -32,5 +32,8 @@ const (
 	ActionOpenObservations
 	ActionOpenHistory
 	ActionOpenStationHealth
+	ActionStopPlayback
+	ActionPlaybackInspector
+	ActionTakeMeSideways
 	ActionOpenFavoriteStations
 )

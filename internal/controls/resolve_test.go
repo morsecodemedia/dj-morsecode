@@ -141,7 +141,7 @@ func TestResolve(
 		{
 			name: "unknown command",
 			mode: ModeControls,
-			key:  "x",
+			key:  "z",
 			want: ActionNone,
 		},
 		{

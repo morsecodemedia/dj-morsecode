@@ -156,3 +156,10 @@ func (s *Service) ObserveMedia(
 		err
 
 }
+
+// ResetMedia begins a new confirmed load, including an explicit replay.
+func (s *Service) ResetMedia() {
+	if s.recorder != nil {
+		s.recorder.lastMedia = nil
+	}
+}

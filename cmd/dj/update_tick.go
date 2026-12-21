@@ -6,87 +6,32 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
-	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 )
 
 func (m model) updateTick(
-	msg tickMsg,
+	_ tickMsg,
 ) (tea.Model, tea.Cmd) {
 
-	_ = msg
-
-	snapshot := snapshotPlayback(
-		m.Player,
-	)
-
-	position := m.playbackPosition()
-	path := snapshot.Path
-	if snapshot.Duration > 0 {
-		m.Song.Duration =
-			snapshot.Duration
+	now := time.Now()
+	if now.Sub(m.LastDJNote) >= djNoteDuration {
+		m.DJNote = ""
 	}
-
-	var station *radio.Station
-	var stationFound bool
-
-	m, station, stationFound =
-		m.reconcileStationIdentity(
-			path,
-			snapshot.IsIdle,
-		)
-
-	snapshot.IsRadio =
-		stationFound
-
-	var stop bool
-	var resolved playbackTrack
-
-	m, resolved =
-		m.resolvePlaybackTrack(
-			snapshot,
-		)
-
-	if snapshot.IsRadio &&
-		resolved.Observed {
-
-		m.observePlayback(
-			m.PlaybackItem,
-			m.CurrentStationID,
-			resolved.TrackID,
-		)
-
-	}
-
-	if !snapshot.IsRadio &&
-		!snapshot.IsIdle &&
-		m.SourceMedia.Valid() {
-
-		m.observeMedia(
-			m.SourceMedia,
-		)
-
-	}
-
-	tuneBlocked := false
-	if m.PendingStationID != "" && snapshot.IsIdle {
-		paused, err := m.Player.PauseState()
-		tuneBlocked = paused || err != nil
-	}
-	m, stop =
-		m.reconcileStationLifecycle(
-			station,
-			stationFound,
-			snapshot.Path,
-			snapshot.IsIdle,
-			tuneBlocked,
-			time.Now(),
-		)
-
-	if stop {
+	snapshot := snapshotPlayback(m.Player)
+	m.LastPlayback = snapshot
+	m, attributed := m.reconcilePlayback(snapshot, now)
+	if !attributed {
 		return m, tick()
 	}
-
+	snapshot.IsRadio = m.CurrentStationID != ""
+	if snapshot.Duration > 0 {
+		m.Song.Duration = snapshot.Duration
+	}
+	m, resolved := m.resolvePlaybackTrack(snapshot)
+	if snapshot.IsRadio && resolved.Observed {
+		m.observePlayback(m.PlaybackItem, m.CurrentStationID, resolved.TrackID)
+	}
 	m.sampleRadioListening(snapshot, resolved.Observed)
+	position := m.playbackPosition()
 	if m.shouldRotateStation(time.Now()) {
 		return m.nextStation(), tick()
 	}

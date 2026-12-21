@@ -13,6 +13,7 @@ const (
 	processReadyTimeout = 5 * time.Second
 	processReadyPoll    = 50 * time.Millisecond
 	defaultVolume       = 60
+	processStopTimeout  = 2 * time.Second
 )
 
 type Process struct {
@@ -111,13 +112,26 @@ func (p *Process) Stop() error {
 		os.Interrupt,
 	)
 
-	waitErr := p.cmd.Wait()
+	done := make(chan error, 1)
+	cmd := p.cmd
+	go func() { done <- cmd.Wait() }()
+	timer := time.NewTimer(processStopTimeout)
+	defer timer.Stop()
+	var waitErr error
+	select {
+	case waitErr = <-done:
+	case <-timer.C:
+		if err := process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			return fmt.Errorf("kill unresponsive mpv: %w", err)
+		}
+		waitErr = <-done
+	}
 
 	p.cmd = nil
 
 	socketErr := p.removeSocket()
 
-	if signalErr != nil {
+	if signalErr != nil && !errors.Is(signalErr, os.ErrProcessDone) {
 		return fmt.Errorf(
 			"stop mpv: %w",
 			signalErr,

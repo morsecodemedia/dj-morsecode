@@ -224,3 +224,16 @@ func TestChooseExcludesStations(t *testing.T) {
 	}
 
 }
+
+func TestChooseCanReuseMostRecentStationWhenStopped(t *testing.T) {
+	original := Stations
+	defer func() { Stations = original }()
+	Stations = []Station{{ID: "focus", Genre: "Jazz"}}
+	var history History
+	history.Add("focus", time.Now())
+
+	station, ok := Choose(Criteria{Genres: []string{"Jazz"}}, history, ChooseOptions{AllowCurrent: true, RecentLimit: 3})
+	if !ok || station.ID != "focus" {
+		t.Fatalf("could not restart the only matching station: %+v", station)
+	}
+}

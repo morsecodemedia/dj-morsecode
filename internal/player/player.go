@@ -23,7 +23,7 @@ func New(socket string) (*Player, error) {
 
 }
 
-func (p *Player) Load(path string) error {
+func (p *Player) Load(path string) (int64, error) {
 
 	return p.client.Load(path)
 
@@ -247,4 +247,21 @@ func (p *Player) Audible() bool {
 	}
 	volume, err := p.client.Volume()
 	return err == nil && volume > 0
+}
+
+func (p *Player) PlayingEntry() (int64, int64, error) {
+	entry, root, err := p.client.PlayingEntry()
+	return entry.ID, root, err
+}
+
+func (p *Player) CoreIdle() (bool, error) {
+	return p.client.CoreIdle()
+}
+
+func (p *Player) Stop() error {
+	return p.client.Stop()
+}
+
+func (p *Player) Close() error {
+	return p.client.Close()
 }

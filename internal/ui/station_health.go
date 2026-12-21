@@ -2,38 +2,45 @@ package ui
 
 import (
 	"fmt"
-	"strings"
 
-	"github.com/charmbracelet/x/ansi"
+	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 )
 
-func RenderStationHealth(warnings []radio.StationHealthWarning, width int, status string) string {
-	if width <= 0 {
-		width = 72
-	}
-
-	var s strings.Builder
-	s.WriteString(Divider(width) + "\n\n")
-	s.WriteString(Center(Header.Render("STATION HEALTH"), width) + "\n\n")
-	s.WriteString(Divider(width) + "\n\n")
-
+func RenderStationHealth(
+	warnings []radio.StationHealthWarning,
+	selected int,
+	recent []observation.StationObservation,
+	width int,
+	status string,
+) string {
+	var rows []string
 	if len(warnings) == 0 {
-		message := fmt.Sprintf("No stations with %d consecutive failed tunes.", radio.StationHealthWarningThreshold)
-		s.WriteString(Artist.Render(ansi.Truncate(message, width, "…")) + "\n")
+		rows = append(rows, fmt.Sprintf("No stations with %d consecutive failed tunes.", radio.StationHealthWarningThreshold))
 	}
-	for _, warning := range warnings {
+	for index, warning := range warnings {
+		prefix := "  "
+		if index == selected {
+			prefix = "▶ "
+		}
 		name := warning.StationID
 		if station, ok := radio.Find(warning.StationID); ok {
 			name = station.Name
 		}
-		line := fmt.Sprintf("%s • %d failed tunes • last %s", name, warning.Failures, warning.LastFailure.Local().Format("2006-01-02 15:04"))
-		s.WriteString(Artist.Render(ansi.Truncate(line, width, "…")) + "\n")
+		rows = append(rows, fmt.Sprintf("%s%s • %d failed tunes • last %s", prefix, name, warning.Failures, warning.LastFailure.Local().Format("2006-01-02 15:04")))
 	}
-
+	if len(recent) > 0 {
+		rows = append(rows, "Recent outcomes")
+		for _, event := range recent {
+			label := "Failed"
+			if event.Kind == observation.StationTuneConfirmed {
+				label = "Confirmed"
+			}
+			rows = append(rows, event.ObservedAt.Local().Format("2006-01-02 15:04:05")+"  "+label)
+		}
+	}
 	if status != "" {
-		s.WriteString(Footer.Render(ansi.Truncate(status, width, "…")) + "\n")
+		rows = append(rows, status)
 	}
-	s.WriteString(Center(Footer.Render(ansi.Truncate("↑/↓ or j/k to scroll • s or esc to return", width, "…")), width))
-	return s.String()
+	return RenderInfoList("STATION HEALTH", rows, width, "↑/↓ select • enter retry • s or esc to return")
 }

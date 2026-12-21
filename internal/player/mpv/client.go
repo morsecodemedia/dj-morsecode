@@ -3,296 +3,191 @@ package mpv
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
+	"os"
+	"sync"
 	"time"
 )
 
+const requestTimeout = 500 * time.Millisecond
+
 type Client struct {
-	conn net.Conn
+	conn        net.Conn
+	reader      *bufio.Reader
+	partial     []byte
+	mu          sync.Mutex
+	nextID      int64
+	timeout     time.Duration
+	redirects   map[int64]int64
+	loadRoot    int64
+	retryAfter  time.Time
+	lastTimeout error
 }
 
-type response struct {
-	Data  string `json:"data"`
-	Error string `json:"error"`
-}
-
-type floatResponse struct {
-	Data  float64 `json:"data"`
-	Error string  `json:"error"`
-}
-
-type boolResponse struct {
-	Data  *bool  `json:"data"`
-	Error string `json:"error"`
-}
-
-type metadataResponse struct {
-	Data  map[string]string `json:"data"`
-	Error string            `json:"error"`
+type message struct {
+	RequestID   int64           `json:"request_id"`
+	Data        json.RawMessage `json:"data"`
+	Error       string          `json:"error"`
+	Event       string          `json:"event"`
+	Reason      string          `json:"reason"`
+	EntryID     int64           `json:"playlist_entry_id"`
+	InsertID    int64           `json:"playlist_insert_id"`
+	InsertCount int64           `json:"playlist_insert_num_entries"`
 }
 
 func Connect(socket string) (*Client, error) {
-
-	conn, err := net.Dial("unix", socket)
+	conn, err := net.DialTimeout("unix", socket, requestTimeout)
 	if err != nil {
 		return nil, err
 	}
+	return newClient(conn, requestTimeout), nil
+}
 
-	return &Client{
-		conn: conn,
-	}, nil
-
+func newClient(conn net.Conn, timeout time.Duration) *Client {
+	reader := bufio.NewReader(conn)
+	return &Client{conn: conn, reader: reader, timeout: timeout, redirects: make(map[int64]int64)}
 }
 
 func (c *Client) Close() error {
-
 	return c.conn.Close()
-
 }
 
-func (c *Client) command(property string) ([]byte, error) {
+func (c *Client) request(args ...any) (json.RawMessage, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-	command := fmt.Sprintf(
-		`{ "command": ["get_property", "%s"] }`+"\n",
-		property,
-	)
-
-	_, err := c.conn.Write([]byte(command))
-	if err != nil {
-		return nil, err
+	if time.Now().Before(c.retryAfter) {
+		return nil, c.lastTimeout
 	}
-
-	reader := bufio.NewReader(c.conn)
-
-	response, err := reader.ReadBytes('\n')
-	if err != nil {
-		return nil, err
-	}
-
-	return response, nil
-
-}
-
-func (c *Client) setProperty(
-	property string,
-	value any,
-) error {
-
-	command := struct {
+	c.nextID++
+	req := struct {
 		Command []any `json:"command"`
-	}{
-		Command: []any{
-			"set_property",
-			property,
-			value,
-		},
-	}
-
-	data, err := json.Marshal(
-		command,
-	)
-	if err != nil {
-		return err
-	}
-
-	data = append(
-		data,
-		'\n',
-	)
-
-	_, err = c.conn.Write(
-		data,
-	)
-	if err != nil {
-		return err
-	}
-
-	reader := bufio.NewReader(
-		c.conn,
-	)
-
-	response, err := reader.ReadBytes(
-		'\n',
-	)
-	if err != nil {
-		return err
-	}
-
-	var result struct {
-		Error string `json:"error"`
-	}
-
-	if err := json.Unmarshal(
-		response,
-		&result,
-	); err != nil {
-
-		return err
-	}
-
-	if result.Error != "success" {
-
-		return fmt.Errorf(
-			"mpv set property %q failed: %s",
-			property,
-			result.Error,
-		)
-
-	}
-
-	return nil
-
-}
-
-func (c *Client) loadFile(path string) error {
-
-	command := struct {
-		Command []string `json:"command"`
-	}{
-		Command: []string{
-			"loadfile",
-			path,
-			"replace",
-		},
-	}
-
-	data, err := json.Marshal(command)
-	if err != nil {
-		return err
-	}
-
-	data = append(data, '\n')
-
-	_, err = c.conn.Write(data)
-	if err != nil {
-		return err
-	}
-
-	reader := bufio.NewReader(c.conn)
-
-	response, err := reader.ReadBytes('\n')
-	if err != nil {
-		return err
-	}
-
-	var result struct {
-		Error string `json:"error"`
-	}
-
-	if err := json.Unmarshal(response, &result); err != nil {
-		return err
-	}
-
-	if result.Error != "success" {
-		return fmt.Errorf(
-			"mpv loadfile failed: %s",
-			result.Error,
-		)
-	}
-
-	return nil
-
-}
-
-func (c *Client) stringProperty(
-	property string,
-) (string, error) {
-	data, err := c.command(property)
-	if err != nil {
-		return "", err
-	}
-
-	var response response
-
-	err = json.Unmarshal(data, &response)
-	if err != nil {
-		return "", err
-	}
-
-	return response.Data, nil
-}
-
-func (c *Client) floatProperty(
-	property string,
-) (float64, error) {
-
-	data, err := c.command(property)
-	if err != nil {
-		return 0, err
-	}
-
-	var response floatResponse
-
-	err = json.Unmarshal(data, &response)
-	if err != nil {
-		return 0, err
-	}
-
-	if response.Error != "success" {
-		return 0, fmt.Errorf("mpv property %q failed: %s", property, response.Error)
-	}
-	return response.Data, nil
-
-}
-
-func (c *Client) boolProperty(
-	property string,
-) (bool, error) {
-
-	data, err := c.command(property)
-	if err != nil {
-		return false, err
-	}
-
-	var response boolResponse
-
-	err = json.Unmarshal(data, &response)
-	if err != nil {
-		return false, err
-	}
-
-	if response.Error != "success" || response.Data == nil {
-		return false, fmt.Errorf("mpv boolean property %q unavailable: %s", property, response.Error)
-	}
-	return *response.Data, nil
-
-}
-
-func (c *Client) metadataProperty(
-	property string,
-) (map[string]string, error) {
-
-	data, err := c.command(property)
-	if err != nil {
+		ID      int64 `json:"request_id"`
+	}{args, c.nextID}
+	if err := c.conn.SetDeadline(time.Now().Add(c.timeout)); err != nil {
 		return nil, err
 	}
-
-	var response metadataResponse
-
-	if err := json.Unmarshal(
-		data,
-		&response,
-	); err != nil {
-
-		return nil, err
+	if err := json.NewEncoder(c.conn).Encode(req); err != nil {
+		return nil, c.ioError(args[0], err)
 	}
 
-	if response.Error != "success" {
-		return nil, fmt.Errorf(
-			"mpv property %q failed: %s",
-			property,
-			response.Error,
-		)
+	for {
+		line, err := c.reader.ReadBytes('\n')
+		c.partial = append(c.partial, line...)
+		if err != nil {
+			return nil, c.ioError(args[0], err)
+		}
+		var reply message
+		err = json.Unmarshal(c.partial, &reply)
+		c.partial = c.partial[:0]
+		if err != nil {
+			continue
+		}
+		if reply.Event != "" {
+			c.observeEvent(reply)
+			continue
+		}
+		if reply.RequestID != req.ID {
+			continue
+		}
+		if reply.Error != "success" {
+			return nil, fmt.Errorf("mpv %v: %s", args[0], reply.Error)
+		}
+		if args[0] == "loadfile" {
+			var load message
+			if json.Unmarshal(reply.Data, &load) == nil {
+				c.loadRoot = load.EntryID
+				for child, root := range c.redirects {
+					if root != c.loadRoot {
+						delete(c.redirects, child)
+					}
+				}
+			}
+		}
+		return reply.Data, nil
 	}
+}
 
-	return response.Data, nil
+func (c *Client) ioError(command any, err error) error {
+	result := fmt.Errorf("mpv %v: %w", command, err)
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		c.retryAfter = time.Now().Add(c.timeout)
+		c.lastTimeout = result
+	}
+	return result
+}
 
+func (c *Client) observeEvent(event message) {
+	if event.Event != "end-file" || event.Reason != "redirect" || event.InsertID <= 0 {
+		return
+	}
+	root := event.EntryID
+	if parent := c.redirects[root]; parent != 0 {
+		root = parent
+	}
+	if root != c.loadRoot {
+		return
+	}
+	for offset := int64(0); offset < event.InsertCount; offset++ {
+		c.redirects[event.InsertID+offset] = root
+	}
+}
+
+func getProperty[T any](c *Client, property string) (T, error) {
+	var zero T
+	data, err := c.request("get_property", property)
+	if err != nil {
+		return zero, fmt.Errorf("%s: %w", property, err)
+	}
+	var value *T
+	if err := json.Unmarshal(data, &value); err != nil {
+		return zero, fmt.Errorf("%s: %w", property, err)
+	}
+	if value == nil {
+		return zero, fmt.Errorf("mpv property %q unavailable", property)
+	}
+	return *value, nil
+}
+
+func (c *Client) setProperty(property string, value any) error {
+	_, err := c.request("set_property", property, value)
+	return err
+}
+
+type PlaylistEntry struct {
+	ID      int64 `json:"id"`
+	Playing bool  `json:"playing"`
+}
+
+func (c *Client) PlayingEntry() (PlaylistEntry, int64, error) {
+	playlist, err := getProperty[[]PlaylistEntry](c, "playlist")
+	if err != nil {
+		return PlaylistEntry{}, 0, err
+	}
+	for _, entry := range playlist {
+		if entry.Playing {
+			c.mu.Lock()
+			root := c.redirects[entry.ID]
+			c.mu.Unlock()
+			if root == 0 {
+				root = entry.ID
+			}
+			return entry, root, nil
+		}
+	}
+	return PlaylistEntry{}, 0, nil
+}
+
+func (c *Client) Stop() error {
+	_, err := c.request("stop")
+	return err
 }
 
 func (c *Client) DemuxerViaNetwork() (bool, error) {
 
-	return c.boolProperty(
+	return getProperty[bool](c,
 		"demuxer-via-network",
 	)
 
@@ -300,7 +195,7 @@ func (c *Client) DemuxerViaNetwork() (bool, error) {
 
 func (c *Client) CoreIdle() (bool, error) {
 
-	return c.boolProperty(
+	return getProperty[bool](c,
 		"core-idle",
 	)
 
@@ -308,7 +203,7 @@ func (c *Client) CoreIdle() (bool, error) {
 
 func (c *Client) Paused() (bool, error) {
 
-	return c.boolProperty(
+	return getProperty[bool](c,
 		"pause",
 	)
 
@@ -327,7 +222,7 @@ func (c *Client) SetPaused(
 
 func (c *Client) Muted() (bool, error) {
 
-	return c.boolProperty(
+	return getProperty[bool](c,
 		"mute",
 	)
 
@@ -346,7 +241,7 @@ func (c *Client) SetMuted(
 
 func (c *Client) Volume() (float64, error) {
 
-	return c.floatProperty(
+	return getProperty[float64](c,
 		"volume",
 	)
 
@@ -363,47 +258,56 @@ func (c *Client) SetVolume(
 
 }
 
-func (c *Client) Load(path string) error {
-
-	return c.loadFile(path)
-
+func (c *Client) Load(path string) (int64, error) {
+	data, err := c.request("loadfile", path, "replace")
+	if err != nil {
+		return 0, err
+	}
+	var reply message
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return 0, fmt.Errorf("mpv load entry: %w", err)
+	}
+	if reply.EntryID <= 0 {
+		return 0, fmt.Errorf("mpv did not identify the new playlist entry")
+	}
+	return reply.EntryID, nil
 }
 
 func (c *Client) MediaTitle() (string, error) {
-	return c.stringProperty("media-title")
+	return getProperty[string](c, "media-title")
 }
 
 func (c *Client) Artist() (string, error) {
-	return c.stringProperty("metadata/by-key/artist")
+	return getProperty[string](c, "metadata/by-key/artist")
 }
 
 func (c *Client) Title() (string, error) {
-	return c.stringProperty("metadata/by-key/title")
+	return getProperty[string](c, "metadata/by-key/title")
 }
 
 func (c *Client) Metadata() (map[string]string, error) {
 
-	return c.metadataProperty(
+	return getProperty[map[string]string](c,
 		"metadata",
 	)
 
 }
 
 func (c *Client) Album() (string, error) {
-	return c.stringProperty("metadata/by-key/album")
+	return getProperty[string](c, "metadata/by-key/album")
 }
 
 func (c *Client) Filename() (string, error) {
-	return c.stringProperty("filename")
+	return getProperty[string](c, "filename")
 }
 
 func (c *Client) Path() (string, error) {
-	return c.stringProperty("path")
+	return getProperty[string](c, "path")
 }
 
 func (c *Client) PlaybackTime() (time.Duration, error) {
 
-	value, err := c.floatProperty("playback-time")
+	value, err := getProperty[float64](c, "playback-time")
 	if err != nil {
 		return 0, err
 	}
@@ -413,7 +317,7 @@ func (c *Client) PlaybackTime() (time.Duration, error) {
 }
 
 func (c *Client) Duration() (time.Duration, error) {
-	value, err := c.floatProperty("duration")
+	value, err := getProperty[float64](c, "duration")
 	if err != nil {
 		return 0, err
 	}

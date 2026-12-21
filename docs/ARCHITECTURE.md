@@ -274,7 +274,9 @@ mpv remains authoritative for whether playback is active.
 
 The pending station identity remains authoritative for a station DJ MorseCode explicitly requested when mpv resolves or redirects the stream to another URL.
 
-Exact stream-URL equality is therefore not required to confirm a requested station.
+Each load request returns an mpv playlist entry ID. The application records a tune or media play only when an active snapshot reports that entry, or an entry inserted by an mpv playlist redirect from it. The display path can change across an HTTP redirect.
+
+The IPC client keeps one buffered reader, matches replies to request IDs, and processes intervening events. Socket deadlines bound a stalled request, and the terminal renderer uses the last sampled state. Each launch has a separate IPC socket.
 
 Failed stations are excluded from the current programmed session so recovery cannot immediately select the same failed endpoint again. The durable station outcomes also feed a Station Health projection. Five consecutive failed attempts trigger a warning, and a confirmed tune clears the failure streak. This projection is informational and has no effect on station selection.
 
@@ -349,6 +351,8 @@ Station observations -----+
 Media observations -------+--> history.Derive() --> []history.Entry --> UI
 Qualified radio listens --+
 ```
+
+Home previews the newest three entries when space permits. The full history groups entries by local day and filters by entry type.
 
 The current projection includes:
 

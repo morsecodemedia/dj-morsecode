@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
@@ -66,7 +67,7 @@ func (m model) resolvePlaybackTrack(
 			}
 
 			result.TrackID =
-				snapshot.Path +
+				strconv.FormatInt(snapshot.EntryID, 10) +
 					"\x00" +
 					m.PlaybackItem.Artist +
 					"\x00" +
@@ -108,9 +109,7 @@ func (m model) resolvePlaybackTrack(
 		if m.SourceMedia.Ref.ID != "" {
 
 			result.TrackID =
-				string(
-					m.SourceMedia.Ref.Source.Kind,
-				) +
+				strconv.FormatInt(snapshot.EntryID, 10) + "\x00" + string(m.SourceMedia.Ref.Source.Kind) +
 					"\x00" +
 					m.SourceMedia.Ref.ID
 

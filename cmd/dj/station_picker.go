@@ -1,11 +1,7 @@
 package main
 
 import (
-	"time"
-
-	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
-	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
@@ -23,7 +19,7 @@ func (m model) stationPickerItems() []radio.Station {
 }
 
 func (m model) renderStationPicker() string {
-	status := ""
+	status := m.PlaybackStatus
 	if m.FavoritesError != nil {
 		status = m.FavoritesError.Error()
 	}
@@ -54,15 +50,12 @@ func (m model) updateStationPicker(key string) model {
 		if m.StationIndex >= len(stations) {
 			return m
 		}
-		station := stations[m.StationIndex]
-		if err := m.Player.Load(station.StreamURL); err != nil {
+		var loaded bool
+		m, loaded = m.loadStation(stations[m.StationIndex])
+		if !loaded {
 			return m
 		}
-		m.SourceMedia = source.MediaItem{}
-		m.observeStation(observation.StationTuneRequested, station.ID)
 		m.ActiveIntent = radio.Intent{}
-		m.PendingStationID = station.ID
-		m.PendingSince = time.Now()
 		m.StationPickerOpen = false
 		m.FailedStationIDs = nil
 	}

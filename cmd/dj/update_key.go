@@ -1,11 +1,8 @@
 package main
 
 import (
-	"time"
-
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
-	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
@@ -55,32 +52,21 @@ func (m model) updateKey(
 				intent.Criteria,
 				m.StationHistory,
 				radio.ChooseOptions{
-					RecentLimit: 3,
-					Chooser:     radio.RandomCandidate,
-					ExcludeIDs:  m.FailedStationIDs,
+					AllowCurrent: m.CurrentStationID == "",
+					RecentLimit:  3,
+					Chooser:      radio.RandomCandidate,
+					ExcludeIDs:   m.FailedStationIDs,
 				},
 			)
 			if !ok {
 				return m, nil
 			}
 
-			err := m.Player.Load(
-				station.StreamURL,
-			)
-			if err != nil {
+			var loaded bool
+			m, loaded = m.loadStation(station)
+			if !loaded {
 				return m, nil
 			}
-
-			m.SourceMedia =
-				source.MediaItem{}
-
-			m.observeStation(
-				observation.StationTuneRequested,
-				station.ID,
-			)
-
-			m.PendingStationID = station.ID
-			m.PendingSince = time.Now()
 
 			m.ActiveIntent = intent
 			m.MoodPickerOpen = false
@@ -134,32 +120,21 @@ func (m model) updateKey(
 				intent.Criteria,
 				m.StationHistory,
 				radio.ChooseOptions{
-					RecentLimit: 3,
-					Chooser:     radio.RandomCandidate,
-					ExcludeIDs:  m.FailedStationIDs,
+					AllowCurrent: m.CurrentStationID == "",
+					RecentLimit:  3,
+					Chooser:      radio.RandomCandidate,
+					ExcludeIDs:   m.FailedStationIDs,
 				},
 			)
 			if !ok {
 				return m, nil
 			}
 
-			err := m.Player.Load(
-				station.StreamURL,
-			)
-			if err != nil {
+			var loaded bool
+			m, loaded = m.loadStation(station)
+			if !loaded {
 				return m, nil
 			}
-
-			m.SourceMedia =
-				source.MediaItem{}
-
-			m.observeStation(
-				observation.StationTuneRequested,
-				station.ID,
-			)
-
-			m.PendingStationID = station.ID
-			m.PendingSince = time.Now()
 
 			m.ActiveIntent = intent
 			m.GenrePickerOpen = false
@@ -211,32 +186,21 @@ func (m model) updateKey(
 				intent.Criteria,
 				m.StationHistory,
 				radio.ChooseOptions{
-					RecentLimit: 3,
-					Chooser:     radio.RandomCandidate,
-					ExcludeIDs:  m.FailedStationIDs,
+					AllowCurrent: m.CurrentStationID == "",
+					RecentLimit:  3,
+					Chooser:      radio.RandomCandidate,
+					ExcludeIDs:   m.FailedStationIDs,
 				},
 			)
 			if !ok {
 				return m, nil
 			}
 
-			err := m.Player.Load(
-				station.StreamURL,
-			)
-			if err != nil {
+			var loaded bool
+			m, loaded = m.loadStation(station)
+			if !loaded {
 				return m, nil
 			}
-
-			m.SourceMedia =
-				source.MediaItem{}
-
-			m.observeStation(
-				observation.StationTuneRequested,
-				station.ID,
-			)
-
-			m.PendingStationID = station.ID
-			m.PendingSince = time.Now()
 
 			m.ActiveIntent = intent
 			m.VibePickerOpen = false
@@ -268,9 +232,23 @@ func (m model) updateKey(
 		case "esc", "s":
 			m.StationHealthOpen = false
 		case "up", "k":
-			m.StationHealthOffset = max(0, m.StationHealthOffset-1)
+			m.StationHealthIndex = max(0, m.StationHealthIndex-1)
 		case "down", "j":
-			m.StationHealthOffset = min(m.StationHealthOffset+1, m.maxStationHealthOffset())
+			m.StationHealthIndex = min(m.StationHealthIndex+1, m.maxStationHealthIndex())
+		case "enter":
+			m = m.retryUnhealthyStation()
+		}
+		return m, nil
+	}
+
+	if m.PlaybackInspectorOpen {
+		switch key {
+		case "esc", "p":
+			m.PlaybackInspectorOpen = false
+		case "up", "k":
+			m.PlaybackInspectorOffset = max(0, m.PlaybackInspectorOffset-1)
+		case "down", "j":
+			m.PlaybackInspectorOffset = min(m.PlaybackInspectorOffset+1, max(0, len(m.playbackInspectorRows())-m.infoListRows()))
 		}
 		return m, nil
 	}
@@ -281,6 +259,10 @@ func (m model) updateKey(
 
 		case "esc", "h":
 			m.ListeningHistoryOpen = false
+
+		case "tab":
+			m.ListeningHistoryFilter = (m.ListeningHistoryFilter + 1) % len(historyFilters)
+			m.ListeningHistoryOffset = 0
 
 		case "up", "k":
 			m.ListeningHistoryOffset = min(m.ListeningHistoryOffset+1, m.maxListeningHistoryOffset())
@@ -343,27 +325,11 @@ func (m model) updateKey(
 				return m, nil
 			}
 
-			if err := m.Player.Load(
-				item.Ref.URI,
-			); err != nil {
-
+			var loaded bool
+			m, loaded = m.loadSourceMedia(item)
+			if !loaded {
 				return m, nil
 			}
-
-			m = m.clearTrackState()
-
-			m.resetRadioListening()
-			m.SourceMedia = item
-
-			m.ActiveIntent =
-				radio.Intent{}
-
-			m.PendingStationID = ""
-			m.PendingSince =
-				time.Time{}
-
-			m.FailedStationIDs =
-				nil
 
 			m.YouTubePickerOpen =
 				false

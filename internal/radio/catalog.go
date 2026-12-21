@@ -1,0 +1,181 @@
+package radio
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+var catalogID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+
+type Catalog struct {
+	path      string
+	original  []byte
+	overrides []json.RawMessage
+	stations  []Station
+}
+
+func OpenUserCatalog() (*Catalog, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	return LoadCatalog(filepath.Join(dir, "dj-morsecode", "stations.json"), Stations)
+}
+
+func LoadCatalog(path string, builtins []Station) (*Catalog, error) {
+	c := &Catalog{path: path, stations: slices.Clone(builtins)}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return c, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.original = data
+	if err := json.Unmarshal(data, &c.overrides); err != nil {
+		return nil, fmt.Errorf("read station catalog %s: %w", path, err)
+	}
+
+	seen := make(map[string]bool)
+	for _, record := range c.overrides {
+		var key struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(record, &key); err != nil {
+			return nil, fmt.Errorf("read station ID: %w", err)
+		}
+		if seen[key.ID] {
+			return nil, fmt.Errorf("duplicate station ID %q", key.ID)
+		}
+		seen[key.ID] = true
+		index := slices.IndexFunc(c.stations, func(station Station) bool { return station.ID == key.ID })
+		var station Station
+		if index >= 0 {
+			station = c.stations[index]
+		}
+		decoder := json.NewDecoder(bytes.NewReader(record))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&station); err != nil {
+			return nil, fmt.Errorf("read station %q: %w", key.ID, err)
+		}
+		if err := validateStation(station); err != nil {
+			return nil, err
+		}
+		if index >= 0 {
+			c.stations[index] = station
+		} else {
+			c.stations = append(c.stations, station)
+		}
+	}
+	return c, nil
+}
+
+func (c *Catalog) Stations() []Station {
+	return slices.Clone(c.stations)
+}
+
+func (c *Catalog) Path() string {
+	return c.path
+}
+
+func ParseStreamURL(value string) (*url.URL, error) {
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return nil, errors.New("expected an HTTP or HTTPS stream URL")
+	}
+	parsed.Fragment = ""
+	parsed.Host = strings.ToLower(parsed.Host)
+	return parsed, nil
+}
+
+func validateStation(station Station) error {
+	if !catalogID.MatchString(station.ID) {
+		return fmt.Errorf("invalid station ID %q", station.ID)
+	}
+	if strings.TrimSpace(station.Name) == "" || strings.ContainsFunc(station.Name, unicode.IsControl) {
+		return fmt.Errorf("station %q needs a name", station.ID)
+	}
+	if _, err := ParseStreamURL(station.StreamURL); err != nil {
+		return fmt.Errorf("station %q: %w", station.ID, err)
+	}
+	if station.Energy < 0 || station.Energy > 5 {
+		return fmt.Errorf("station %q: energy must be between 0 and 5", station.ID)
+	}
+	return nil
+}
+
+func (c *Catalog) Add(stations []Station) error {
+	if len(stations) == 0 {
+		return nil
+	}
+	records := slices.Clone(c.overrides)
+	ids := make(map[string]bool)
+	streams := make(map[string]bool)
+	for _, station := range c.stations {
+		ids[station.ID] = true
+		if parsed, err := ParseStreamURL(station.StreamURL); err == nil {
+			streams[parsed.String()] = true
+		}
+	}
+	for _, station := range stations {
+		if err := validateStation(station); err != nil {
+			return err
+		}
+		parsed, _ := ParseStreamURL(station.StreamURL)
+		if ids[station.ID] || streams[parsed.String()] {
+			return fmt.Errorf("station %q duplicates an existing ID or stream", station.ID)
+		}
+		ids[station.ID] = true
+		streams[parsed.String()] = true
+		data, err := json.Marshal(station)
+		if err != nil {
+			return err
+		}
+		records = append(records, data)
+	}
+
+	current, err := os.ReadFile(c.path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if !bytes.Equal(current, c.original) {
+		return errors.New("station catalog changed during review; reopen the import")
+	}
+	data, err := json.MarshalIndent(records, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	dir := filepath.Dir(c.path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".stations-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if err = errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), c.path); err != nil {
+		return err
+	}
+	c.original = data
+	c.overrides = records
+	c.stations = append(c.stations, stations...)
+	return nil
+}

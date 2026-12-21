@@ -1,0 +1,72 @@
+package ui
+
+import (
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+)
+
+func RenderStationPicker(
+	stations []radio.Station,
+	favorites *radio.Favorites,
+	selected, width, height int,
+	favoritesOnly bool,
+	status string,
+) string {
+	if width <= 0 {
+		width = 72
+	}
+	if height <= 0 {
+		height = 24
+	}
+
+	var s strings.Builder
+	title := "SELECT A STATION"
+	if favoritesOnly {
+		title = "FAVORITE STATIONS"
+	}
+	s.WriteString(Center(Header.Render(ansi.Truncate(title, width, "…")), width) + "\n")
+	s.WriteString(Divider(width) + "\n\n")
+
+	if len(stations) == 0 {
+		message := "No stations available."
+		if favoritesOnly {
+			message = "No favorites yet. In the station picker, press f to add one."
+		}
+		s.WriteString(Artist.Render(ansi.Truncate(message, width, "…")) + "\n")
+	}
+
+	rows := max(1, height-6)
+	start := min(max(0, selected-rows/2), max(0, len(stations)-rows))
+	end := min(len(stations), start+rows)
+	for offset, station := range stations[start:end] {
+		prefix := "  "
+		style := Artist
+		if start+offset == selected {
+			prefix = "▶ "
+			style = Title
+		}
+		marker := "  "
+		if favorites.Contains(station.ID) {
+			marker = "★ "
+		}
+		s.WriteString(style.Render(ansi.Truncate(prefix+marker+station.Name, width, "…")) + "\n")
+	}
+
+	if status != "" {
+		s.WriteString(Footer.Render(ansi.Truncate(status, width, "…")) + "\n")
+	}
+	navigation := "↑/↓ or j/k to move • enter to tune"
+	favoriteAction := "f toggle favorite • esc to return"
+	if favoritesOnly {
+		favoriteAction = "f remove favorite • esc to return"
+	}
+	if len(stations) > 0 {
+		s.WriteString(Center(Footer.Render(ansi.Truncate(navigation, width, "…")), width) + "\n")
+	} else {
+		favoriteAction = "esc to return"
+	}
+	s.WriteString(Center(Footer.Render(ansi.Truncate(favoriteAction, width, "…")), width))
+	return s.String()
+}

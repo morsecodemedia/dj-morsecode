@@ -25,6 +25,10 @@ var homeItems = []homeItem{
 		Action: controls.ActionOpenStations,
 	},
 	{
+		Label:  "Favorite stations",
+		Action: controls.ActionOpenFavoriteStations,
+	},
+	{
 		Label:  "Play something",
 		Action: controls.ActionOpenYouTube,
 	},
@@ -34,7 +38,7 @@ func (m model) homeActive() bool {
 
 	return m.NowPlaying == "" &&
 		m.CurrentStationID == "" &&
-		m.PendingStationID == ""
+		m.PendingEntryID == 0
 }
 
 func homeLabels() []string {

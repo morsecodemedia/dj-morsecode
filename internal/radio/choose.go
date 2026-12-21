@@ -1,9 +1,10 @@
 package radio
 
 type ChooseOptions struct {
-	RecentLimit int
-	Chooser     CandidateChooser
-	ExcludeIDs  []string
+	AllowCurrent bool
+	RecentLimit  int
+	Chooser      CandidateChooser
+	ExcludeIDs   []string
 }
 
 func Choose(
@@ -25,18 +26,13 @@ func Choose(
 		return Station{}, false
 	}
 
-	current, hasCurrent := history.Current()
-
+	if !options.AllowCurrent {
+		current, hasCurrent := history.Current()
+		candidates = excludeCurrent(candidates, current, hasCurrent)
+	}
 	for recentLimit := options.RecentLimit; recentLimit >= 0; recentLimit-- {
-
-		filtered := excludeCurrent(
-			candidates,
-			current,
-			hasCurrent,
-		)
-
 		station, ok := SelectWithChooser(
-			filtered,
+			candidates,
 			history,
 			SelectionOptions{
 				RecentLimit: recentLimit,

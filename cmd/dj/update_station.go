@@ -6,160 +6,120 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
-func (m model) reconcileStationIdentity(
-	path string,
-	idle bool,
-) (model, *radio.Station, bool) {
-
-	station, found :=
-		radio.FindByStreamURL(
-			path,
-		)
-
-	if !found &&
-		!idle &&
-		m.PendingStationID != "" {
-
-		station, found =
-			radio.Find(
-				m.PendingStationID,
-			)
-
+func (m model) loadStation(station radio.Station) (model, bool) {
+	id, err := m.Player.Load(station.StreamURL)
+	if err != nil {
+		m.PlaybackStatus = err.Error()
+		return m, false
 	}
 
-	if found {
-
-		changed :=
-			m.CurrentStationID != "" &&
-				m.CurrentStationID !=
-					station.ID
-
-		if changed {
-
-			m.PlaybackItem =
-				metadata.PlaybackItem{}
-
-			m = m.clearTrackState()
-
-		}
-
-		m.CurrentStationID =
-			station.ID
-
-		return m, station, true
-	}
-
-	if m.PendingStationID == "" {
-
-		if m.CurrentStationID != "" {
-
-			m.PlaybackItem =
-				metadata.PlaybackItem{}
-
-			m = m.clearTrackState()
-
-		}
-
-		m.CurrentStationID = ""
-
-	}
-
-	return m, nil, false
-
+	m = m.clearLoadedPlayback()
+	m.PendingEntryID = id
+	m.PendingStationID = station.ID
+	m.PendingSince = time.Now()
+	m.observeStation(observation.StationTuneRequested, station.ID)
+	m.PlaybackStatus = "Tuning " + station.Name + "…"
+	return m, true
 }
 
-func (m model) reconcileStationLifecycle(
-	station *radio.Station,
-	stationFound bool,
-	idle bool,
-	now time.Time,
-) (model, bool) {
-
-	if !stationFound &&
-		m.PendingStationID != "" &&
-		!idle {
-
-		pendingStation, ok :=
-			radio.Find(
-				m.PendingStationID,
-			)
-
-		if ok {
-
-			station = pendingStation
-			stationFound = true
-
-			m.CurrentStationID =
-				pendingStation.ID
-
-		}
-
+func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
+	id, err := m.Player.Load(item.Ref.URI)
+	if err != nil {
+		m.PlaybackStatus = err.Error()
+		return m, false
 	}
 
-	if stationFound {
+	m = m.clearLoadedPlayback()
+	m.PendingEntryID = id
+	m.PendingMedia = item
+	m.PendingSince = time.Now()
+	m.ActiveIntent = radio.Intent{}
+	m.FailedStationIDs = nil
+	m.PlaybackStatus = "Opening " + item.Ref.Name + "…"
+	return m, true
+}
 
-		if !idle {
+func (m model) clearLoadedPlayback() model {
+	m = m.clearTrackState()
+	m.PlaybackItem = metadata.PlaybackItem{}
+	m.OnAir = false
+	m.EnrichmentMatch = metadata.EnrichmentMatch{}
+	m.DJNote = ""
+	m.resetRadioListening()
+	m.CurrentStationID = ""
+	m.SourceMedia = source.MediaItem{}
+	m.PlayingEntryID = 0
+	m.LastStationConfirmedAt = time.Time{}
+	m.PendingNavigation = nil
+	m.PendingEntryID = 0
+	m.PendingStationID = ""
+	m.PendingMedia = source.MediaItem{}
+	m.PendingSince = time.Time{}
+	m.PlaybackStatus = ""
+	return m
+}
 
-			m.StationHistory.Add(
-				station.ID,
-				now,
-			)
-
-		}
-
-		if station.ID ==
-			m.PendingStationID &&
-			!idle {
-
-			m.observeStation(
-				observation.StationTuneConfirmed,
-				station.ID,
-			)
-
+func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (model, bool) {
+	if !snapshot.Valid {
+		m.RadioListening.Interrupt()
+		return m, false
+	}
+	if m.PendingEntryID != 0 {
+		if snapshot.RootID == m.PendingEntryID && !snapshot.IsIdle && snapshot.Path != "" {
+			m.PlayingEntryID = m.PendingEntryID
+			m.CurrentStationID = m.PendingStationID
+			m.SourceMedia = m.PendingMedia
+			if m.CurrentStationID != "" {
+				if m.PendingNavigation != nil {
+					m.StationHistory = *m.PendingNavigation
+				}
+				m.LastStationConfirmedAt = now
+				m.StationHistory.Add(m.CurrentStationID, now)
+				m.ConfirmedRadioID = m.CurrentStationID
+				m.noteStationReturn(m.CurrentStationID, now)
+				m.observeStation(observation.StationTuneConfirmed, m.CurrentStationID)
+			} else {
+				if m.ObservationService != nil {
+					m.ObservationService.ResetMedia()
+				}
+				m.observeMedia(m.SourceMedia)
+			}
+			m.PendingEntryID = 0
+			m.PendingNavigation = nil
 			m.PendingStationID = ""
+			m.PendingMedia = source.MediaItem{}
 			m.PendingSince = time.Time{}
-
+			m.PlaybackStatus = ""
+		} else if snapshot.Paused {
+			m.PendingSince = now
+		} else if now.Sub(m.PendingSince) >= stationTuneGracePeriod {
+			failed := m.PendingStationID
+			m = m.clearLoadedPlayback()
+			m.PlaybackStatus = "Playback did not start."
+			if failed != "" {
+				m.observeStation(observation.StationTuneFailed, failed)
+				m = m.failStation(failed)
+				if m.ActiveIntent.Active() && m.Player != nil {
+					m = m.nextStation()
+				}
+			}
+			if m.PendingEntryID == 0 && m.Player != nil {
+				if err := m.Player.Stop(); err != nil {
+					m.PlaybackStatus = "Playback did not start. " + err.Error()
+				}
+			}
 		}
-
 	}
-
-	if m.PendingStationID != "" &&
-		!m.PendingSince.IsZero() &&
-		now.Sub(m.PendingSince) >=
-			stationTuneGracePeriod &&
-		idle {
-
-		failedStationID :=
-			m.PendingStationID
-
-		m.observeStation(
-			observation.StationTuneFailed,
-			failedStationID,
-		)
-
-		m.PendingStationID = ""
-		m.PendingSince = time.Time{}
-
-		m = m.failStation(
-			failedStationID,
-		)
-
-		m = m.nextStation()
-
-		return m, true
+	if m.PlayingEntryID != 0 && snapshot.RootID != m.PlayingEntryID &&
+		(snapshot.RootID != 0 || snapshot.IsIdle) {
+		return m.clearLoadedPlayback(), false
 	}
-
-	if m.shouldRotateStation(
-		now,
-	) {
-
-		m = m.nextStation()
-
-		return m, true
+	if m.PlayingEntryID == 0 || snapshot.RootID != m.PlayingEntryID {
+		m.RadioListening.Interrupt()
+		return m, false
 	}
-
-	return m, false
-
+	return m, true
 }

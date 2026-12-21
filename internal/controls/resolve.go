@@ -41,6 +41,12 @@ func Resolve(
 
 		switch key {
 
+		case "s":
+			return ActionStopPlayback
+
+		case "x":
+			return ActionTakeMeSideways
+
 		case "b":
 			return ActionBack
 
@@ -77,6 +83,9 @@ func Resolve(
 		case "s":
 			return ActionOpenStations
 
+		case "f":
+			return ActionOpenFavoriteStations
+
 		case "g":
 			return ActionOpenGenres
 
@@ -104,11 +113,17 @@ func Resolve(
 
 		switch key {
 
+		case "p":
+			return ActionPlaybackInspector
+
 		case "o":
 			return ActionOpenObservations
 
 		case "h":
 			return ActionOpenHistory
+
+		case "s":
+			return ActionOpenStationHealth
 
 		}
 

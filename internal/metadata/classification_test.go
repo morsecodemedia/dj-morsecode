@@ -32,22 +32,22 @@ func TestNormalizeFixtureClassification(t *testing.T) {
 		{
 			name:     "SKAfari advertisement",
 			fixture:  "skafari-ad.json",
-			expected: PlaybackUnknown,
+			expected: PlaybackAdvertisement,
 		},
 		{
 			name:     "SKAfari advertisement progress",
 			fixture:  "skafari-ad-progress.json",
-			expected: PlaybackUnknown,
+			expected: PlaybackAdvertisement,
 		},
 		{
 			name:     "WXPN program",
 			fixture:  "wxpn-program.json",
-			expected: PlaybackUnknown,
+			expected: PlaybackProgram,
 		},
 		{
 			name:     "AH.FM program",
 			fixture:  "ahfm-program.json",
-			expected: PlaybackUnknown,
+			expected: PlaybackProgram,
 		},
 		{
 			name:     "Radio Paradise track",
@@ -77,7 +77,7 @@ func TestNormalizeFixtureClassification(t *testing.T) {
 		{
 			name:     "SKAfari domain advertisement",
 			fixture:  "skafari-ad-domain.json",
-			expected: PlaybackUnknown,
+			expected: PlaybackAdvertisement,
 		},
 	}
 

@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	trackcontext "github.com/morsecodemedia/dj-morsecode/internal/context"
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
 	"github.com/morsecodemedia/dj-morsecode/internal/enrichment"
-	"github.com/morsecodemedia/dj-morsecode/internal/history"
 	"github.com/morsecodemedia/dj-morsecode/internal/lastfm"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
@@ -26,7 +26,6 @@ import (
 
 type lyricsState int
 
-const mpvSocketPath = "/tmp/dj-morsecode.sock"
 const stationRotationInterval = 30 * time.Minute
 const stationTuneGracePeriod = 15 * time.Second
 
@@ -58,45 +57,65 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
-	Width                  int
-	Height                 int
-	Song                   music.Song
-	OnAir                  bool
-	CurrentCue             int
-	Player                 *player.Player
-	NowPlaying             string
-	LastTrack              string
-	PlaybackItem           metadata.PlaybackItem
-	SourceMedia            source.MediaItem
-	LyricsState            lyricsState
-	LyricsLookupDuration   time.Duration
-	LyricsVisible          bool
-	EnrichmentService      *enrichment.Service
-	EnrichmentMatch        metadata.EnrichmentMatch
-	TrackContext           metadata.TrackContext
-	ContextService         *trackcontext.Service
-	ObservationService     *observation.Service
-	ObservationHistory     *observation.MemorySink
-	CommandMode            controls.Mode
-	HomeIndex              int
-	StationPickerOpen      bool
-	ListeningHistoryOpen   bool
-	ObservationHistoryOpen bool
-	VibePickerOpen         bool
-	MoodPickerOpen         bool
-	GenrePickerOpen        bool
-	YouTubePickerOpen      bool
-	YouTubeIndex           int
-	MoodIndex              int
-	GenreIndex             int
-	VibeIndex              int
-	StationIndex           int
-	CurrentStationID       string
-	StationHistory         radio.History
-	ActiveIntent           radio.Intent
-	PendingStationID       string
-	PendingSince           time.Time
-	FailedStationIDs       []string
+	Width                   int
+	Height                  int
+	Song                    music.Song
+	OnAir                   bool
+	CurrentCue              int
+	Player                  *player.Player
+	NowPlaying              string
+	LastTrack               string
+	PlaybackItem            metadata.PlaybackItem
+	SourceMedia             source.MediaItem
+	LyricsState             lyricsState
+	LyricsLookupDuration    time.Duration
+	LyricsVisible           bool
+	EnrichmentService       *enrichment.Service
+	EnrichmentMatch         metadata.EnrichmentMatch
+	TrackContext            metadata.TrackContext
+	ContextService          *trackcontext.Service
+	ObservationService      *observation.Service
+	ObservationHistory      *observation.ListeningSink
+	RadioListening          observation.RadioListening
+	ConfirmedRadioID        string
+	CommandMode             controls.Mode
+	HomeIndex               int
+	StationPickerOpen       bool
+	FavoriteStationsOnly    bool
+	Favorites               *radio.Favorites
+	FavoritesError          error
+	PlaybackInspectorOpen   bool
+	PlaybackInspectorOffset int
+	ListeningHistoryFilter  int
+	ListeningHistoryOpen    bool
+	ListeningHistoryOffset  int
+	ObservationHistoryOpen  bool
+	StationHealthOpen       bool
+	StationHealthIndex      int
+	VibePickerOpen          bool
+	MoodPickerOpen          bool
+	GenrePickerOpen         bool
+	YouTubePickerOpen       bool
+	YouTubeIndex            int
+	MoodIndex               int
+	GenreIndex              int
+	VibeIndex               int
+	StationIndex            int
+	CurrentStationID        string
+	StationHistory          radio.History
+	ActiveIntent            radio.Intent
+	LastPlayback            playbackSnapshot
+	DJNote                  string
+	LastDJNote              time.Time
+	PlaybackStatus          string
+	PlayingEntryID          int64
+	PendingNavigation       *radio.History
+	LastStationConfirmedAt  time.Time
+	PendingEntryID          int64
+	PendingMedia            source.MediaItem
+	PendingStationID        string
+	PendingSince            time.Time
+	FailedStationIDs        []string
 }
 
 func (m model) CurrentStation() (*radio.Station, bool) {
@@ -152,10 +171,13 @@ func (m model) clearTrackState() model {
 
 }
 
-func (m model) observeStation(
+func (m *model) observeStation(
 	kind observation.StationKind,
 	stationID string,
 ) {
+	if kind == observation.StationTuneRequested {
+		m.resetRadioListening()
+	}
 
 	if m.ObservationService == nil {
 		return
@@ -201,39 +223,12 @@ func (m model) observeMedia(
 
 }
 
-func (m model) tuneStation(
-	station *radio.Station,
-) model {
-
+func (m model) tuneStation(station *radio.Station) model {
 	if station == nil {
 		return m
 	}
-
-	err := m.Player.Load(
-		station.StreamURL,
-	)
-	if err != nil {
-		return m
-	}
-
-	m.observeStation(
-		observation.StationTuneRequested,
-		station.ID,
-	)
-
-	m.PendingStationID =
-		station.ID
-
-	m.PendingSince =
-		time.Now()
-
-	m.PlaybackItem =
-		metadata.PlaybackItem{}
-
-	m = m.clearTrackState()
-
-	return m
-
+	next, _ := m.loadStation(*station)
+	return next
 }
 
 func (m model) nextStation() model {
@@ -244,9 +239,10 @@ func (m model) nextStation() model {
 			m.ActiveIntent.Criteria,
 			m.StationHistory,
 			radio.ChooseOptions{
-				RecentLimit: 3,
-				Chooser:     radio.RandomCandidate,
-				ExcludeIDs:  m.FailedStationIDs,
+				AllowCurrent: m.CurrentStationID == "",
+				RecentLimit:  3,
+				Chooser:      radio.RandomCandidate,
+				ExcludeIDs:   m.FailedStationIDs,
 			},
 		)
 		if !ok {
@@ -304,40 +300,16 @@ func (m model) previousStation() model {
 
 }
 
-func (m model) tuneHistory(
-	tune radio.Tune,
-) model {
-
-	station, ok := radio.Find(
-		tune.StationID,
-	)
+func (m model) tuneHistory(tune radio.Tune, history radio.History) model {
+	station, ok := radio.Find(tune.StationID)
 	if !ok {
 		return m
 	}
-
-	if err := m.Player.Load(
-		station.StreamURL,
-	); err != nil {
-		return m
+	next, loaded := m.loadStation(*station)
+	if loaded {
+		next.PendingNavigation = &history
 	}
-
-	m.SourceMedia =
-		source.MediaItem{}
-
-	m.observeStation(
-		observation.StationTuneRequested,
-		station.ID,
-	)
-
-	m.PendingStationID = station.ID
-	m.PendingSince = time.Now()
-
-	m.PlaybackItem =
-		metadata.PlaybackItem{}
-
-	m = m.clearTrackState()
-
-	return m
+	return next
 }
 
 func (m model) shouldRotateStation(
@@ -348,50 +320,19 @@ func (m model) shouldRotateStation(
 		return false
 	}
 
-	current, ok := m.StationHistory.Current()
-	if !ok {
-		return false
-	}
-
-	return now.Sub(
-		current.TunedAt,
-	) >= stationRotationInterval
-
+	return !m.LastStationConfirmedAt.IsZero() &&
+		now.Sub(m.LastStationConfirmedAt) >= stationRotationInterval
 }
 
 func (m model) playbackPosition() time.Duration {
-
-	if m.Player == nil {
-		return 0
+	if m.CurrentStationID == "" {
+		return m.LastPlayback.Position
 	}
-
-	path := m.Player.Path()
-
-	_, isRadio :=
-		radio.FindByStreamURL(
-			path,
-		)
-
-	if !isRadio {
-		return m.Player.Position()
-	}
-
 	if m.ObservationHistory == nil {
 		return 0
 	}
-
-	elapsed, ok :=
-		m.ObservationHistory.PlaybackElapsed(
-			m.LastTrack,
-			time.Now(),
-		)
-
-	if !ok {
-		return 0
-	}
-
+	elapsed, _ := m.ObservationHistory.PlaybackElapsed(m.LastTrack, time.Now())
 	return elapsed
-
 }
 
 func (m model) enterCommandMode(
@@ -417,7 +358,7 @@ func (m model) footerText() string {
 	case controls.ModeControls:
 
 		return fmt.Sprintf(
-			"CONTROLS • b previous • n next • %s • %s • %s • esc cancel",
+			"CONTROLS • b previous • n next • s stop • x sideways • %s • %s • %s • esc cancel",
 			m.pauseControlLabel(),
 			m.muteControlLabel(),
 			m.volumeControlLabel(),
@@ -436,7 +377,7 @@ func (m model) footerText() string {
 
 	case controls.ModeTune:
 
-		return "TUNE • s stations • g genres • m moods • v vibes • y youtube • esc cancel"
+		return "TUNE • s stations • f favorites • g genres • m moods • v vibes • y youtube • esc cancel"
 
 	case controls.ModeEnhancements:
 
@@ -444,7 +385,7 @@ func (m model) footerText() string {
 
 	case controls.ModeInfo:
 
-		return "INFO • o observations • h history • esc cancel"
+		return "INFO • o observations • h history • s station health • p playback • esc cancel"
 
 	default:
 
@@ -457,7 +398,7 @@ func (m model) footerText() string {
 func (m model) pauseControlLabel() string {
 
 	if m.Player != nil &&
-		m.Player.Paused() {
+		m.LastPlayback.Paused {
 
 		return "p resume"
 	}
@@ -469,7 +410,7 @@ func (m model) pauseControlLabel() string {
 func (m model) muteControlLabel() string {
 
 	if m.Player != nil &&
-		m.Player.Muted() {
+		m.LastPlayback.Muted {
 
 		return "m unmute"
 	}
@@ -484,7 +425,7 @@ func (m model) volumeControlLabel() string {
 		return "v volume"
 	}
 
-	volume := m.Player.Volume()
+	volume := m.LastPlayback.Volume
 
 	return fmt.Sprintf(
 		"v volume %.0f%%",
@@ -595,37 +536,20 @@ func (m model) View() string {
 
 	}
 
+	if m.PlaybackInspectorOpen {
+		return m.renderPlaybackInspector()
+	}
+
 	if m.ListeningHistoryOpen {
+		return m.renderListeningHistory()
+	}
 
-		if m.ObservationHistory == nil {
-
-			return ui.RenderListeningHistory(
-				nil,
-				m.Width,
-			)
-
-		}
-
-		entries := history.Derive(
-			m.ObservationHistory.Stations(),
-			m.ObservationHistory.Media(),
-		)
-
-		return ui.RenderListeningHistory(
-			entries,
-			m.Width,
-		)
-
+	if m.StationHealthOpen {
+		return m.renderStationHealth()
 	}
 
 	if m.StationPickerOpen {
-
-		return ui.RenderStationPicker(
-			radio.Stations,
-			m.StationIndex,
-			m.Width,
-		)
-
+		return m.renderStationPicker()
 	}
 
 	if m.YouTubePickerOpen {
@@ -638,14 +562,19 @@ func (m model) View() string {
 
 	}
 
+	if m.PendingEntryID != 0 {
+		return ui.RenderInfoList("LOADING", []string{m.PlaybackStatus}, m.Width, m.footerText())
+	}
 	if m.homeActive() {
-
-		return ui.RenderIdle(
-			homeLabels(),
-			m.HomeIndex,
-			m.Width,
-			m.footerText(),
-		)
+		height := m.Height
+		if height <= 0 {
+			height = 24
+		}
+		if m.PlaybackStatus != "" {
+			height--
+		}
+		view := ui.RenderIdle(homeLabels(), m.listeningEntries(), m.HomeIndex, m.Width, height, m.footerText())
+		return ui.AppendStatus(view, m.PlaybackStatus, m.Width)
 	}
 
 	stationName := ""
@@ -668,9 +597,9 @@ func (m model) View() string {
 		m.CurrentCue,
 		m.playbackPosition(),
 		m.NowPlaying,
-		m.Player.Paused(),
-		m.Player.Muted(),
-		m.Player.Volume(),
+		m.LastPlayback.Paused,
+		m.LastPlayback.Muted,
+		m.LastPlayback.Volume,
 		m.LyricsState.String(),
 		m.LyricsVisible,
 		stationName,
@@ -679,11 +608,47 @@ func (m model) View() string {
 		m.footerText(),
 	)
 
+	view = ui.AppendStatus(view, m.PlaybackStatus, m.Width)
+	if m.DJNote != "" {
+		view = ui.AppendStatus(view, m.DJNote, m.Width)
+	}
 	return view
 
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		if len(os.Args) != 3 || os.Args[1] != "import-m3u" {
+			fmt.Fprintln(os.Stderr, "Usage: dj [import-m3u FILE]")
+			os.Exit(2)
+		}
+		if err := importStations(os.Args[2], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	catalog, catalogErr := radio.OpenUserCatalog()
+	catalogStatus := ""
+	if catalogErr != nil {
+		catalogStatus = "Station catalog: " + catalogErr.Error()
+	} else {
+		radio.Stations = catalog.Stations()
+	}
+
+	if err := runDJ(catalogStatus); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func runDJ(catalogStatus string) error {
+	socketDir, err := os.MkdirTemp("", "dj-mpv-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(socketDir)
+	mpvSocketPath := filepath.Join(socketDir, "ipc")
 
 	lastFMAPIKey := os.Getenv(
 		"LASTFM_API_KEY",
@@ -739,7 +704,7 @@ func main() {
 	)
 
 	observationSink :=
-		observation.NewMemorySink()
+		observation.OpenUserListeningSink()
 
 	observationRecorder :=
 		observation.NewRecorder()
@@ -755,56 +720,23 @@ func main() {
 	)
 
 	if err := mpvProcess.Start(); err != nil {
-
-		fmt.Println(
-			"Unable to summon MPV:",
-			err,
-		)
-
-		os.Exit(1)
-
+		return fmt.Errorf("start mpv: %w", err)
 	}
-
-	if err := mpvProcess.WaitReady(); err != nil {
-
-		_ = mpvProcess.Stop()
-
-		fmt.Println(
-			"MPV failed to answer the call:",
-			err,
-		)
-
-		os.Exit(1)
-
-	}
-
 	defer func() {
-
 		if err := mpvProcess.Stop(); err != nil {
-
-			fmt.Println(
-				"Unable to stop MPV:",
-				err,
-			)
-
+			fmt.Fprintln(os.Stderr, "Stop mpv:", err)
 		}
-
 	}()
-
-	playback, err := player.New(
-		mpvSocketPath,
-	)
+	if err := mpvProcess.WaitReady(); err != nil {
+		return fmt.Errorf("wait for mpv: %w", err)
+	}
+	playback, err := player.New(mpvSocketPath)
 	if err != nil {
-
-		fmt.Println(
-			"Unable to connect to MPV:",
-			err,
-		)
-
-		return
-
+		return fmt.Errorf("connect to mpv: %w", err)
 	}
 
+	defer playback.Close()
+	favorites, favoritesErr := radio.OpenUserFavorites()
 	p := tea.NewProgram(model{
 		Player:             playback,
 		EnrichmentService:  enrichmentService,
@@ -812,13 +744,11 @@ func main() {
 		ObservationService: observationService,
 		ObservationHistory: observationSink,
 		LyricsVisible:      false,
+		Favorites:          favorites,
+		FavoritesError:     favoritesErr,
+		PlaybackStatus:     catalogStatus,
 	})
 
-	if _, err := p.Run(); err != nil {
-
-		fmt.Println(err)
-		os.Exit(1)
-
-	}
-
+	_, err = p.Run()
+	return err
 }

@@ -56,6 +56,9 @@ func (r *Recorder) ObserveStation(
 	}
 
 	r.lastStation = &observation
+	if kind == StationTuneConfirmed {
+		r.lastMedia = nil
+	}
 
 	return observation, true
 

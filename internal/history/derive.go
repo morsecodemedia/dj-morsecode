@@ -9,12 +9,13 @@ import (
 func Derive(
 	stations []observation.StationObservation,
 	media []observation.MediaObservation,
+	tracks []observation.RadioTrackListen,
 ) []Entry {
 
 	entries := make(
 		[]Entry,
 		0,
-		len(stations)+len(media),
+		len(stations)+len(media)+len(tracks),
 	)
 
 	for _, observed := range stations {
@@ -51,6 +52,19 @@ func Derive(
 			},
 		)
 
+	}
+
+	for _, track := range tracks {
+		if track.StationID == "" || track.Artist == "" || track.Title == "" || track.PlayedAt.IsZero() {
+			continue
+		}
+		entries = append(entries, Entry{
+			Kind:      KindTrack,
+			StationID: track.StationID,
+			Artist:    track.Artist,
+			Title:     track.Title,
+			PlayedAt:  track.PlayedAt,
+		})
 	}
 
 	sort.SliceStable(

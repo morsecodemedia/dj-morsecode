@@ -1,19 +1,16 @@
 package radio
 
 type Station struct {
-	ID   string
-	Name string
-
-	StreamURL string
-	Homepage  string
-
-	Genre string
-	Tags  []string
-
-	Moods    []string
-	Contexts []string
-
-	Energy int
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	StreamURL    string   `json:"stream_url"`
+	Homepage     string   `json:"homepage,omitempty"`
+	Genre        string   `json:"genre,omitempty"`
+	Tags         []string `json:"tags,omitempty"`
+	Moods        []string `json:"moods,omitempty"`
+	Contexts     []string `json:"contexts,omitempty"`
+	Energy       int      `json:"energy,omitempty"`
+	ImportedFrom string   `json:"imported_from,omitempty"`
 }
 
 /**

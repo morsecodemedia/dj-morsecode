@@ -24,14 +24,13 @@ func Normalize(
 			fields,
 		)
 
-	case SourceWXPN,
-		SourceAfterHoursFM:
-
-		return PlaybackItem{
-			Type:         PlaybackUnknown,
-			RawTitle:     metadataTitle(fields),
-			SourceFields: fields,
+	case SourceWXPN, SourceAfterHoursFM:
+		rawTitle := metadataTitle(fields)
+		item := PlaybackItem{RawTitle: rawTitle, SourceFields: fields}
+		if rawTitle != "" {
+			item.Type = PlaybackProgram
 		}
+		return item
 
 	}
 

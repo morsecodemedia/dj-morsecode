@@ -23,7 +23,7 @@ func New(socket string) (*Player, error) {
 
 }
 
-func (p *Player) Load(path string) error {
+func (p *Player) Load(path string) (int64, error) {
 
 	return p.client.Load(path)
 
@@ -165,13 +165,17 @@ func (p *Player) IsIdle() bool {
 
 func (p *Player) Paused() bool {
 
-	paused, err := p.client.Paused()
+	paused, err := p.PauseState()
 	if err != nil {
 		return false
 	}
 
 	return paused
 
+}
+
+func (p *Player) PauseState() (bool, error) {
+	return p.client.Paused()
 }
 
 func (p *Player) SetPaused(
@@ -224,4 +228,40 @@ func (p *Player) SetVolume(
 		volume,
 	)
 
+}
+
+// Audible reports whether mpv is actively playing at an audible volume.
+// Unavailable properties cannot establish that a track is being heard.
+func (p *Player) Audible() bool {
+	idle, err := p.client.CoreIdle()
+	if err != nil || idle {
+		return false
+	}
+	paused, err := p.client.Paused()
+	if err != nil || paused {
+		return false
+	}
+	muted, err := p.client.Muted()
+	if err != nil || muted {
+		return false
+	}
+	volume, err := p.client.Volume()
+	return err == nil && volume > 0
+}
+
+func (p *Player) PlayingEntry() (int64, int64, error) {
+	entry, root, err := p.client.PlayingEntry()
+	return entry.ID, root, err
+}
+
+func (p *Player) CoreIdle() (bool, error) {
+	return p.client.CoreIdle()
+}
+
+func (p *Player) Stop() error {
+	return p.client.Stop()
+}
+
+func (p *Player) Close() error {
+	return p.client.Close()
 }

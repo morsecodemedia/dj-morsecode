@@ -1,0 +1,84 @@
+package main
+
+import (
+	"slices"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/history"
+	"github.com/morsecodemedia/dj-morsecode/internal/ui"
+)
+
+var historyFilters = [...]struct {
+	kind  history.Kind
+	label string
+}{
+	{"", "All"},
+	{history.KindStation, "Stations"},
+	{history.KindTrack, "Radio tracks"},
+	{history.KindMedia, "Curated media"},
+}
+
+func (m model) listeningEntries() []history.Entry {
+	if m.ObservationHistory == nil {
+		return nil
+	}
+	return history.Derive(m.ObservationHistory.ListeningObservations())
+}
+
+func (m model) filteredListeningEntries() []history.Entry {
+	entries := m.listeningEntries()
+	kind := historyFilters[m.ListeningHistoryFilter].kind
+	if kind != "" {
+		entries = slices.DeleteFunc(entries, func(entry history.Entry) bool { return entry.Kind != kind })
+	}
+	return entries
+}
+
+func (m model) infoListRows() int {
+	height := m.Height
+	if height <= 0 {
+		height = 24
+	}
+	return max(1, height-8)
+}
+
+func (m model) maxListeningHistoryOffset() int {
+	return max(0, len(m.filteredListeningEntries())-1)
+}
+
+func (m model) renderListeningHistory() string {
+	entries := m.filteredListeningEntries()
+	rows := max(2, m.infoListRows())
+	end := len(entries) - min(m.ListeningHistoryOffset, max(0, len(entries)-1))
+	start, used := end, 0
+	for start > 0 {
+		date := entries[start-1].PlayedAt.Local().Format("2006-01-02")
+		extra := 1
+		if start == end || date != entries[start].PlayedAt.Local().Format("2006-01-02") {
+			extra++
+		}
+		if used+extra > rows {
+			break
+		}
+		start--
+		used += extra
+	}
+
+	lines := []string{"Filter  " + historyFilters[m.ListeningHistoryFilter].label}
+	previousDay := ""
+	for _, entry := range entries[start:end] {
+		played := entry.PlayedAt.Local()
+		day := played.Format("2006-01-02")
+		if previousDay != day {
+			lines = append(lines, day)
+			previousDay = day
+		}
+		lines = append(lines, played.Format("15:04:05")+"  "+ui.ListeningEntryLabel(entry))
+	}
+	if start == end {
+		lines = append(lines, "No listening entries in this filter.")
+	}
+	if m.ObservationHistory != nil && m.ObservationHistory.Err() != nil {
+		lines = append(lines, "History storage error: "+m.ObservationHistory.Err().Error())
+	}
+	return ui.RenderInfoList("HISTORY", lines, m.Width, "↑/↓ scroll • tab filter • h or esc to return")
+}

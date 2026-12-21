@@ -10,7 +10,6 @@ import (
 	trackcontext "github.com/morsecodemedia/dj-morsecode/internal/context"
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
 	"github.com/morsecodemedia/dj-morsecode/internal/enrichment"
-	"github.com/morsecodemedia/dj-morsecode/internal/history"
 	"github.com/morsecodemedia/dj-morsecode/internal/lastfm"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
@@ -76,12 +75,21 @@ type model struct {
 	TrackContext           metadata.TrackContext
 	ContextService         *trackcontext.Service
 	ObservationService     *observation.Service
-	ObservationHistory     *observation.MemorySink
+	ObservationHistory     *observation.ListeningSink
+	RadioListening         observation.RadioListening
+	ConfirmedRadioID       string
+	ConfirmedRadioPath     string
 	CommandMode            controls.Mode
 	HomeIndex              int
 	StationPickerOpen      bool
+	FavoriteStationsOnly   bool
+	Favorites              *radio.Favorites
+	FavoritesError         error
 	ListeningHistoryOpen   bool
+	ListeningHistoryOffset int
 	ObservationHistoryOpen bool
+	StationHealthOpen      bool
+	StationHealthOffset    int
 	VibePickerOpen         bool
 	MoodPickerOpen         bool
 	GenrePickerOpen        bool
@@ -152,10 +160,13 @@ func (m model) clearTrackState() model {
 
 }
 
-func (m model) observeStation(
+func (m *model) observeStation(
 	kind observation.StationKind,
 	stationID string,
 ) {
+	if kind == observation.StationTuneRequested {
+		m.resetRadioListening()
+	}
 
 	if m.ObservationService == nil {
 		return
@@ -436,7 +447,7 @@ func (m model) footerText() string {
 
 	case controls.ModeTune:
 
-		return "TUNE • s stations • g genres • m moods • v vibes • y youtube • esc cancel"
+		return "TUNE • s stations • f favorites • g genres • m moods • v vibes • y youtube • esc cancel"
 
 	case controls.ModeEnhancements:
 
@@ -444,7 +455,7 @@ func (m model) footerText() string {
 
 	case controls.ModeInfo:
 
-		return "INFO • o observations • h history • esc cancel"
+		return "INFO • o observations • h history • s station health • esc cancel"
 
 	default:
 
@@ -596,36 +607,15 @@ func (m model) View() string {
 	}
 
 	if m.ListeningHistoryOpen {
+		return m.renderListeningHistory()
+	}
 
-		if m.ObservationHistory == nil {
-
-			return ui.RenderListeningHistory(
-				nil,
-				m.Width,
-			)
-
-		}
-
-		entries := history.Derive(
-			m.ObservationHistory.Stations(),
-			m.ObservationHistory.Media(),
-		)
-
-		return ui.RenderListeningHistory(
-			entries,
-			m.Width,
-		)
-
+	if m.StationHealthOpen {
+		return m.renderStationHealth()
 	}
 
 	if m.StationPickerOpen {
-
-		return ui.RenderStationPicker(
-			radio.Stations,
-			m.StationIndex,
-			m.Width,
-		)
-
+		return m.renderStationPicker()
 	}
 
 	if m.YouTubePickerOpen {
@@ -642,8 +632,10 @@ func (m model) View() string {
 
 		return ui.RenderIdle(
 			homeLabels(),
+			m.listeningEntries(),
 			m.HomeIndex,
 			m.Width,
+			m.Height,
 			m.footerText(),
 		)
 	}
@@ -739,7 +731,7 @@ func main() {
 	)
 
 	observationSink :=
-		observation.NewMemorySink()
+		observation.OpenUserListeningSink()
 
 	observationRecorder :=
 		observation.NewRecorder()
@@ -805,6 +797,7 @@ func main() {
 
 	}
 
+	favorites, favoritesErr := radio.OpenUserFavorites()
 	p := tea.NewProgram(model{
 		Player:             playback,
 		EnrichmentService:  enrichmentService,
@@ -812,6 +805,8 @@ func main() {
 		ObservationService: observationService,
 		ObservationHistory: observationSink,
 		LyricsVisible:      false,
+		Favorites:          favorites,
+		FavoritesError:     favoritesErr,
 	})
 
 	if _, err := p.Run(); err != nil {

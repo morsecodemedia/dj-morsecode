@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/morsecodemedia/dj-morsecode/internal/history"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
@@ -340,6 +341,7 @@ func RenderGenrePicker(
 func RenderListeningHistory(
 	entries []history.Entry,
 	width int,
+	status string,
 ) string {
 
 	if width == 0 {
@@ -372,48 +374,7 @@ func RenderListeningHistory(
 
 		for _, entry := range entries {
 
-			label := ""
-
-			switch entry.Kind {
-
-			case history.KindStation:
-
-				label = entry.StationID
-
-				if station, ok :=
-					radio.Find(
-						entry.StationID,
-					); ok {
-
-					label = station.Name
-				}
-
-			case history.KindMedia:
-
-				label =
-					entry.Media.Ref.Name
-
-				if label == "" &&
-					entry.Media.Artist != "" &&
-					entry.Media.Title != "" {
-
-					label =
-						entry.Media.Artist +
-							" - " +
-							entry.Media.Title
-				}
-
-				if label == "" {
-					label =
-						entry.Media.Title
-				}
-
-				if label == "" {
-					label =
-						entry.Media.Ref.ID
-				}
-
-			}
+			label := listeningEntryLabel(entry)
 
 			if label == "" {
 				continue
@@ -421,14 +382,12 @@ func RenderListeningHistory(
 
 			timestamp :=
 				entry.PlayedAt.Format(
-					"15:04:05",
+					"2006-01-02 15:04:05",
 				)
 
 			s.WriteString(
 				Artist.Render(
-					timestamp +
-						"  " +
-						label,
+					ansi.Truncate(timestamp+"  "+label, width, "…"),
 				),
 			)
 
@@ -437,14 +396,12 @@ func RenderListeningHistory(
 
 	}
 
-	s.WriteString("\n")
-	s.WriteString(Divider(width))
-	s.WriteString("\n\n")
-
+	if status != "" {
+		s.WriteString(Footer.Render(ansi.Truncate(status, width, "…")))
+		s.WriteString("\n")
+	}
 	s.WriteString(Center(
-		Footer.Render(
-			"h or esc to return",
-		),
+		Footer.Render(ansi.Truncate("↑/↓ or j/k to scroll • h or esc to return", width, "…")),
 		width,
 	))
 
@@ -726,70 +683,6 @@ func RenderVibePicker(
 
 }
 
-func RenderStationPicker(
-	stations []radio.Station,
-	selected int,
-	width int,
-) string {
-
-	if width == 0 {
-		width = 72
-	}
-
-	var s strings.Builder
-
-	s.WriteString(Divider(width))
-	s.WriteString("\n\n")
-
-	s.WriteString(Center(
-		Header.Render("SELECT A STATION"),
-		width,
-	))
-
-	s.WriteString("\n")
-
-	s.WriteString(Center(
-		Subtitle.Render("Tune in to something good."),
-		width,
-	))
-
-	s.WriteString("\n\n")
-	s.WriteString(Divider(width))
-	s.WriteString("\n\n")
-
-	for i, station := range stations {
-
-		prefix := "  "
-
-		if i == selected {
-			prefix = "▶ "
-		}
-
-		line := prefix + station.Name
-
-		if i == selected {
-			s.WriteString(Title.Render(line))
-		} else {
-			s.WriteString(Artist.Render(line))
-		}
-
-		s.WriteString("\n")
-
-	}
-
-	s.WriteString("\n")
-	s.WriteString(Divider(width))
-	s.WriteString("\n\n")
-
-	s.WriteString(Center(
-		Footer.Render("↑/↓ or j/k to navigate • enter to tune • esc to cancel"),
-		width,
-	))
-
-	return s.String()
-
-}
-
 func RenderYouTubePicker(
 	items []source.MediaItem,
 	selected int,
@@ -850,107 +743,6 @@ func RenderYouTubePicker(
 	))
 
 	return s.String()
-}
-
-func RenderIdle(
-	items []string,
-	selected int,
-	width int,
-	footer string,
-) string {
-
-	if width == 0 {
-		width = 72
-	}
-
-	if selected < 0 ||
-		selected >= len(items) {
-
-		selected = 0
-	}
-
-	var s strings.Builder
-
-	s.WriteString(Divider(width))
-	s.WriteString("\n\n")
-
-	s.WriteString(Center(
-		Header.Render("DJ MORSECODE"),
-		width,
-	))
-
-	s.WriteString("\n")
-
-	s.WriteString(Center(
-		Subtitle.Render("The DJ that quietly codes with you."),
-		width,
-	))
-
-	s.WriteString("\n\n")
-	s.WriteString(Divider(width))
-	s.WriteString("\n\n")
-
-	s.WriteString(Center(
-		Section.Render("○ STANDING BY"),
-		width,
-	))
-
-	s.WriteString("\n\n")
-
-	s.WriteString(Center(
-		Title.Render("What are we listening to?"),
-		width,
-	))
-
-	s.WriteString("\n\n")
-
-	for i, item := range items {
-
-		prefix := "  "
-
-		style := Artist
-
-		if i == selected {
-
-			prefix = "› "
-			style = Title
-
-		}
-
-		s.WriteString(
-			Center(
-				style.Render(
-					prefix+item,
-				),
-				width,
-			),
-		)
-
-		s.WriteString("\n\n")
-	}
-
-	s.WriteString("\n\n")
-
-	s.WriteString(
-		Center(
-			Subtitle.Render(
-				"↑/↓ or j/k to move • enter to select",
-			),
-			width,
-		),
-	)
-
-	s.WriteString("\n\n")
-	s.WriteString(Divider(width))
-	s.WriteString("\n\n")
-
-	s.WriteString(renderFooter(
-		footer,
-		width,
-	))
-
-	return s.String()
-
 }
 
 const (

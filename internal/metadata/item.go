@@ -52,3 +52,14 @@ func (i PlaybackItem) DisplayTitle() string {
 	return i.Artist + " - " + i.Title
 
 }
+
+// HasTrackIdentity requires both parts of the identity reported by the stream.
+func (i PlaybackItem) HasTrackIdentity() bool {
+	return i.IsTrack() && normalizeIdentity(i.Artist) != "" && normalizeIdentity(i.Title) != ""
+}
+
+// SameTrackIdentity ignores presentation changes in recognized track metadata.
+func (i PlaybackItem) SameTrackIdentity(other PlaybackItem) bool {
+	return i.HasTrackIdentity() && other.HasTrackIdentity() &&
+		sameIdentity(i.Artist, other.Artist) && sameIdentity(i.Title, other.Title)
+}

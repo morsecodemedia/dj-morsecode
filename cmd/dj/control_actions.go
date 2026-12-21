@@ -72,10 +72,11 @@ func (m model) applyControlAction(
 
 		return m, nil
 
-	case controls.ActionOpenStations:
+	case controls.ActionOpenStations, controls.ActionOpenFavoriteStations:
 
 		m = m.leaveCommandMode()
 		m.StationPickerOpen = true
+		m.FavoriteStationsOnly = action == controls.ActionOpenFavoriteStations
 		m.StationIndex = 0
 
 		return m, nil
@@ -123,7 +124,14 @@ func (m model) applyControlAction(
 
 		m = m.leaveCommandMode()
 		m.ListeningHistoryOpen = true
+		m.ListeningHistoryOffset = 0
 
+		return m, nil
+
+	case controls.ActionOpenStationHealth:
+		m = m.leaveCommandMode()
+		m.StationHealthOpen = true
+		m.StationHealthOffset = 0
 		return m, nil
 
 	case controls.ActionToggleLyrics:
@@ -194,6 +202,7 @@ func (m model) applyControlAction(
 
 			return m, nil
 		}
+		m.RadioListening.Interrupt()
 
 		return m, nil
 
@@ -207,13 +216,14 @@ func (m model) applyControlAction(
 
 			return m, nil
 		}
+		m.RadioListening.Interrupt()
 
 		return m, nil
 
 	case controls.ActionVolumeUp:
 
-		volume :=
-			m.Player.Volume() + 5
+		previousVolume := m.Player.Volume()
+		volume := previousVolume + 5
 
 		if volume > 100 {
 			volume = 100
@@ -226,6 +236,9 @@ func (m model) applyControlAction(
 			return m, nil
 		}
 
+		if previousVolume == 0 {
+			m.RadioListening.Interrupt()
+		}
 		return m, nil
 
 	case controls.ActionVolumeDown:
@@ -244,6 +257,9 @@ func (m model) applyControlAction(
 			return m, nil
 		}
 
+		if volume == 0 {
+			m.RadioListening.Interrupt()
+		}
 		return m, nil
 
 	}

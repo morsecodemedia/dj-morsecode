@@ -263,14 +263,30 @@ func (m model) updateKey(
 
 	}
 
+	if m.StationHealthOpen {
+		switch key {
+		case "esc", "s":
+			m.StationHealthOpen = false
+		case "up", "k":
+			m.StationHealthOffset = max(0, m.StationHealthOffset-1)
+		case "down", "j":
+			m.StationHealthOffset = min(m.StationHealthOffset+1, m.maxStationHealthOffset())
+		}
+		return m, nil
+	}
+
 	if m.ListeningHistoryOpen {
 
 		switch key {
 
 		case "esc", "h":
 			m.ListeningHistoryOpen = false
-			return m, nil
 
+		case "up", "k":
+			m.ListeningHistoryOffset = min(m.ListeningHistoryOffset+1, m.maxListeningHistoryOffset())
+
+		case "down", "j":
+			m.ListeningHistoryOffset = max(m.ListeningHistoryOffset-1, 0)
 		}
 
 		return m, nil
@@ -278,69 +294,7 @@ func (m model) updateKey(
 	}
 
 	if m.StationPickerOpen {
-
-		switch key {
-
-		case "enter":
-
-			if len(radio.Stations) == 0 {
-				return m, nil
-			}
-
-			station := radio.Stations[m.StationIndex]
-
-			err := m.Player.Load(
-				station.StreamURL,
-			)
-			if err != nil {
-				return m, nil
-			}
-
-			m.SourceMedia =
-				source.MediaItem{}
-
-			m.observeStation(
-				observation.StationTuneRequested,
-				station.ID,
-			)
-
-			m.ActiveIntent = radio.Intent{}
-
-			m.PendingStationID =
-				station.ID
-
-			m.PendingSince =
-				time.Now()
-
-			m.StationPickerOpen = false
-			m.FailedStationIDs = nil
-
-			return m, nil
-
-		case "esc":
-			m.StationPickerOpen = false
-			return m, nil
-
-		case "up", "k":
-
-			if m.StationIndex > 0 {
-				m.StationIndex--
-			}
-
-			return m, nil
-
-		case "down", "j":
-
-			if m.StationIndex < len(radio.Stations)-1 {
-				m.StationIndex++
-			}
-
-			return m, nil
-
-		}
-
-		return m, nil
-
+		return m.updateStationPicker(key), nil
 	}
 
 	if m.YouTubePickerOpen {
@@ -398,6 +352,7 @@ func (m model) updateKey(
 
 			m = m.clearTrackState()
 
+			m.resetRadioListening()
 			m.SourceMedia = item
 
 			m.ActiveIntent =
@@ -423,6 +378,8 @@ func (m model) updateKey(
 		m.CommandMode == controls.ModeNone {
 
 		switch key {
+		case "h":
+			return m.applyControlAction(controls.ActionOpenHistory)
 
 		case "up", "k":
 

@@ -13,7 +13,9 @@ DJ MorseCode currently provides:
 - direct station tuning
 - mood, genre, and vibe-based station discovery
 - browser-style station back/forward navigation
-- chronological session listening history
+- cross-session listening history for confirmed station tunes, qualified radio tracks, and curated media
+- persistent station health warnings in the Info menu
+- persistent favorite stations and a recent listening preview on Home
 - provider-neutral source identity and provenance
 - M3U playlist parsing and station proposals
 - curated YouTube media playback
@@ -30,21 +32,16 @@ DJ MorseCode currently provides:
 
 ## Listening History
 
-The current session history records confirmed station tunes and explicitly played source media while preserving revisits chronologically.
+Listening history records confirmed station tunes and explicitly played source media across application sessions while preserving revisits chronologically. Radio tracks enter history after 30 seconds of verified audible playback in one airing.
 
 Listening history is intentionally separate from browser-style station navigation and from raw observation history.
 
 Future work includes:
 
-- persistence across application sessions
-- track-level history derived from radio playback observations
-- meaningful-listen thresholds before a track counts as heard
 - filtering and grouping
 - source and provenance display
 - session summaries
 - listening intelligence
-
-Track-level history should not be introduced until DJ MorseCode has an explicit definition of what constitutes a meaningful listen.
 
 ## Session Intelligence
 
@@ -78,12 +75,12 @@ Stay in the current musical neighborhood without simply replaying what just happ
 
 ## Personalization
 
+Favorite stations can be marked in the station picker and opened from Home. Favorites persist across launches.
+
 Potential directions include:
 
-- favorite stations
 - disliked stations
-- persistent listening history across sessions
-- track-level listening history with meaningful-listen semantics
+- personalization from qualified radio listens
 - preference learning
 - session memory
 - time-of-day behavior
@@ -93,33 +90,9 @@ The DJ should learn without turning listening into configuration work.
 
 ## Station Health
 
-Persist station tune failures across sessions.
+Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning.
 
-A failed tune attempt should be recorded as an attempt-level event, not counted repeatedly from polling ticks.
-
-Potential lifecycle:
-
-```text
-Active
-  |
-  v
-failed tune attempts
-  |
-  v
-warning threshold
-  |
-  v
-flagged for decommission
-  |
-  v
-decommissioned
-```
-
-A station that reaches a threshold such as five independent failed tune attempts may be removed from the effective active catalog and retained in a decommissioned catalog for inspection or rehabilitation.
-
-A temporary outage should not permanently condemn a station.
-
-Station health should build on durable observations rather than inventing a second failure-tracking model.
+Future work may include review and rehabilitation of persistently unreliable stations. Use the recorded tune outcomes to support those decisions.
 
 ## DJ Notes
 
@@ -271,16 +244,12 @@ The inspector should update through the normal application tick and must not bec
 
 ## Interface
 
-The idle screen may eventually evolve into a lightweight home view containing useful context such as:
+Home offers quick-start listening choices, favorite stations, and up to three recent listening entries. Press `h` on Home to open the full history.
 
-- quick-start intents
-- recent listening history
-- favorite stations
-- current station health
+Station Health on Home is deferred. The Station Health view is available through Info with `i`, then `s`.
 
 Additional interface work includes:
 
-- lyrics hidden by default
 - live playback and metadata inspector
 - DJ Notes
 - optional Follow Mode
@@ -306,11 +275,8 @@ Every feature should still make someone smile.
 
 ## MISC TODO
 
-### TODO: Persistence/session foundation
-  → durable observations
-  → persist listening history across sessions
-  → track-level history / meaningful-listen semantics
-  → station health
+### TODO: Station Health
+  → review and rehabilitation for persistently unreliable stations
 
 ### TODO: Catalog evolution
   → stations become data rather than compiled Go
@@ -330,7 +296,6 @@ Every feature should still make someone smile.
 
 ### TODO: Experience/UI
   → DJ Notes
-  → lyrics panel hidden by default
   → live playback/metadata debug inspector
   → optional Follow Mode
   → broader UI cleanup

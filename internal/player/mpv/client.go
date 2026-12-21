@@ -23,7 +23,7 @@ type floatResponse struct {
 }
 
 type boolResponse struct {
-	Data  bool   `json:"data"`
+	Data  *bool  `json:"data"`
 	Error string `json:"error"`
 }
 
@@ -229,6 +229,9 @@ func (c *Client) floatProperty(
 		return 0, err
 	}
 
+	if response.Error != "success" {
+		return 0, fmt.Errorf("mpv property %q failed: %s", property, response.Error)
+	}
 	return response.Data, nil
 
 }
@@ -249,7 +252,10 @@ func (c *Client) boolProperty(
 		return false, err
 	}
 
-	return response.Data, nil
+	if response.Error != "success" || response.Data == nil {
+		return false, fmt.Errorf("mpv boolean property %q unavailable: %s", property, response.Error)
+	}
+	return *response.Data, nil
 
 }
 

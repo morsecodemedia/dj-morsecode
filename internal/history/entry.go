@@ -11,6 +11,7 @@ type Kind string
 const (
 	KindStation Kind = "station"
 	KindMedia   Kind = "media"
+	KindTrack   Kind = "track"
 )
 
 type Entry struct {
@@ -18,6 +19,8 @@ type Entry struct {
 
 	StationID string
 	Media     source.MediaItem
+	Artist    string
+	Title     string
 
 	PlayedAt time.Time
 }

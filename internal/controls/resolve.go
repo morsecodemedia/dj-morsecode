@@ -77,6 +77,9 @@ func Resolve(
 		case "s":
 			return ActionOpenStations
 
+		case "f":
+			return ActionOpenFavoriteStations
+
 		case "g":
 			return ActionOpenGenres
 
@@ -109,6 +112,9 @@ func Resolve(
 
 		case "h":
 			return ActionOpenHistory
+
+		case "s":
+			return ActionOpenStationHealth
 
 		}
 

@@ -155,7 +155,7 @@ Observation History exposes this evidence for diagnostics.
 
 Listening History projects only the evidence that currently represents a meaningful listening event.
 
-For v1:
+The current inputs are:
 
 ```text
 StationTuneConfirmed
@@ -166,13 +166,12 @@ MediaObservation
         |
         +--> listening-history media entry
 
-PlaybackObservation
+RadioTrackListen
         |
-        +--> retained as evidence
-             not yet projected into listening history
+        +--> listening-history track entry
 ```
 
-Track-level history from radio playback is intentionally deferred until meaningful-listen semantics are defined.
+A raw playback observation captures metadata. A qualified radio track listen also requires verified playback over time.
 
 ---
 
@@ -277,7 +276,7 @@ The pending station identity remains authoritative for a station DJ MorseCode ex
 
 Exact stream-URL equality is therefore not required to confirm a requested station.
 
-Failed stations are excluded from the current programmed session so recovery cannot immediately select the same failed endpoint again.
+Failed stations are excluded from the current programmed session so recovery cannot immediately select the same failed endpoint again. The durable station outcomes also feed a Station Health projection. Five consecutive failed attempts trigger a warning, and a confirmed tune clears the failure streak. This projection is informational and has no effect on station selection.
 
 Manual station selections are not silently redirected to unrelated stations after failure.
 
@@ -346,17 +345,16 @@ both preserve the second visit to Media A.
 Listening history is derived rather than independently mutated.
 
 ```text
-Station Observations -----+
-                          |
-                          +--> history.Derive() --> []history.Entry --> UI
-                          |
-Media Observations -------+
+Station observations -----+
+Media observations -------+--> history.Derive() --> []history.Entry --> UI
+Qualified radio listens --+
 ```
 
 The current projection includes:
 
 - confirmed station tunes
 - valid source-media playback observations
+- qualified radio track listens
 
 It excludes:
 
@@ -533,12 +531,13 @@ Observation types include:
 - station observations
 - radio playback observations
 - source-media observations
+- qualified radio track listens
 
 The recorder owns transition deduplication.
 
 The service coordinates recorder and sink behavior.
 
-The current memory sink stores session evidence and exposes defensive copies for inspection and projection.
+The listening sink retains raw evidence for the current session in memory and appends confirmed and failed station tunes, source-media playback, and qualified radio track listens to a local history file. History projects the saved observations together with the current session. A fresh recorder starts on each launch so the last saved item can count again when played in a new session.
 
 Observation semantics should describe what happened, not how a UI intends to display it.
 
@@ -552,15 +551,17 @@ Current entry kinds include:
 
 - station
 - media
+- track
 
 The package:
 
 - includes confirmed station tunes
 - includes valid source-media observations
+- includes qualified radio track listens
 - preserves revisits
 - sorts entries chronologically
 - ignores failed/requested station events
-- intentionally excludes radio `PlaybackObservation` from v1 history
+- excludes raw radio `PlaybackObservation` events
 
 The history package does not own station navigation.
 
@@ -979,6 +980,7 @@ Current inputs are:
 ```text
 StationTuneConfirmed
 MediaObservation
+RadioTrackListen
 ```
 
 The projection is chronological and preserves revisits.
@@ -996,9 +998,9 @@ The second Beastie Boys entry is intentional.
 
 The listener left that media, listened to something else, and returned.
 
-Raw radio track observations are not currently projected into listening history.
+Radio history counts 30 seconds of audible playback for a recognized artist and title on a confirmed station. A qualified airing is written immediately and timestamped at the start of the first credited interval.
 
-Before adding them, DJ MorseCode should define meaningful-listen semantics such as whether a track must play for a minimum duration or proportion before it counts as heard.
+The observation tracker credits time between successive reliable, audible samples. It skips gaps longer than two seconds and intervals around pauses, muting, zero volume, buffering, or unavailable playback or metadata. A station change, retune, different track, or recognized ad, station ID, or program ends the airing. Case and quotation differences in the same artist and title keep the current airing. Each airing can produce one entry.
 
 ---
 
@@ -1131,7 +1133,7 @@ Potential future abstractions include:
 - additional playback adapters
 - additional metadata providers
 - additional lyric providers
-- durable observation storage
+- durable storage for additional observation kinds
 - user-managed catalogs
 
 Do not generalize a subsystem merely because it might someday have another implementation.

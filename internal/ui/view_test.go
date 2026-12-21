@@ -446,6 +446,7 @@ func TestRenderListeningHistoryEmpty(
 	view := RenderListeningHistory(
 		nil,
 		72,
+		"",
 	)
 
 	if !strings.Contains(
@@ -494,6 +495,7 @@ func TestRenderListeningHistoryStation(
 			},
 		},
 		72,
+		"",
 	)
 
 	if !strings.Contains(
@@ -508,7 +510,7 @@ func TestRenderListeningHistoryStation(
 
 	if !strings.Contains(
 		view,
-		"22:56:17",
+		"2026-10-07 22:56:17",
 	) {
 
 		t.Fatal(
@@ -554,6 +556,7 @@ func TestRenderListeningHistoryMedia(
 			},
 		},
 		72,
+		"",
 	)
 
 	if !strings.Contains(
@@ -968,8 +971,10 @@ func TestRenderIdleSelection(
 			"Set a mood",
 			"Choose a genre",
 		},
+		nil,
 		1,
 		72,
+		24,
 		"",
 	)
 
@@ -1014,8 +1019,10 @@ func TestRenderIdleNormalizesSelection(
 			"Pick a vibe",
 			"Set a mood",
 		},
+		nil,
 		99,
 		72,
+		24,
 		"",
 	)
 

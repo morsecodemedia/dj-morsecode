@@ -177,6 +177,12 @@ The station picker provides direct access to the curated radio catalog.
 
 Manual station selection clears any active vibe, mood, or genre intent. From that point DJ MorseCode stays on the station you chose until you make another selection.
 
+### Favorite Stations
+
+Choose **Tune a station** from Home, or press `t` then `s`. Highlight a station and press `f` to toggle its star without tuning it.
+
+Choose **Favorite stations** from Home, or press `t` then `f`, to open your saved list. Press `Enter` to tune or `f` to remove the highlighted favorite. Favorites are stored by station ID in the local user config directory and survive a restart.
+
 ### Source Media
 
 DJ MorseCode can play finite network media without treating it as live radio.
@@ -212,22 +218,29 @@ Resolved or redirected stream URLs do not erase the identity of a station DJ Mor
 
 Failed tune attempts are not added to listening history.
 
+## Station Health
+
+Open Station Health with `i`, then `s`. A station appears after five consecutive failed tune attempts. The view shows the failure count and the latest failure time. A confirmed tune clears the warning, and flagged stations remain available to tune.
+
+Tune outcomes persist across launches in the same local file as listening history. Each accepted tune that remains idle past the grace period contributes one failure. A paused tune gets a fresh grace period on resume.
+
 ## Listening History
 
-DJ MorseCode maintains chronological listening history for the current session.
+DJ MorseCode keeps chronological listening history across launches. Home shows up to three recent entries, newest first. Press `h` there to open the full history, or use `i`, then `h` while listening. The view opens at the newest entries, and you can scroll back with the arrow keys or `j` / `k`.
 
 Listening history is derived from successful playback evidence rather than navigation state:
 
 - confirmed radio station tunes become station entries
 - explicitly played source media become media entries
+- radio tracks become track entries after 30 seconds of verified audible playback in one airing
 - revisits are preserved chronologically
 - failed tune attempts are excluded
 
 Radio station back/forward navigation maintains its own browser-style history and cursor. Navigating through previous stations does not redefine listening history.
 
-Raw station, playback, and source-media observations remain available separately for diagnostics.
+Raw station, playback, and source-media observations remain available separately for the current session. Saved listening history lives in `dj-morsecode/listening-history.jsonl` under the user config directory, such as `~/Library/Application Support` on macOS or `~/.config` by default on Linux.
 
-Track-level history from songs encountered within live radio streams is intentionally deferred until meaningful-listen semantics are defined.
+Radio track entries include the artist, title, and station and use the time the counted listening began. The timer pauses during silence, buffering, pauses, and gaps in usable metadata. Switching stations, retuning, changing tracks, or encountering a recognized ad, station ID, or program ends the airing. A later airing can qualify again.
 
 ## Lyrics
 
@@ -401,7 +414,7 @@ The implemented foundation includes:
 - curated YouTube audio playback
 - MusicBrainz and Last.fm enrichment
 - runtime station, playback, and media observations
-- chronological session listening history
+- chronological listening history across sessions
 - synchronized lyric support
 - persistent lyric caching
 - tmux-friendly terminal UI

@@ -23,6 +23,7 @@ func normalizeLautFM(
 	if isLautFMAdvertisement(
 		rawTitle,
 	) {
+		item.Type = PlaybackAdvertisement
 
 		return item
 

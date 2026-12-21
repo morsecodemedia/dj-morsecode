@@ -18,6 +18,10 @@ func (m model) reconcileStationIdentity(
 			path,
 		)
 
+	if !found && path != "" && path == m.ConfirmedRadioPath {
+		station, found = radio.Find(m.ConfirmedRadioID)
+	}
+
 	if !found &&
 		!idle &&
 		m.PendingStationID != "" {
@@ -73,7 +77,9 @@ func (m model) reconcileStationIdentity(
 func (m model) reconcileStationLifecycle(
 	station *radio.Station,
 	stationFound bool,
+	path string,
 	idle bool,
+	tuneBlocked bool,
 	now time.Time,
 ) (model, bool) {
 
@@ -111,8 +117,10 @@ func (m model) reconcileStationLifecycle(
 
 		if station.ID ==
 			m.PendingStationID &&
-			!idle {
+			!idle && path != "" {
 
+			m.ConfirmedRadioID = station.ID
+			m.ConfirmedRadioPath = path
 			m.observeStation(
 				observation.StationTuneConfirmed,
 				station.ID,
@@ -123,6 +131,11 @@ func (m model) reconcileStationLifecycle(
 
 		}
 
+	}
+
+	if m.PendingStationID != "" && tuneBlocked {
+		m.PendingSince = now
+		return m, false
 	}
 
 	if m.PendingStationID != "" &&
@@ -146,16 +159,9 @@ func (m model) reconcileStationLifecycle(
 			failedStationID,
 		)
 
-		m = m.nextStation()
-
-		return m, true
-	}
-
-	if m.shouldRotateStation(
-		now,
-	) {
-
-		m = m.nextStation()
+		if m.ActiveIntent.Active() {
+			m = m.nextStation()
+		}
 
 		return m, true
 	}

@@ -67,16 +67,28 @@ func (m model) updateTick(
 
 	}
 
+	tuneBlocked := false
+	if m.PendingStationID != "" && snapshot.IsIdle {
+		paused, err := m.Player.PauseState()
+		tuneBlocked = paused || err != nil
+	}
 	m, stop =
 		m.reconcileStationLifecycle(
 			station,
 			stationFound,
+			snapshot.Path,
 			snapshot.IsIdle,
+			tuneBlocked,
 			time.Now(),
 		)
 
 	if stop {
 		return m, tick()
+	}
+
+	m.sampleRadioListening(snapshot, resolved.Observed)
+	if m.shouldRotateStation(time.Now()) {
+		return m.nextStation(), tick()
 	}
 
 	track := resolved.Track

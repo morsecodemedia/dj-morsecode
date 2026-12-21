@@ -89,6 +89,7 @@ func TestDeriveIncludesOnlyConfirmedStations(
 	entries := Derive(
 		stations,
 		nil,
+		nil,
 	)
 
 	if len(entries) != 1 {
@@ -142,6 +143,7 @@ func TestDeriveIncludesMedia(
 	entries := Derive(
 		nil,
 		media,
+		nil,
 	)
 
 	if len(entries) != 2 {
@@ -201,6 +203,7 @@ func TestDeriveOrdersMixedHistoryChronologically(
 	entries := Derive(
 		stations,
 		media,
+		nil,
 	)
 
 	if len(entries) != 3 {
@@ -262,6 +265,7 @@ func TestDerivePreservesStationRevisits(
 
 	entries := Derive(
 		stations,
+		nil,
 		nil,
 	)
 
@@ -331,6 +335,7 @@ func TestDerivePreservesMediaRevisitAcrossStation(
 	entries := Derive(
 		stations,
 		media,
+		nil,
 	)
 
 	if len(entries) != 3 {
@@ -351,4 +356,25 @@ func TestDerivePreservesMediaRevisitAcrossStation(
 
 	}
 
+}
+
+func TestDerivePlacesQualifiedRadioTrackInChronology(t *testing.T) {
+	stations := []observation.StationObservation{
+		{Kind: observation.StationTuneConfirmed, StationID: "z100", ObservedAt: historyTime(0)},
+	}
+	media := []observation.MediaObservation{mediaObservation("video", "Another", "Song", 2)}
+	tracks := []observation.RadioTrackListen{
+		{StationID: "z100", Artist: "Artist", Title: "Song", PlayedAt: historyTime(1)},
+		{StationID: "z100", Artist: "Artist", Title: "Song", PlayedAt: historyTime(3)},
+	}
+
+	entries := Derive(stations, media, tracks)
+	if len(entries) != 4 || entries[0].Kind != KindStation || entries[1].Kind != KindTrack ||
+		entries[2].Kind != KindMedia || entries[3].Kind != KindTrack {
+		t.Fatalf("unexpected history: %+v", entries)
+	}
+	if entry := entries[1]; entry.StationID != "z100" || entry.Artist != "Artist" ||
+		entry.Title != "Song" || !entry.PlayedAt.Equal(historyTime(1)) {
+		t.Fatalf("unexpected track: %+v", entry)
+	}
 }

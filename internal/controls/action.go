@@ -31,4 +31,6 @@ const (
 
 	ActionOpenObservations
 	ActionOpenHistory
+	ActionOpenStationHealth
+	ActionOpenFavoriteStations
 )

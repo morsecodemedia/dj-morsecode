@@ -23,5 +23,5 @@ jobs:
           cache-dependency-path: go.sum
       - run: go ${{ matrix.command }} ./...
       - name: Simulate a failed required check
-        if: matrix.command == 'test'
+        if: matrix.command == 'vet'
         run: exit 1

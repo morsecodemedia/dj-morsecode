@@ -186,9 +186,9 @@ DJ MorseCode should make adding and maintaining stations substantially easier th
 
 ### Assisted Station Import
 
-Given a stream URL and optional homepage, inspect available source evidence and produce a structured station proposal.
+The single-stream importer proposes a station name and catalog genre from advertised stream metadata. Review and edit the proposal before saving. The catalog retains the original stream URL as provenance.
 
-Potential evidence includes:
+Future classification can use additional evidence:
 
 - stream metadata and ICY headers
 - station name and description
@@ -215,7 +215,6 @@ Generated values should retain enough provenance to understand why they were sel
 
 Future ingestion sources may include:
 
-- individual stream URLs
 - station homepages
 - M3U playlists
 - external radio catalogs
@@ -277,7 +276,7 @@ Every feature should still make someone smile.
 
 ### TODO: Catalog evolution
   → refreshed M3U feeds
-  → assisted URL/homepage importer
+  → homepage evidence for assisted station import
   → taxonomy-constrained LLM classification
   → review/provenance workflow
 

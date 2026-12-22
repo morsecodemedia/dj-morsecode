@@ -206,6 +206,18 @@ go run ./cmd/dj import-m3u ./stations.m3u
 
 The importer skips invalid and duplicate streams, shows the proposed stations, and saves only the numbers you approve. Enter `all` to approve the whole list or press Enter to cancel. An HLS manifest belongs in the catalog as a single stream URL.
 
+### Assisted Station Import
+
+Preview a station from a single HTTP(S) stream URL:
+
+```bash
+go run ./cmd/dj import-station https://example.com/radio
+```
+
+The importer uses the name and genre advertised by the stream and proposes a genre from the existing catalog when the match is clear. Mood and energy stay unspecified. If stream metadata is unavailable, the hostname becomes the starting name and you can enter the details manually.
+
+Press `e` to edit the name and genre, `s` to save the reviewed proposal, or Enter to discard it. Approved stations keep the original stream URL and appear in the catalog when you launch the app.
+
 ### Favorite Stations
 
 Choose **Tune a station** from Home, or press `t` then `s`. Highlight a station and press `f` to toggle its star without tuning it.

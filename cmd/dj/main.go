@@ -618,11 +618,19 @@ func (m model) View() string {
 
 func main() {
 	if len(os.Args) > 1 {
-		if len(os.Args) != 3 || os.Args[1] != "import-m3u" {
-			fmt.Fprintln(os.Stderr, "Usage: dj [import-m3u FILE]")
-			os.Exit(2)
+		if len(os.Args) != 3 {
+			stationImportUsage()
 		}
-		if err := importStations(os.Args[2], os.Stdin, os.Stdout); err != nil {
+		var err error
+		switch os.Args[1] {
+		case "import-m3u":
+			err = importStations(os.Args[2], os.Stdin, os.Stdout)
+		case "import-station":
+			err = importStation(os.Args[2], os.Stdin, os.Stdout)
+		default:
+			stationImportUsage()
+		}
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -640,6 +648,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func stationImportUsage() {
+	fmt.Fprintln(os.Stderr, "Usage: dj [import-m3u FILE | import-station URL]")
+	os.Exit(2)
 }
 
 func runDJ(catalogStatus string) error {

@@ -169,7 +169,7 @@ func (m model) updateTranscriptKey(msg tea.KeyMsg) model {
 		if key == "up" || key == "k" {
 			delta = -1
 		}
-		view.Offset = max(0, min(view.Offset+delta, max(0, len(rows)-m.infoListRows())))
+		view.Offset = max(0, min(view.Offset+delta, max(0, len(rows)-m.transcriptVisibleRows())))
 	}
 	return m
 }
@@ -180,24 +180,43 @@ func (m model) renderTranscript() string {
 	if m.Transcript.Follow {
 		offset = active
 	}
-	start := min(offset, max(0, len(rows)-m.infoListRows()))
-	rows = rows[start:min(len(rows), start+m.infoListRows())]
+	count := m.transcriptVisibleRows()
+	start := min(offset, max(0, len(rows)-count))
+	rows = rows[start:min(len(rows), start+count)]
 	if m.Transcript.Status != "" {
 		rows = append(rows, m.Transcript.Status)
 	}
-	footer := "/ search • ↑/↓ scroll • esc back"
-	if m.Transcript.Data.Timed {
-		footer = "/ search • f follow • ↑/↓ scroll • esc back"
-	}
 	if m.Transcript.Searching {
 		rows = append([]string{"Search  " + m.Transcript.Draft + "▏"}, rows...)
-		footer = "enter find • esc cancel"
 	} else if m.Transcript.Query != "" {
 		rows = append([]string{fmt.Sprintf("%d matches for %q", len(matches), m.Transcript.Query)}, rows...)
-		footer = "n next • N previous • / search • esc back"
-		if m.Transcript.Data.Timed {
-			footer = "n next • N previous • enter seek • / search • esc back"
-		}
 	}
-	return ui.RenderInfoList("PUBLISHER TRANSCRIPT", rows, m.Width, footer)
+	return ui.RenderWrappedControls("PUBLISHER TRANSCRIPT", rows, m.Width, m.transcriptControls())
+}
+
+func (m model) transcriptControls() string {
+	if m.Transcript.Searching {
+		return "enter find • esc cancel"
+	}
+	if m.Transcript.Query != "" {
+		if m.Transcript.Data.Timed {
+			return "n next • N previous • enter seek • / search • esc back"
+		}
+		return "n next • N previous • / search • esc back"
+	}
+	if m.Transcript.Data.Timed {
+		return "/ search • f follow • ↑/↓ scroll • esc back"
+	}
+	return "/ search • ↑/↓ scroll • esc back"
+}
+
+func (m model) transcriptVisibleRows() int {
+	reserved := 0
+	if m.Transcript.Searching || m.Transcript.Query != "" {
+		reserved++
+	}
+	if m.Transcript.Status != "" {
+		reserved++
+	}
+	return m.visibleListRows(m.transcriptControls(), reserved)
 }

@@ -70,6 +70,14 @@ func (m model) updateStationPicker(key string) model {
 			m = m.toggleHiddenStation(stations[m.StationIndex])
 			m.StationIndex = min(m.StationIndex, max(0, len(m.stationPickerItems())-1))
 		}
+	case "e":
+		if m.StationIndex < len(stations) {
+			return m.openStationEditor(stations[m.StationIndex].ID)
+		}
+	case "l":
+		if m.StationIndex < len(stations) {
+			return m.toggleStationFeedback(stations[m.StationIndex].ID)
+		}
 	case "enter":
 		if m.StationIndex >= len(stations) {
 			return m

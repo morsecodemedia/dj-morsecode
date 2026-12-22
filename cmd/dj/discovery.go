@@ -35,12 +35,38 @@ type appleMusicOpenedMsg struct {
 
 type discoveryView struct {
 	Open, Editing, Recap bool
+	Scope                string
 	Query, Status        string
 	Index, Pending       int
 	Request              uint64
 	Rows                 []discoveryRow
 	Detail               []string
 	Cancel               context.CancelFunc
+}
+
+func (m model) discoveryScopes() []string {
+	scopes := []string{"All sources", "Local only", "Radio", "History"}
+	if m.MusicDirectory != "" {
+		scopes = append(scopes, "Local music")
+	}
+	if len(m.PodcastSubscriptions) > 0 {
+		scopes = append(scopes, "Podcasts")
+	}
+	if m.Navidrome != nil {
+		scopes = append(scopes, "Navidrome")
+	}
+	if m.Jellyfin != nil {
+		scopes = append(scopes, "Jellyfin")
+	}
+	if m.AppleMusic != nil {
+		scopes = append(scopes, "Apple Music")
+	}
+	return scopes
+}
+
+func (v discoveryView) includes(group string) bool {
+	return v.Scope == "" || v.Scope == "All sources" || v.Scope == group ||
+		v.Scope == "Local only" && (group == "Radio" || group == "History" || group == "Local music")
 }
 
 type discoveryResultsMsg struct {
@@ -100,26 +126,30 @@ func (m model) searchDiscovery() (tea.Model, tea.Cmd) {
 	view.Request++
 	request := view.Request
 	view.Editing, view.Index, view.Rows, view.Status = false, 0, nil, ""
-	for _, station := range radio.Stations {
-		if !m.HiddenStations.Contains(station.ID) && matchesDiscovery(query, station.Name, station.Genre, strings.Join(station.Tags, " ")) {
-			view.Rows = append(view.Rows, discoveryRow{Label: station.Name, Group: "Radio", Station: station.ID})
-			if len(view.Rows) == 12 {
-				break
+	if view.includes("Radio") {
+		for _, station := range radio.Stations {
+			if !m.HiddenStations.Contains(station.ID) && matchesDiscovery(query, station.Name, station.Genre, strings.Join(station.Tags, " ")) {
+				view.Rows = append(view.Rows, discoveryRow{Label: station.Name, Group: "Radio", Station: station.ID})
+				if len(view.Rows) == 12 {
+					break
+				}
 			}
 		}
 	}
-	entries := m.listeningEntries()
-	hits := 0
-	for i := len(entries) - 1; i >= 0 && hits < 12; i-- {
-		entry := entries[i]
-		label := ui.ListeningEntryLabel(entry)
-		if matchesDiscovery(query, label, entry.Artist, entry.Title) {
-			view.Rows = append(view.Rows, discoveryRow{Group: "History", Label: label, History: &entry, Media: entry.Media})
-			hits++
+	if view.includes("History") {
+		entries := m.listeningEntries()
+		hits := 0
+		for i := len(entries) - 1; i >= 0 && hits < 12; i-- {
+			entry := entries[i]
+			label := ui.ListeningEntryLabel(entry)
+			if matchesDiscovery(query, label, entry.Artist, entry.Title) {
+				view.Rows = append(view.Rows, discoveryRow{Group: "History", Label: label, History: &entry, Media: entry.Media})
+				hits++
+			}
 		}
 	}
 	var cmds []tea.Cmd
-	if directory := m.MusicDirectory; directory != "" {
+	if directory := m.MusicDirectory; directory != "" && view.includes("Local music") {
 		cmds = append(cmds, func() tea.Msg {
 			cached := loadLocalIndex(localIndexPath())
 			items, err := (library.MediaCatalog{Directory: directory}).Items(ctx)
@@ -134,19 +164,19 @@ func (m model) searchDiscovery() (tea.Model, tea.Cmd) {
 			return discoveryResultsMsg{Request: request, Rows: discoveryMedia(items, query, "Local"), Source: "Local music", Err: err}
 		})
 	}
-	if client := m.Navidrome; client != nil {
+	if client := m.Navidrome; client != nil && view.includes("Navidrome") {
 		cmds = append(cmds, func() tea.Msg {
 			items, err := client.Search(ctx, query)
 			return discoveryResultsMsg{Request: request, Rows: discoveryMedia(items, query, "Navidrome"), Source: "Navidrome", Err: err}
 		})
 	}
-	if client := m.Jellyfin; client != nil {
+	if client := m.Jellyfin; client != nil && view.includes("Jellyfin") {
 		cmds = append(cmds, func() tea.Msg {
 			items, err := client.Search(ctx, query)
 			return discoveryResultsMsg{Request: request, Rows: discoveryMedia(items, query, "Jellyfin"), Source: "Jellyfin", Err: err}
 		})
 	}
-	if client := m.AppleMusic; client != nil {
+	if client := m.AppleMusic; client != nil && view.includes("Apple Music") {
 		cmds = append(cmds, func() tea.Msg {
 			items, err := client.Search(ctx, query)
 			var rows []discoveryRow
@@ -162,7 +192,7 @@ func (m model) searchDiscovery() (tea.Model, tea.Cmd) {
 			return discoveryResultsMsg{Request: request, Rows: rows, Source: "Apple Music", Err: err}
 		})
 	}
-	if len(m.PodcastSubscriptions) > 0 {
+	if len(m.PodcastSubscriptions) > 0 && view.includes("Podcasts") {
 		feeds := slices.Clone(m.PodcastSubscriptions)
 		cache := m.EpisodeCache
 		var cached []source.MediaItem
@@ -248,6 +278,18 @@ func (m model) updateDiscoveryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if v.Editing {
 		if key == "enter" {
 			return m.searchDiscovery()
+		}
+		if key == "tab" {
+			scopes := m.discoveryScopes()
+			i := slices.Index(scopes, v.Scope)
+			v.Scope = scopes[(max(0, i)+1)%len(scopes)]
+			if v.Cancel != nil {
+				v.Cancel()
+				v.Cancel = nil
+			}
+			v.Request++
+			v.Rows, v.Pending, v.Index, v.Status = nil, 0, 0, ""
+			return m, nil
 		}
 		v.Query = editLine(v.Query, msg)
 		return m, nil
@@ -347,8 +389,12 @@ func (m model) renderDiscovery() string {
 	}
 	var rows []string
 	if v.Editing {
-		rows = append(rows, "Search  "+v.Query+"▏")
-		footer = "enter search • ctrl+u clear • esc back"
+		scope := v.Scope
+		if scope == "" {
+			scope = "All sources"
+		}
+		rows = append(rows, scope, "Search  "+v.Query+"▏")
+		footer = "tab source • enter search • ctrl+u clear • esc back"
 	} else {
 		count := max(1, m.infoListRows()-2)
 		start := min(max(0, v.Index-count/2), max(0, len(v.Rows)-count))

@@ -16,11 +16,19 @@ type djSet struct {
 	Vibe, Duration, Phase int
 	Intent                radio.Intent
 	Started               time.Time
+	Stages                [3]int
+	Naming, Browsing      bool
+	Name                  string
+	Saved                 []savedDJSet
+	SavedIndex            int
 }
 
 func (s djSet) active() bool { return !s.Started.IsZero() }
 
 func (s djSet) target(phase int) int {
+	if s.Stages[phase] > 0 {
+		return s.Stages[phase]
+	}
 	lo, hi := max(1, s.Intent.Criteria.MinEnergy), s.Intent.Criteria.MaxEnergy
 	if hi == 0 {
 		hi = 5
@@ -56,9 +64,17 @@ func (m model) updateDJSetKey(key string) model {
 	case "esc":
 		set.Open = false
 	case "up", "k":
-		set.Vibe = max(0, set.Vibe-1)
+		next := max(0, set.Vibe-1)
+		if next != set.Vibe {
+			set.Stages = [3]int{}
+		}
+		set.Vibe = next
 	case "down", "j":
-		set.Vibe = min(set.Vibe+1, len(radio.Presets)-1)
+		next := min(set.Vibe+1, len(radio.Presets)-1)
+		if next != set.Vibe {
+			set.Stages = [3]int{}
+		}
+		set.Vibe = next
 	case "left", "h":
 		set.Duration = max(0, set.Duration-1)
 	case "right", "l":
@@ -120,6 +136,16 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 
 func (m model) renderDJSet() string {
 	s := m.DJSet
+	if s.Naming {
+		rows := []string{"Set name  " + s.Name + "▏"}
+		if m.PlaybackStatus != "" {
+			rows = append(rows, m.PlaybackStatus)
+		}
+		return ui.RenderWrappedControls("SAVE DJ SET", rows, m.Width, "enter save • ctrl+u clear • esc cancel")
+	}
+	if s.Browsing {
+		return m.renderSavedDJSets()
+	}
 	preview := s
 	preview.Intent = radio.VibeIntent(radio.Presets[s.Vibe])
 	duration := setDurations[s.Duration]
@@ -130,5 +156,5 @@ func (m model) renderDJSet() string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	return ui.RenderInfoList("DJ SET", rows, m.Width, "↑/↓ vibe • ←/→ duration • enter start • esc back")
+	return ui.RenderWrappedControls("DJ SET", rows, m.Width, "↑/↓ vibe • ←/→ duration • 1/2/3 energy • s name & save • b saved sets • enter start • esc back")
 }

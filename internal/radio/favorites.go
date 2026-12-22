@@ -35,6 +35,14 @@ func OpenUserHiddenStations() (*StationMarks, error) {
 	return openStationMarks(filepath.Join(dir, "dj-morsecode", "hidden-stations"), "hidden station")
 }
 
+func OpenUserReducedStations() (*StationMarks, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	return openStationMarks(filepath.Join(dir, "dj-morsecode", "reduced-stations"), "station feedback")
+}
+
 func OpenUserPinnedIntents() (*StationMarks, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {

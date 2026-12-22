@@ -35,7 +35,7 @@ func (m model) updateLyrics(
 	msg lrclibSongMsg,
 ) (tea.Model, tea.Cmd) {
 
-	if msg.TrackID != m.LastTrack || m.LyricsState == lyricsRejected {
+	if msg.TrackID != m.LastTrack || m.LyricsState != lyricsSearching {
 		return m, nil
 	}
 

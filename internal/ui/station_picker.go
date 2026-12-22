@@ -80,6 +80,11 @@ func RenderStationPicker(
 	} else {
 		favoriteAction = "esc to return"
 	}
-	s.WriteString(Center(Footer.Render(ansi.Truncate("/ search • "+favoriteAction, width, "…")), width))
+	for i, line := range ControlLines("e edit • l less like this • / search • "+favoriteAction, width) {
+		if i > 0 {
+			s.WriteByte('\n')
+		}
+		s.WriteString(Center(Footer.Render(line), width))
+	}
 	return s.String()
 }

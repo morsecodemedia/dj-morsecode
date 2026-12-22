@@ -198,7 +198,7 @@ Manual station selection clears any active vibe, mood, or genre intent. From tha
 
 ### User Station Catalog
 
-Add a `stations.json` file inside the local `dj-morsecode` user config directory. It contains a JSON array of station records. An existing station ID overrides only the fields you supply. Keep that ID when you change its name or URL so existing history, favorites, and health data still refer to it.
+Add a `stations.json` file inside the local `dj-morsecode` user config directory. It contains a JSON array of station records. An existing station ID overrides only the fields you supply. Keep that ID when you change its name or URL so existing history, favorites, and health data still refer to it. To edit a station in the app, highlight it in the station picker and press `e`. Edit the name, homepage, tags, primary URL, or ordered backups, then press Enter to review changes and `s` to save.
 
 ```json
 [
@@ -242,6 +242,10 @@ From the CLI, run `go run ./cmd/dj find-station name "KEXP"` for Radio Browser, 
 DJ MorseCode uses a filtered version of the [OpenStations station list](https://github.com/niftyopen/OpenStations), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ### Assisted Station Import
+
+Select **Station homepage** in the directory picker or run `dj find-station --directory homepage url HOMEPAGE`. Choose an audio or playlist link explicitly published by the page, then preview and review it as a station candidate. The app reads the HTML and leaves page scripts alone.
+
+The review can propose an ICY homepage, a codec, a bitrate, and a possible backup from results with a matching name and stream host. Review the evidence and toggle each proposal separately with `h`, `l`, `i`, or `b`.
 
 Preview a station from a single HTTP(S) stream URL:
 
@@ -299,7 +303,7 @@ During an episode, press `e`, then `p`, to open a publisher-provided transcript.
 
 ## Search and Discovery Recap
 
-Press `/` from Home or Now Playing to search stations, indexed local music, Navidrome, Jellyfin, followed podcasts, and listening history. Results display their source as they arrive. Press Enter to tune, play, or open a result, `a` to queue a playable item, and `d` for details.
+Press `/` from Home or Now Playing to search stations, indexed local music, Navidrome, Jellyfin, followed podcasts, and listening history. Results display their source as they arrive. Press Tab while entering a query to select a source. **Local only** searches the station catalog, listening history, and configured local files without sending the query to remote providers. Press Enter to tune, play, or open a result, `a` to queue a playable item, and `d` for details.
 
 Select **Discovery recap** on Home for stations first heard in the past week, recently saved tracks, and sourced DJ Notes on newly qualified plays with an accepted recording match. Use Enter to open or play an entry, or `l` to explore related tracks when available.
 
@@ -309,7 +313,7 @@ Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the 
 
 ## Autonomous Sessions
 
-Choose **DJ Set** on Home to preview a vibe and a 15-, 30-, or 60-minute set. Its three stages warm up, peak, and cool down within the vibe’s energy range. If an exact energy is unavailable, the set uses another station that fits the vibe. The set ends at the previewed duration.
+Choose **DJ Set** on Home to preview a vibe and a 15-, 30-, or 60-minute set. Its three stages warm up, peak, and cool down within the vibe’s energy range. If an exact energy is unavailable, the set uses another station that fits the vibe. The set ends at the previewed duration. Press `1`, `2`, or `3` to cycle a stage’s energy, `s` to name and save the set, or `b` to pick a saved set and preview it before starting.
 
 Vibe, mood, and genre selections create an active session intent.
 
@@ -338,7 +342,11 @@ If a confirmed station drops, the DJ waits through a short idle grace period and
 
 Failed tune attempts are not added to listening history.
 
+Press `l` in the station picker or **Why This Station** to toggle **Less like this**. It reduces the station’s weight in programmed choices. You can still tune it from the picker.
+
 ## Station Health
+
+Press `e` on a station in either health view to compare configured endpoints and their latest outcomes. Press `p` to preview the selected endpoint, `[` or `]` to move it, and Enter to review the order before saving.
 
 Open Station Health with `i`, then `s`. A station appears after five consecutive failed tune attempts. The view shows the failure count and the latest failure time. A confirmed tune clears the warning. Programmed selection first tries other eligible stations for 30 minutes after a flagged station’s most recent failure. Manual tuning remains available, and the cooldown is shown in Station Health. Highlight a station to see its three latest outcomes and press Enter to retry it.
 
@@ -413,7 +421,7 @@ Current enrichment and context sources include:
 - Last.fm contextual tags
 - LRCLIB lyrics
 
-Press `e`, then `t`, for **Track Context**, including recording match status, release details, and track and artist tags with their providers. A profile for the lead credited artist can show MusicBrainz’s disambiguation, associated area, and available dates. Available recording credits include featured artists, producers, and mixers. A verified group formation year can also appear as a DJ Note. Press `x` in Track Context to reject an LRCLIB match for the current artist, title, album, and duration. User-managed LRC files take precedence.
+Press `e`, then `t`, for **Track Context**, including recording match status, release details, and track and artist tags with their providers. A profile for the lead credited artist can show MusicBrainz’s disambiguation, associated area, and available dates. Available recording credits include featured artists, producers, and mixers. A verified group formation year can also appear as a DJ Note. Press `x` in Track Context to reject an LRCLIB match for the current artist, title, album, and duration. User-managed LRC files take precedence. Press `a` in Track Context to review alternate LRCLIB results by album and duration. Enter saves the chosen lyrics for the current version. Press `r` to undo a rejection or `c` to browse recording credits and open a collaborator’s MusicBrainz profile.
 
 With `LASTFM_API_KEY` set, press `e`, then `r`, in Now Playing or `l` in a track’s history details for **Related Tracks**. The view lists titles, artists, and Last.fm URLs when available.
 

@@ -60,19 +60,40 @@ func (m model) infoListRows() int {
 	return max(1, height-8)
 }
 
+func (m model) visibleListRows(footer string, reserved int) int {
+	height := m.Height
+	if height <= 0 {
+		height = 24
+	}
+	return max(1, height-2-len(ui.ControlLines(footer, m.Width))-reserved)
+}
+
 func (m model) maxListeningHistoryOffset() int {
 	return max(0, len(m.filteredListeningEntries())-1)
 }
 
 func (m model) renderListeningHistory() string {
 	entries := m.filteredListeningEntries()
-	rows := max(2, m.infoListRows())
+	const footer = "/ search • enter details • tab filter • esc back"
+	status := ""
+	if m.ObservationHistory != nil && m.ObservationHistory.Err() != nil {
+		status = "History storage error: " + m.ObservationHistory.Err().Error()
+	}
+	reserved := 1
+	if m.HistorySearch.Query != "" {
+		reserved++
+	}
+	if status != "" {
+		reserved++
+	}
+	rows := m.visibleListRows(footer, reserved)
+	showDates := rows > 1
 	end := len(entries) - min(m.ListeningHistoryOffset, max(0, len(entries)-1))
 	start, used := end, 0
 	for start > 0 {
 		date := entries[start-1].PlayedAt.Local().Format("2006-01-02")
 		extra := 1
-		if start == end || date != entries[start].PlayedAt.Local().Format("2006-01-02") {
+		if showDates && (start == end || date != entries[start].PlayedAt.Local().Format("2006-01-02")) {
 			extra++
 		}
 		if used+extra > rows {
@@ -91,13 +112,13 @@ func (m model) renderListeningHistory() string {
 		if m.HistorySearchError != "" {
 			lines = append(lines, m.HistorySearchError)
 		}
-		return ui.RenderInfoList("SEARCH HISTORY", lines, m.Width, "enter apply • ctrl+u clear • esc cancel")
+		return ui.RenderWrappedControls("SEARCH HISTORY", lines, m.Width, "enter apply • ctrl+u clear • esc cancel")
 	}
 	previousDay := ""
 	for index, entry := range entries[start:end] {
 		played := entry.PlayedAt.Local()
 		day := played.Format("2006-01-02")
-		if previousDay != day {
+		if showDates && previousDay != day {
 			lines = append(lines, day)
 			previousDay = day
 		}
@@ -110,8 +131,8 @@ func (m model) renderListeningHistory() string {
 	if start == end {
 		lines = append(lines, "No listening entries in this filter.")
 	}
-	if m.ObservationHistory != nil && m.ObservationHistory.Err() != nil {
-		lines = append(lines, "History storage error: "+m.ObservationHistory.Err().Error())
+	if status != "" {
+		lines = append(lines, status)
 	}
-	return ui.RenderInfoList("HISTORY", lines, m.Width, "/ search • enter details • tab filter • esc back")
+	return ui.RenderWrappedControls("HISTORY", lines, m.Width, footer)
 }

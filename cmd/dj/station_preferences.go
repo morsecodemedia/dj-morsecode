@@ -33,6 +33,7 @@ func preferenceFacets(station radio.Station) []stationFacet {
 type stationPreferences struct {
 	qualified map[string]int
 	favorites *radio.Favorites
+	reduced   *radio.StationMarks
 	facets    map[stationFacet]map[string]int
 }
 
@@ -59,6 +60,10 @@ func buildStationPreferences(listens []observation.RadioTrackListen, favorites *
 func (p stationPreferences) weight(station radio.Station) (int, []string) {
 	weight := 10
 	var reasons []string
+	if p.reduced.Contains(station.ID) {
+		weight = 1
+		reasons = append(reasons, "Your less like this feedback lowered this station’s automatic selection weight.")
+	}
 	if count := p.qualified[station.ID]; count > 0 {
 		weight += min(3, count)
 		reasons = append(reasons, "Qualified listens on this station increased its selection weight.")
@@ -113,6 +118,7 @@ func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (r
 					listens = m.ObservationHistory.RadioListens()
 				}
 				preferences = buildStationPreferences(listens, m.Favorites)
+				preferences.reduced = m.ReducedStations
 			}
 			return weightedStation(candidates, func(station radio.Station) int {
 				weight, _ := preferences.weight(station)
@@ -202,6 +208,9 @@ func (m model) renderStationReasons() string {
 	var rows []string
 	if station, ok := m.CurrentStation(); ok {
 		rows = append(rows, station.Name)
+		if m.ReducedStations.Contains(station.ID) {
+			rows = append(rows, "Less like this is on. Automatic selection gives this station less weight.")
+		}
 	} else if station, ok := radio.Find(m.PendingStationID); ok {
 		rows = append(rows, "Tuning "+station.Name)
 	}
@@ -213,5 +222,25 @@ func (m model) renderStationReasons() string {
 		rows = append(rows, m.StationReasons...)
 	}
 	offset := min(m.StationReasonsOffset, max(0, len(rows)-m.infoListRows()))
-	return ui.RenderInfoList("WHY THIS STATION?", rows[offset:min(len(rows), offset+m.infoListRows())], m.Width, "↑/↓ scroll • esc back")
+	if m.PlaybackStatus != "" {
+		rows = append(rows, m.PlaybackStatus)
+	}
+	offset = min(offset, max(0, len(rows)-m.infoListRows()))
+	return ui.RenderWrappedControls("WHY THIS STATION?", rows[offset:min(len(rows), offset+m.infoListRows())], m.Width, "l toggle less like this • ↑/↓ scroll • esc back")
+}
+
+func (m model) toggleStationFeedback(id string) model {
+	if id == "" {
+		return m
+	}
+	if m.ReducedStations == nil {
+		m.PlaybackStatus = "Station feedback is unavailable."
+	} else if err := m.ReducedStations.Toggle(id); err != nil {
+		m.PlaybackStatus = err.Error()
+	} else if m.ReducedStations.Contains(id) {
+		m.PlaybackStatus = "Less like this saved."
+	} else {
+		m.PlaybackStatus = "Normal station preference restored."
+	}
+	return m
 }

@@ -23,17 +23,43 @@ const directoryResultLimit = 20
 const directoryUserAgent = "DJ-MorseCode/1.0 (https://github.com/morsecodemedia/dj-morsecode)"
 
 type directoryStation struct {
-	ID           string `json:"stationuuid"`
-	Name         string
-	URL          string
-	Homepage     string
-	Country      string
-	Tags         string
-	Codec        string
-	Bitrate      int
-	Source       string   `json:"-"`
-	Origin       string   `json:"-"`
-	OtherSources []string `json:"-"`
+	ID              string `json:"stationuuid"`
+	Name            string
+	URL             string
+	Homepage        string
+	Country         string
+	Tags            string
+	Codec           string
+	Bitrate         int
+	Source          string   `json:"-"`
+	Origin          string   `json:"-"`
+	OtherSources    []string `json:"-"`
+	SuggestedBackup string   `json:"-"`
+}
+
+func withDirectoryBackup(selected directoryStation, results []directoryStation) directoryStation {
+	primary, err := remote.URL(selected.URL, nil)
+	if err != nil || cleanStationName(selected.Name) == "" {
+		return selected
+	}
+	for _, candidate := range results {
+		if !strings.EqualFold(cleanStationName(candidate.Name), cleanStationName(selected.Name)) {
+			continue
+		}
+		backup, err := remote.URL(candidate.URL, nil)
+		if err == nil && strings.EqualFold(backup.Hostname(), primary.Hostname()) &&
+			directoryStreamKey(backup.String()) != directoryStreamKey(primary.String()) && isPublicStationHost(backup.Hostname()) {
+			selected.SuggestedBackup = backup.String()
+			break
+		}
+	}
+	return selected
+}
+
+func isPublicStationHost(host string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), stationProbeTimeout)
+	defer cancel()
+	return remote.CheckPublicHost(ctx, host) == nil
 }
 
 func (s directoryStation) sources() string {
@@ -41,7 +67,11 @@ func (s directoryStation) sources() string {
 }
 
 func (s directoryStation) resultDetails() string {
-	return strings.Join(slices.DeleteFunc([]string{s.sources(), s.details()}, func(s string) bool { return s == "" }), " • ")
+	values := []string{s.sources(), s.details()}
+	if s.Source == "Station homepage" {
+		values = append([]string{ui.PlainLine(s.URL)}, values...)
+	}
+	return strings.Join(slices.DeleteFunc(values, func(s string) bool { return s == "" }), " • ")
 }
 
 func (s directoryStation) details() string {
@@ -75,7 +105,8 @@ var radioDirectories = []directoryProvider{
 }
 
 var stationDirectories = append(slices.Clone(radioDirectories),
-	directoryProvider{"all", "All radio directories", "", []string{"name", "genre", "country"}, searchAllDirectories})
+	directoryProvider{"all", "All radio directories", "", []string{"name", "genre", "country"}, searchAllDirectories},
+	directoryProvider{"homepage", "Station homepage", "", []string{"url"}, searchStationHomepage})
 
 func (p directoryProvider) search(ctx context.Context, field, query string) (directoryResults, error) {
 	if !slices.Contains(p.Fields, field) || strings.TrimSpace(query) == "" {
@@ -220,7 +251,7 @@ func searchRadioBrowser(ctx context.Context, field, query string) (directoryResu
 func findStation(directory, field, query string, input io.Reader, out io.Writer) error {
 	i := slices.IndexFunc(stationDirectories, func(p directoryProvider) bool { return p.ID == directory })
 	if i < 0 {
-		return fmt.Errorf("unknown station directory %q. Choose radio-browser, xiph, openstations, or all", directory)
+		return fmt.Errorf("unknown station directory %q. Choose radio-browser, xiph, openstations, all, or homepage", directory)
 	}
 	provider := stationDirectories[i]
 	result, err := provider.search(context.Background(), field, query)
@@ -252,6 +283,6 @@ func findStation(directory, field, query string, input io.Reader, out io.Writer)
 	if err != nil || index < 1 || index > len(results) {
 		return fmt.Errorf("choose a listed station number")
 	}
-	selected := results[index-1]
+	selected := withDirectoryBackup(results[index-1], results)
 	return reviewStationImport(selected.URL, selected.Homepage, scanner, out, &selected)
 }

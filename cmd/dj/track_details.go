@@ -127,6 +127,12 @@ func (m model) trackDetailsRows() []string {
 }
 
 func (m model) renderTrackDetails() string {
+	if m.ArtistCredits.Open && m.ArtistCredits.TrackID == m.LastTrack {
+		return m.renderArtistCredits()
+	}
+	if m.LyricPicker.Open && m.LyricPicker.TrackID == m.LastTrack {
+		return m.renderLyricPicker()
+	}
 	rows := m.trackDetailsRows()
 	count := m.infoListRows()
 	offset := min(m.TrackDetailsOffset, max(0, len(rows)-count))
@@ -134,7 +140,16 @@ func (m model) renderTrackDetails() string {
 	if m.LyricsState == lyricsLocal || m.LyricsState == lyricsRemote {
 		footer = "x reject lyrics • ↑/↓ scroll • esc back"
 	}
-	return ui.RenderInfoList("TRACK CONTEXT", rows[offset:min(len(rows), offset+count)], m.Width, footer)
+	if m.Song.Title != "" && m.Song.Artist != "" && m.LyricsState != lyricsUser {
+		footer = "a alternate lyrics • " + footer
+	}
+	if m.LyricsState == lyricsRejected {
+		footer = "r undo rejection • " + footer
+	}
+	if len(m.TrackContext.Credits) > 0 {
+		footer = "c artist credits • " + footer
+	}
+	return ui.RenderWrappedControls("TRACK CONTEXT", rows[offset:min(len(rows), offset+count)], m.Width, footer)
 }
 
 func (m model) lyricDetails() []string {

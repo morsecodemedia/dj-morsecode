@@ -119,16 +119,16 @@ Current integrations include:
 - curated YouTube media and one configured local music folder with cached tag search and ordered album or folder queueing
 - one configured Navidrome server and one configured Jellyfin account with music search, album queueing, and replay from history
 - saved Spotify and YouTube Music track, album, and playlist links that open in the browser
+- Apple Music storefront catalog search with browser handoff
 - a reorderable, persistent queue with a retry list and seek and resume for finite media
 - followed podcast RSS feeds with episode playback and publisher transcripts
 - Last.fm related tracks from Now Playing and track history
 
-Possible future playback or catalog adapters include:
+The [MusicKit playback probe](docs/MUSICKIT-PROBE.md) exercises macOS authorization, subscription eligibility, and player controls. Live validation with a MusicKit-enabled app and a subscriber account is pending before wiring playback into the terminal or listening history.
 
-- Spotify
-- Apple Music
-- YouTube Music
-- additional radio catalogs
+YouTube Music stays on browser handoff. The public YouTube search API covers videos, channels, and playlists, and YouTube's developer policies prohibit audio-only and background playback for API clients. General YouTube video search is outside the YouTube Music feature. [YouTube Data API search](https://developers.google.com/youtube/v3/docs/search/list), [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies/)
+
+Spotify stays on browser handoff until Spotify confirms an approved scope for Connect in this multi-source app. The developer policy limits integration with other services' streams and content. [Spotify Developer Policy](https://developer.spotify.com/policy)
 
 The terminal renderer should care about what is playing, not where it came from.
 
@@ -196,7 +196,7 @@ Imports should be reviewable before becoming part of the active catalog.
 
 Generated values should retain enough provenance to understand why they were selected.
 
-Radio Browser and the Icecast / Xiph directory are searchable from the Tune menu and CLI. Results show available stream details and go through Assisted Station Import before saving. Future ingestion sources may include:
+Radio Browser, Icecast / Xiph, and OpenStations are searchable from the Tune menu and CLI. Combined search groups duplicate stream URLs and displays every matching directory. Results go through Assisted Station Import before saving. Future ingestion sources may include:
 
 - station homepages
 - M3U playlists

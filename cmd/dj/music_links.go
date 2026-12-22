@@ -182,11 +182,15 @@ func openMusicLinkInBrowser(address string) tea.Msg {
 	if err != nil {
 		return musicLinkOpenedMsg{err: err}
 	}
+	return musicLinkOpenedMsg{err: openInBrowser(link.URL)}
+}
+
+func openInBrowser(address string) error {
 	program := "xdg-open"
 	if runtime.GOOS == "darwin" {
 		program = "open"
 	}
-	return musicLinkOpenedMsg{err: exec.Command(program, link.URL).Run()}
+	return exec.Command(program, address).Run()
 }
 
 func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {

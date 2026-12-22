@@ -59,12 +59,19 @@ func findXiphStations(ctx context.Context, client *http.Client, feed, path, fiel
 		}
 	}
 
+	return directoryResults{Stations: filterDirectoryStations(stations, field, query), Notice: notice}, nil
+}
+
+func filterDirectoryStations(stations []directoryStation, field, query string) []directoryStation {
 	query = strings.ToLower(query)
 	var exact, partial []directoryStation
 	for _, station := range stations {
 		value := station.Name
-		if field == "genre" {
+		switch field {
+		case "genre":
 			value = station.Tags
+		case "country":
+			value = station.Country
 		}
 		value = strings.ToLower(value)
 		if value == query && len(exact) < directoryResultLimit {
@@ -73,7 +80,7 @@ func findXiphStations(ctx context.Context, client *http.Client, feed, path, fiel
 			partial = append(partial, station)
 		}
 	}
-	return directoryResults{Stations: append(exact, partial[:min(len(partial), directoryResultLimit-len(exact))]...), Notice: notice}, nil
+	return append(exact, partial[:min(len(partial), directoryResultLimit-len(exact))]...)
 }
 
 func downloadXiphDirectory(ctx context.Context, client *http.Client, feed string) ([]directoryStation, error) {

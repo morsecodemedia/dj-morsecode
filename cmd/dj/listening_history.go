@@ -27,10 +27,9 @@ func (m model) listeningEntries() []history.Entry {
 func (m model) filteredListeningEntries() []history.Entry {
 	entries := m.listeningEntries()
 	kind := historyFilters[m.ListeningHistoryFilter].kind
-	if kind != "" {
-		entries = slices.DeleteFunc(entries, func(entry history.Entry) bool { return entry.Kind != kind })
-	}
-	return entries
+	return slices.DeleteFunc(entries, func(entry history.Entry) bool {
+		return (kind != "" && entry.Kind != kind) || !m.HistorySearch.matches(entry)
+	})
 }
 
 func (m model) infoListRows() int {
@@ -64,6 +63,16 @@ func (m model) renderListeningHistory() string {
 	}
 
 	lines := []string{"Filter  " + historyFilters[m.ListeningHistoryFilter].label}
+	if m.HistorySearch.Query != "" {
+		lines = append(lines, "Search  "+m.HistorySearch.Query)
+	}
+	if m.HistorySearchOpen {
+		lines = append(lines, "Search  "+m.HistorySearchDraft+"▏", "Optional dates  from:YYYY-MM-DD  to:YYYY-MM-DD")
+		if m.HistorySearchError != "" {
+			lines = append(lines, m.HistorySearchError)
+		}
+		return ui.RenderInfoList("SEARCH HISTORY", lines, m.Width, "enter apply • ctrl+u clear • esc cancel")
+	}
 	previousDay := ""
 	for index, entry := range entries[start:end] {
 		played := entry.PlayedAt.Local()
@@ -84,5 +93,5 @@ func (m model) renderListeningHistory() string {
 	if m.ObservationHistory != nil && m.ObservationHistory.Err() != nil {
 		lines = append(lines, "History storage error: "+m.ObservationHistory.Err().Error())
 	}
-	return ui.RenderInfoList("HISTORY", lines, m.Width, "↑/↓ select • enter details • tab filter • h/esc back")
+	return ui.RenderInfoList("HISTORY", lines, m.Width, "/ search • enter details • tab filter • esc back")
 }

@@ -38,11 +38,7 @@ DJ MorseCode currently provides:
 
 Listening history records confirmed station tunes and explicitly played source media across application sessions while preserving revisits chronologically. Radio tracks enter history after 30 seconds of verified audible playback in one airing.
 
-History includes entry details, station retuning, curated media replay, and per-launch session summaries.
-
-Future work includes:
-
-- listening intelligence
+History includes entry details, station retuning, curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks.
 
 ## Session Intelligence
 
@@ -80,10 +76,7 @@ Favorites and hidden stations persist across launches. Hidden stations are exclu
 
 Home can resume the last confirmed programmed session at its saved intensity. Favorite vibes and moods can be pinned from their pickers and launched from Home. Normal programmed selections give favorites and stations with qualified listens a modest preference among eligible candidates.
 
-Potential directions include:
-
-- learning broader preferences from qualified radio listens
-- time-of-day behavior
+Qualified listens on other stations can boost stations with a shared genre or tag, including unheard stations. Why This Station shows the criteria, recency policy, and preference signals behind normal programmed choices. Home can suggest a vibe or mood based on repeated explicit choices in the same part of the day.
 
 The DJ should learn without turning listening into configuration work.
 

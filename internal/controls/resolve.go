@@ -128,12 +128,21 @@ func Resolve(
 			return ActionTrackDetails
 		case "r":
 			return ActionRelatedTracks
+		case "b":
+			return ActionSaveTrack
 
 		}
 
 	case ModeInfo:
 
 		switch key {
+		case "t":
+			return ActionOpenListeningTrends
+		case "b":
+			return ActionOpenSavedTracks
+		case "w":
+			return ActionStationReasons
+
 		case "f":
 			return ActionFollowMode
 

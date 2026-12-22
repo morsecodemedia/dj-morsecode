@@ -58,6 +58,7 @@ func (m model) clearLoadedPlayback() model {
 	m.PendingNavigation = nil
 	m.PendingEnergy = 0
 	m.StationEndpoints = nil
+	m.StationReasons = nil
 	m.StationEndpoint = ""
 	m.StationIdleSince = time.Time{}
 	m.RecoveringStation = false
@@ -143,12 +144,13 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 		}
 		id := m.CurrentStationID
 		m = m.recordEndpoint(id, m.StationEndpoint, "interrupted after playback started")
-		endpoints := m.StationEndpoints
+		endpoints, reasons := m.StationEndpoints, m.StationReasons
 		m = m.clearLoadedPlayback()
 		if next, started := m.tryStationEndpoints(id, endpoints, true); started {
 			next.PendingStationID = id
 			next.PendingSince = now
 			next.RecoveringStation = true
+			next.StationReasons = reasons
 			next.PlaybackStatus = "Reconnecting to " + id + "…"
 			return next, false
 		} else {

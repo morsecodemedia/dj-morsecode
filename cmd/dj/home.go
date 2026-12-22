@@ -1,10 +1,16 @@
 package main
 
-import "github.com/morsecodemedia/dj-morsecode/internal/controls"
+import (
+	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/controls"
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+)
 
 type homeItem struct {
 	Label  string
 	Action controls.Action
+	Intent radio.Intent
 }
 
 var homeItems = []homeItem{
@@ -44,10 +50,16 @@ func (m model) homeActive() bool {
 func (m model) availableHomeItems() []homeItem {
 	items := append([]homeItem(nil), homeItems...)
 	if m.SavedSession.Intent.Active() {
-		items = append([]homeItem{{"Resume Last Session", controls.ActionResumeSession}}, items...)
+		items = append([]homeItem{{Label: "Resume Last Session", Action: controls.ActionResumeSession}}, items...)
 	}
 	if len(m.pinnedIntents()) > 0 {
-		items = append(items, homeItem{"Favorite vibes and moods", controls.ActionOpenPinnedIntents})
+		items = append(items, homeItem{Label: "Favorite vibes and moods", Action: controls.ActionOpenPinnedIntents})
+	}
+	if m.ObservationHistory != nil && m.ObservationHistory.HasSavedTracks() {
+		items = append(items, homeItem{Label: "Saved tracks", Action: controls.ActionOpenSavedTracks})
+	}
+	if intent := m.suggestedIntent(time.Now()); intent.Active() {
+		items = append(items, homeItem{Label: "Suggested now · " + intent.Name, Action: controls.ActionSuggestedIntent, Intent: intent})
 	}
 	return items
 }

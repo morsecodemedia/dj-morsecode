@@ -8,65 +8,25 @@ The application translates listening intent and explicit media selections into p
 
 The architecture intentionally separates source identity, programming decisions, playback, observations, enrichment, history, domain data, and presentation so each subsystem has a clear responsibility.
 
-This document describes architectural intent rather than every implementation detail.
-
-When implementation and this document disagree, implementation should be questioned before the document is changed.
+This guide describes the current runtime, its storage boundaries, and the design principles behind them.
 
 ---
 
 # Architecture
 
 ```text
-                               +----------------------+
-                               |        cmd/dj        |
-                               |  application model   |
-                               +----------+-----------+
-                                          |
-          +-------------------------------+-------------------------------+
-          |                 |             |              |                |
-          v                 v             v              v                v
-     +---------+       +---------+   +---------+   +-------------+   +---------+
-     |  radio  |       | source  |   | player  |   | observation |   |   ui    |
-     |program- |       | identity|   |playback |   |   evidence  |   | render  |
-     |  ming   |       |catalogs |   +----+----+   +------+------+   +---------+
-     +----+----+       +----+----+        |               |
-          |                 |             v               v
-          |                 |        +---------+      +---------+
-          |                 |        |player/  |      | history |
-          |                 |        |  mpv    |      |projection|
-          |                 |        +----+----+      +---------+
-          |                 |             |
-          +-----------------+-------------+
-                            |
-                            v
-                           mpv
-                            |
-                            v
-                        Playback
-                            |
-          +-----------------+------------------+
-          |                                    |
-          v                                    v
-      metadata                            enrichment/context
-                                               |
-                              +----------------+----------------+
-                              |                |                |
-                              v                v                v
-                         musicbrainz        lastfm           lrclib
-                                                               |
-                                                               v
-                                                            library
-                                                               |
-                                                               v
-                                                             lyrics
-                                                               |
-                                                               v
-                                                             music
+Bubble Tea keys, ticks, and asynchronous results
+  |
+cmd/dj
+  +-- programming and catalogs: radio, source, m3u, youtube, library
+  +-- playback and track identity: player/mpv, metadata
+  +-- evidence and listening views: observation, history
+  +-- provider context: enrichment, context, musicbrainz, lastfm
+  +-- lyrics: library, lrclib, lyrics, music
+  +-- terminal presentation and input: ui, controls, cmd/dj views
 ```
 
-`cmd/dj` coordinates these systems.
-
-It does not own the underlying rules for station matching, source identity, observation deduplication, history derivation, lyric parsing, enrichment matching, or mpv IPC.
+`cmd/dj` owns the Bubble Tea model and connects these packages. On each tick it samples mpv, reconciles requested and confirmed playback, updates radio listening evidence, and refreshes the state used by the terminal. Catalog scans and remote enrichment return messages through the same update loop. Rendering reads that state without querying mpv.
 
 ---
 
@@ -94,7 +54,7 @@ Player.Load()
 mpv
 ```
 
-A YouTube video, radio station, discovered Last.fm track, or future Jellyfin item can carry source identity without requiring a provider-specific playback engine inside the application model.
+A local track, YouTube video, radio station, or Last.fm discovery result carries a provider-neutral identity. Only playable items reach the player. Last.fm recommendations expose provider links in the UI.
 
 Network transport is not itself a media type.
 
@@ -104,7 +64,7 @@ In particular:
 network playback != radio
 ```
 
-Finite network media and live radio have different lifecycle semantics even when mpv transports both.
+Local audio and finite network media share a completion and queue lifecycle. Live radio uses station rotation and stream recovery.
 
 ## Navigation History Is Not Listening History
 
@@ -171,7 +131,7 @@ RadioTrackListen
         +--> listening-history track entry
 ```
 
-A raw playback observation captures metadata. A qualified radio track listen also requires verified playback over time.
+A raw playback observation captures metadata. A qualified radio track listen also requires verified playback over time. Tune failures feed Station Health. Saved-track changes and explicit vibe or mood selections share the journal and feed their own views or suggestions.
 
 ---
 
@@ -197,10 +157,10 @@ User Selection
 Eligible Stations
       |
       v
-History / Failure Filtering
+Hidden / Failed / Recent Filtering
       |
       v
-Candidate Selection
+Weighted Candidate Selection
       |
       v
    Station
@@ -225,62 +185,15 @@ Direct station selection bypasses programming intent and gives control back to t
 
 An active programmed intent survives station changes.
 
-This allows manual next behavior and automatic station rotation to continue programming toward the same listening goal.
+Normal programmed picks, Keep Cookin’, and automatic rotation use the same criteria and weighting. The navigation cursor can take priority when the listener presses Next. See [Session Intent](#session-intent) and [Station Selection](#station-selection).
 
 ## Station Playback Reconciliation
 
-A request to load a station is not treated as proof that playback succeeded.
+`Player.Load` returns an mpv playlist entry ID. `cmd/dj` records that ID with the requested station. A valid, active snapshot with the expected root entry confirms the tune and advances station navigation. The IPC client attributes mpv playlist redirects to the original root even when the displayed stream path changes.
 
-```text
-Player.Load()
-      |
-      v
-StationTuneRequested
-      |
-      v
-Pending Station Identity
-      |
-      +------ mpv becomes active ------+
-      |                                |
-      |                                v
-      |                        Reconcile Station
-      |                                |
-      |                 +--------------+--------------+
-      |                 |                             |
-      |                 v                             v
-      |          requested URL                 resolved/redirected
-      |             matches                         URL differs
-      |                 |                             |
-      |                 +-------------+---------------+
-      |                               |
-      |                               v
-      |                     StationTuneConfirmed
-      |                               |
-      |                    +----------+----------+
-      |                    |                     |
-      |                    v                     v
-      |             radio.History          observation
-      |
-      +------ grace period expires ------> StationTuneFailed
-                                               |
-                                               v
-                                      Exclude For Session
-                                               |
-                                               v
-                                          Choose Again
-```
+The IPC client reads command replies and events from one buffered connection. Request IDs associate replies with commands, and socket deadlines bound stalled requests. Each application launch creates a private temporary IPC socket and manages its own mpv process.
 
-mpv remains authoritative for whether playback is active.
-
-The pending station identity remains authoritative for a station DJ MorseCode explicitly requested when mpv resolves or redirects the stream to another URL.
-
-Each load request returns an mpv playlist entry ID. The application records a tune or media play only when an active snapshot reports that entry, or an entry inserted by an mpv playlist redirect from it. The display path can change across an HTTP redirect.
-
-The IPC client keeps one buffered reader, matches replies to request IDs, and processes intervening events. Socket deadlines bound a stalled request, and the terminal renderer uses the last sampled state. Each launch has a separate IPC socket.
-
-Failed stations are excluded from the current programmed session so recovery cannot immediately select the same failed endpoint again. The durable station outcomes also feed a Station Health projection. Five consecutive failed attempts trigger a warning, and a confirmed tune clears the failure streak. This projection is informational and has no effect on station selection.
-
-After confirmation, the application retains the untried endpoints for that station. Several seconds of observed idle playback trigger recovery when the sample belongs to the confirmed entry or mpv has no current entry. The application tries the retained endpoints under the same station ID and continues the original listening visit. The Inspector records endpoint transitions. When no endpoints remain, programmed listening can choose another station that matches the intent. Manual listening stops. Pausing suspends drop detection, and Stop or an accepted load clears the recovery state.
+A tune keeps its ordered endpoints under one station ID. Startup timeout, confirmed-stream recovery, and session failover are described under [Stream Failure Recovery](#stream-failure-recovery). The Inspector shows the current playback sample and recent endpoint events. Station Health derives warnings from durable tune outcomes independently of the session’s failed-station exclusions.
 
 ## Source-Media Playback
 
@@ -312,9 +225,7 @@ Playback Identity
 
 A successful `Player.Load()` request does not itself create a media observation.
 
-Source-media playback is observed once mpv reports active playback.
-
-Repeated application ticks are deduplicated by the observation recorder.
+Source-media playback is recorded after an active snapshot confirms the expected root. A very short item can also be confirmed by a matching EOF event if mpv reported that playback had started between ticks. Each confirmed load resets media deduplication so a deliberate replay creates its own visit.
 
 A genuine revisit remains a new event:
 
@@ -344,9 +255,9 @@ both preserve the second visit to Media A.
 
 ### Local files and the media queue
 
-A local item keeps its catalog root and relative path as source identity. Playback resolves that identity against the configured music folder and checks that the item is a regular supported audio file. The same check applies when replaying a local history entry.
+The `library.MediaCatalog` scans one configured folder recursively for supported audio files. A local item keeps its canonical catalog root and relative path as source identity. Playback revalidates that identity and the regular file under the configured root when opening, including when replaying an older history entry. Local playback uses embedded tags when available and the filename as a title fallback.
 
-The application owns the in-memory queue. mpv still loads a single requested item at a time. A matching `end-file` event advances finite media after the player becomes idle. Stop, station changes, and events for superseded entries leave upcoming items available for a later explicit start.
+The application owns an in-memory queue of upcoming local tracks and curated media. mpv loads one requested item at a time. When mpv is idle, a matching EOF advances the queue, and an item that fails to start or ends in error can be skipped. Stop, station changes, and events for superseded entries leave upcoming items available for a later explicit start.
 
 ## Listening History
 
@@ -358,7 +269,7 @@ Media observations -------+--> history.Derive() --> []history.Entry --> UI
 Qualified radio listens --+
 ```
 
-Home previews the newest three entries when space permits. The full history groups entries by local day and filters by entry type.
+Home previews up to three recent entries when space permits. The full history groups entries by local day and supports entry-type filters and text and date search. Per-launch summaries count station visits, qualified radio tracks, and finite-media plays. The separate 7- and 30-day trends use confirmed tunes for station counts and first visits, and qualified radio tracks for artist counts.
 
 The current projection includes:
 
@@ -378,40 +289,13 @@ This keeps history deterministic and prevents navigation behavior from rewriting
 
 ## Lyrics and Enrichment
 
-Lyrics and metadata enrichment are optional playback enhancements.
+Track initialization uses provider-normalized radio metadata or finite-media identity and available mpv tags. It starts independent enrichment and lyric paths.
 
-```text
-Playback Identity
-      |
-      +-------------------+
-      |                   |
-      v                   v
-  Enrichment            Lyrics
-      |                   |
-      v                   v
- MusicBrainz         Local Cache
- Last.fm                  |
-                          +------ hit ------> Parsed Lyrics
-                          |
-                          +------ miss -----> LRCLIB
-                                                |
-                                                v
-                                           Best Match
-                                                |
-                                                v
-                                           Cache Result
-                                                |
-                                                v
-                                          Parsed Lyrics
-```
+- **Identity and context.** MusicBrainz candidates are scored and matched to observed artist, title, and duration when available. An accepted recording ID can yield release metadata, recording relationships, and a curated story keyed to that ID. The lead credited artist ID supports a separate MusicBrainz artist lookup. With `LASTFM_API_KEY` set, Last.fm contributes track and artist tags and on-demand related-track discovery.
+- **Lyrics.** User-managed LRC takes precedence over the local LRCLIB cache and a live LRCLIB lookup. Finite media waits for a useful duration before starting remote lyric matching. Parsed lyrics carry plain lines or synchronized cues. Track Context shows the source and format independently of whether lyrics are visible.
+- **DJ Notes.** A station return can use prior confirmed tune history. Notes for accepted recordings use curated stories, MusicBrainz recording relationships, release context, or artist facts. The popup lasts eight seconds and shares a 30-minute cooldown. Sourced notes remain in Track Context for the current track after the popup expires.
 
-Playback continues when enrichment or lyrics are unavailable.
-
-Remote work is asynchronous so network activity does not block the terminal application.
-
-Responses are associated with track identity so stale results cannot replace the current track's state.
-
-Finite network media may initially expose identity before useful duration becomes available. Duration-sensitive lyric matching is deferred until playback duration is known.
+Remote provider work runs asynchronously. The model checks the track identity on return, and lyric responses must also match the expected lookup duration. Missing or late results leave playback running.
 
 ---
 
@@ -459,7 +343,7 @@ Responsibilities include:
 
 M3U parsing does not directly mutate the built-in radio catalog.
 
-Imported entries become structured proposals or media items that other layers may review or consume.
+Imported entries become proposals for review. `cmd/dj` handles adoption and refresh, and `radio.Catalog` saves approved changes. M3U refresh preserves the catalog ID where it can match the URL, a unique feed item ID, or a unique name within the feed. Assisted single-stream import stores per-value evidence for the saved fields.
 
 ## youtube
 
@@ -505,8 +389,9 @@ Responsibilities include:
 - recording search
 - recording lookup
 - canonical recording candidates
-- identifiers such as MusicBrainz recording IDs and ISRCs
-- release evidence
+- recording IDs, credited artist IDs, and ISRCs
+- release evidence and recording relationships
+- lead credited artist profiles
 - enrichment candidates
 
 MusicBrainz results are matched against observed playback identity before being accepted.
@@ -530,7 +415,7 @@ Coordinates track-context providers.
 
 Context is separate from canonical identity.
 
-A track may have a stable canonical identity while multiple providers contribute contextual information such as tags or release evidence.
+A track may have a stable canonical identity while several providers contribute tags, release evidence, artist profiles, or sourced notes.
 
 ## observation
 
@@ -547,7 +432,7 @@ The recorder owns transition deduplication.
 
 The service coordinates recorder and sink behavior.
 
-The listening sink retains raw evidence for the current session in memory and appends confirmed and failed station tunes, source-media playback, and qualified radio track listens to a local history file. History projects the saved observations together with the current session. A fresh recorder starts on each launch so the last saved item can count again when played in a new session.
+The listening sink retains raw observations for the current launch in memory and stores the journal records listed under [Local storage](#local-storage). History projects saved evidence together with the current session. Each launch starts a fresh recorder and assigns a new session ID to its listening records.
 
 Observation semantics should describe what happened, not how a UI intends to display it.
 
@@ -570,8 +455,7 @@ The package:
 - includes qualified radio track listens
 - preserves revisits
 - sorts entries chronologically
-- ignores failed/requested station events
-- excludes raw radio `PlaybackObservation` events
+- calculates per-launch summaries and listening trends
 
 The history package does not own station navigation.
 
@@ -601,7 +485,9 @@ Responsibilities include:
 - candidate selection
 - controlled variety
 - selection relaxation
-- station proposals
+- station proposals, catalog overrides, and reviewed M3U updates
+- favorite and hidden station markers and pinned intent markers
+- station health projection and endpoint ordering
 
 The package answers questions such as:
 
@@ -625,7 +511,7 @@ Responsibilities include:
 - expose current media metadata
 - expose playback position and duration
 - expose current media path
-- expose playback idle state
+- expose playback idle state and end-file evidence
 - distinguish playback state used by application reconciliation
 - determine the active timeline cue
 - format playback information
@@ -640,6 +526,7 @@ Responsibilities include:
 
 - mpv IPC communication
 - property retrieval
+- playlist entry IDs, redirect attribution, and playback-end events
 - media loading
 - managed mpv process startup
 - audio-only playback policy
@@ -681,7 +568,7 @@ Metadata precedence depends on playback semantics.
 
 Static stream metadata must not overwrite changing radio-track metadata.
 
-Curated source identity may provide canonical artist/title information for finite media while mpv remains authoritative for playback state and duration.
+Curated media can supply artist and title identity. Local files prefer embedded tags and use the filename as a title fallback. mpv supplies playback state and duration.
 
 ## music
 
@@ -735,13 +622,7 @@ Failure to retrieve lyrics must never stop playback.
 
 ## library
 
-Owns persistent local lyric cache behavior.
-
-Remote lyric results may be stored locally and reused on later playback.
-
-The cache is application data, not repository-owned demo media.
-
-The application should not require bundled songs or lyrics to start.
+Owns the local audio catalog, user-managed lyric lookup, and the persistent lyric cache. Catalog items use source identities, and the catalog validates local playback paths. LRCLIB results can be reused from the user cache. Local music and user lyric files live outside the repository.
 
 ## ui
 
@@ -761,6 +642,7 @@ Responsibilities include:
 - genre picker
 - chronological listening history
 - raw observation history
+- shared list rendering for application views
 - controls and status
 
 The UI never parses LRC syntax.
@@ -793,7 +675,10 @@ Responsibilities include:
 - station identity reconciliation
 - station failure recovery
 - automatic rotation timing
-- source-media selection state
+- source-media selection and the in-memory media queue
+- catalog import, refresh, audit, and repair workflows
+- session resume, preference weighting, and time-of-day suggestions
+- inspection, Track Context, follow mode, and DJ Note presentation
 - mpv lifecycle coordination
 - connecting domain decisions to playback
 - connecting playback state to observations
@@ -859,12 +744,13 @@ Clear state ownership prevents UI observations from becoming accidental domain r
 
 - runtime observation types
 - transition deduplication
-- session evidence storage contracts
+- session evidence storage and the durable listening journal
+- radio-listen qualification, saved tracks, and explicit intent-choice records
 
 ## history owns
 
 - listening-history entry semantics
-- chronological projection from observations
+- chronological projection, session summaries, and trends from observations
 
 ## enrichment/context owns
 
@@ -879,7 +765,8 @@ Clear state ownership prevents UI observations from becoming accidental domain r
 - failed stations for the active session
 - automatic rotation timing
 - picker visibility and selection
-- currently selected source media
+- requested and confirmed source media
+- upcoming finite-media queue and playback reconciliation
 - orchestration between domains and player
 
 ## ui owns
@@ -887,6 +774,21 @@ Clear state ownership prevents UI observations from becoming accidental domain r
 - presentation
 - layout
 - terminal styles
+
+## Local storage
+
+Config files live under the operating system’s user config directory, in `dj-morsecode/`. mpv uses a separate temporary socket per launch.
+
+| Location | Contents |
+| --- | --- |
+| `listening-history.jsonl` | Append-only journal for confirmed and failed station tunes, confirmed media plays, qualified radio tracks, saved-track changes, and explicit vibe or mood choices. Raw playback observations and endpoint traces stay in memory. |
+| `stations.json` | Additions and field overrides keyed by stable station ID, with source and classification evidence where available. |
+| `favorites/`, `hidden-stations/`, `pinned-intents/` | Markers for manual favorites, exclusions, and pinned vibes or moods. |
+| `last-session.json` | Last confirmed station that matched its programmed intent, with the intent and its current energy criteria. Resume is a Home action that revalidates the station against the current catalog. |
+| `lyrics/` | User-managed LRC files. `DJ_MORSECODE_LRC_DIR` can point to a different directory. |
+| OS user cache under `dj-morsecode/lyrics/` | Cached LRCLIB results. |
+
+Station navigation, active and pending playback, station exclusions for the current session, the queue, and the current DJ Note cooldown are launch-local. Saved-track removals are appended as changes and applied when the journal is read again.
 
 ---
 
@@ -911,6 +813,10 @@ Selecting a station manually clears the active intent.
 Selecting explicit source media also leaves radio programming intent.
 
 This makes direct selection an explicit manual takeover.
+
+Keep Cookin’ requests another matching station even when the navigation history has a forward entry. Surprise Me, Go Deeper, Encore, and Take Me Sideways select a station for a detour while retaining the programmed intent. Cool It Down and Go Harder change the exact energy constraint only after their requested station confirms.
+
+Resume uses the saved intent and station when the station still matches and remains visible. The fallback is a normal programmed pick. Home can also suggest a vibe or mood from the last 90 days of explicit choices. The same six-hour local time block must contain choices on at least two dates. Resume and suggested starts require selection. Suggestions learn from explicit vibe and mood picker choices, including pinned presets.
 
 ---
 
@@ -960,9 +866,7 @@ Selection operates only on eligible candidates.
 
 History filtering occurs before candidate choice.
 
-A candidate chooser may introduce variety among equally valid surviving stations.
-
-Randomness never determines whether a station satisfies the listening criteria.
+The normal programmed chooser draws from the eligible pool with bounded weights. Favorites and qualified listens on the candidate can raise its weight. At least two qualified listens on other stations that share its genre or a tag can also add a small boost. The application stores the resulting criteria, recency decision, and applicable preference signals for Why This Station.
 
 ## Choose
 
@@ -972,12 +876,12 @@ It:
 
 1. matches criteria
 2. applies explicit exclusions
-3. excludes the current station
+3. excludes the current station when the caller requests it
 4. avoids recent stations
 5. progressively relaxes recent-history avoidance when necessary
 6. chooses among the remaining valid candidates
 
-Current-station exclusion does not relax.
+Current-station and explicit exclusions stay in force as the recent-history window relaxes. Normal programming uses a window of three recent visits. `ChooseWithRecency` also reports the window used.
 
 ---
 
@@ -1016,43 +920,19 @@ The observation tracker credits time between successive reliable, audible sample
 
 # Automatic Programming
 
-During an active intent, stations rotate after a configured dwell interval.
-
-Automatic rotation uses the same station-selection machinery as manual next behavior.
-
-```text
-manual next ----------------+
-                            |
-dwell interval expires -----+----> choose next station
-                                      |
-                                      v
-                                 Player.Load()
-```
-
-There is one station-selection path rather than separate manual and automatic algorithms.
+A programmed station becomes eligible for rotation 30 minutes after confirmation. The tick skips rotation while playback is paused or idle. Automatic rotation, Keep Cookin’, and Next after the forward history is exhausted use the normal programmed chooser.
 
 ---
 
 # Stream Failure Recovery
 
-Internet radio endpoints are unreliable by nature.
+A station has a primary URL and optional ordered backups. When codec or bitrate preferences match the labels in `endpoint_metadata`, the selected endpoint moves to the front and the others keep their order.
 
-DJ MorseCode treats a requested station load as pending until playback is confirmed.
+An accepted tune has a 15-second grace period per pending endpoint. A paused tune’s grace period restarts on resume. If an endpoint fails to start, the next endpoint is attempted under the same station identity. A timed-out tune emits one failed tune outcome when its endpoints are exhausted. Programmed listening excludes that station for the session and attempts another eligible station.
 
-If mpv remains idle beyond the tune grace period:
+After confirmation, four seconds of observed, unpaused idle playback can trigger recovery for the confirmed station. Recovery tries its remaining endpoints under the same station ID and preserves the original listening visit. If none work, a programmed session can try another eligible station. A manual tune stops after its own endpoints are exhausted. Stop or an accepted replacement load clears pending recovery.
 
-1. the pending tune becomes a failed attempt
-2. the station is excluded for the active session
-3. DJ MorseCode selects another station satisfying the same intent
-4. the replacement becomes the new pending tune
-
-If every eligible station has failed, selection stops rather than retrying indefinitely or leaving the requested musical intent.
-
-A resolved or redirected stream URL may differ from the catalog URL.
-
-When DJ MorseCode initiated the tune and mpv becomes active, the pending station identity can confirm that playback without requiring exact URL equality.
-
-After confirmation, the application retains the untried endpoints for that station. Several seconds of observed idle playback trigger recovery when the sample belongs to the confirmed entry or mpv has no current entry. The application tries the retained endpoints under the same station ID and continues the original listening visit. The Inspector records endpoint transitions. When no endpoints remain, programmed listening can choose another station that matches the intent. Manual listening stops. Pausing suspends drop detection, and Stop or an accepted load clears the recovery state.
+Station Health warns after five consecutive failed tune outcomes for a station and clears the streak on a confirmed tune. The catalog audit checks HTTP reachability, redirect destinations, and shared URLs. Repair shows the replacement URL and the probe result before saving it to the original station ID. Probe results stay separate from playback outcomes.
 
 ---
 
@@ -1092,7 +972,7 @@ Network transport must not be treated as synonymous with live radio.
 
 Observations record facts before higher-level features interpret them.
 
-Listening history, future station health, session intelligence, and personalization should derive from evidence rather than creating competing state models.
+Listening history, station health, session intelligence, and personalization should derive from evidence rather than creating competing state models.
 
 ## Intent Over Tracks
 
@@ -1112,7 +992,7 @@ The UI never interprets LRC or playlist syntax.
 
 ## Enrichment Must Not Block Playback
 
-Lyrics, metadata enrichment, contextual providers, and future DJ Notes are optional.
+Lyrics, metadata enrichment, contextual providers, and DJ Notes are optional.
 
 Music should continue when enrichment is unavailable.
 
@@ -1144,7 +1024,6 @@ Potential future abstractions include:
 - additional metadata providers
 - additional lyric providers
 - durable storage for additional observation kinds
-- user-managed catalogs
 
 Do not generalize a subsystem merely because it might someday have another implementation.
 

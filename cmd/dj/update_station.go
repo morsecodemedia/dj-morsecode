@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/library"
@@ -12,6 +13,7 @@ import (
 )
 
 func (m model) loadStation(station radio.Station) (model, bool) {
+	m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
 	next, started := m.tryStationEndpoints(station.ID, station.Endpoints(m.StreamPreference), false)
 	if !started {
 		return next, false
@@ -29,7 +31,7 @@ func (m model) loadStation(station radio.Station) (model, bool) {
 }
 
 func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
-	if !item.Valid() || (item.Kind != source.MediaVideo && item.Kind != source.MediaTrack) {
+	if !item.Valid() || (item.Kind != source.MediaVideo && item.Kind != source.MediaTrack && item.Kind != source.MediaEpisode) {
 		return "", fmt.Errorf("choose a playable track or video")
 	}
 	if item.Ref.Source.Kind == source.KindNavidrome {
@@ -48,6 +50,11 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 		m.PlaybackStatus = err.Error()
 		return m, false
 	}
+	if m.Player == nil {
+		m.PlaybackStatus = "Playback is unavailable."
+		return m, false
+	}
+	m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
 	id, err := m.Player.Load(address)
 	if err != nil {
 		m.PlaybackStatus = err.Error()
@@ -65,6 +72,10 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 }
 
 func (m model) clearLoadedPlayback() model {
+	if m.Transcript.Cancel != nil {
+		m.Transcript.Cancel()
+	}
+	m.Transcript = transcriptView{Request: m.Transcript.Request + 1}
 	m = m.clearTrackState()
 	m.PlaybackItem = metadata.PlaybackItem{}
 	m.OnAir = false
@@ -73,6 +84,10 @@ func (m model) clearLoadedPlayback() model {
 	m.resetRadioListening()
 	m.CurrentStationID = ""
 	m.SourceMedia = source.MediaItem{}
+	m.PlayingFromQueue = false
+	m.PendingMediaOffset = 0
+	m.MediaProgressAt = time.Time{}
+	m.MediaProgressStarted = false
 	m.PlayingEntryID = 0
 	m.MediaIdleSince = time.Time{}
 	m.LastStationConfirmedAt = time.Time{}
@@ -105,6 +120,7 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 			m.PlayingEntryID = m.PendingEntryID
 			m.CurrentStationID = m.PendingStationID
 			m.SourceMedia = m.PendingMedia
+			m.PlaybackStatus = ""
 			if m.CurrentStationID != "" {
 				m = m.recordEndpoint(m.CurrentStationID, m.StationEndpoint, "playing")
 				if !m.RecoveringStation {
@@ -125,6 +141,13 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 					m.SourceMedia.Artist, m.SourceMedia.Title = localTrackInfo(m.SourceMedia, snapshot)
 				}
 				m.confirmMedia(m.SourceMedia)
+				if offset := m.PendingMediaOffset; offset > 0 && m.Player != nil {
+					if err := m.Player.Seek(offset, true); err != nil {
+						m.PlaybackStatus = "Resume: " + err.Error()
+					}
+					m.MediaProgressAt = now
+				}
+				m.PendingMediaOffset = 0
 			}
 			m.PendingEntryID = 0
 			m.RecoveringStation = false
@@ -132,7 +155,6 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 			m.PendingStationID = ""
 			m.PendingMedia = source.MediaItem{}
 			m.PendingSince = time.Time{}
-			m.PlaybackStatus = ""
 			if energy := m.PendingEnergy; energy > 0 {
 				m.ActiveIntent.Criteria.MinEnergy = energy
 				m.ActiveIntent.Criteria.MaxEnergy = energy
@@ -152,6 +174,12 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 					return next, false
 				} else {
 					m = next
+				}
+			}
+			if m.PendingMedia.Valid() && m.PlayingFromQueue {
+				if !m.recordSkippedMedia(m.MediaQueue, m.PendingMedia, "Timed out waiting for playback.") {
+					m.PendingSince = now
+					return m, false
 				}
 			}
 			next := m.stationPlaybackFailed(failed, m.RecoveringStation)
@@ -270,6 +298,9 @@ func (m model) stationPlaybackFailed(stationID string, interrupted bool) model {
 
 func (m model) recordEndpoint(id, address, status string) model {
 	if address != "" {
+		if m.ObservationHistory != nil && !strings.HasSuffix(status, " requested") {
+			m.ObservationHistory.RecordEndpoint(observation.EndpointOutcome{StationID: id, Address: address, Status: status, At: time.Now()})
+		}
 		const limit = 12
 		events := m.EndpointEvents
 		m.EndpointEvents = append([]string{fmt.Sprintf("Endpoint %s  %s  %s", id, status, address)}, events[:min(len(events), limit-1)]...)

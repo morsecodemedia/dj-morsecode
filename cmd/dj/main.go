@@ -128,6 +128,7 @@ type model struct {
 	ListeningHistoryOffset  int
 	ObservationHistoryOpen  bool
 	StationHealthOpen       bool
+	EndpointHealthOpen      bool
 	StationRepair           stationRepair
 	StationRepairRequest    uint64
 	StationHealthIndex      int
@@ -139,6 +140,18 @@ type model struct {
 	LibraryPicker           libraryPicker
 	MediaQueuePath          string
 	MediaQueue              []source.MediaItem
+	SkippedMedia            []skippedMedia
+	SkippedQueueOpen        bool
+	PlayingFromQueue        bool
+	PodcastPath             string
+	PodcastSubscriptions    []podcastSubscription
+	Podcasts                podcastView
+	Transcript              transcriptView
+	MediaProgressPath       string
+	MediaPositions          map[string]time.Duration
+	MediaProgressAt         time.Time
+	MediaProgressStarted    bool
+	PendingMediaOffset      time.Duration
 	HelpOpen                bool
 	HelpOffset              int
 	MediaQueueOpen          bool
@@ -399,7 +412,9 @@ func (m model) footerText() string {
 	switch m.CommandMode {
 
 	case controls.ModeControls:
-
+		if m.SourceMedia.Valid() {
+			return fmt.Sprintf("CONTROLS • ← back 15s • → forward 30s • s stop • %s • %s • %s • esc back", m.pauseControlLabel(), m.muteControlLabel(), m.volumeControlLabel())
+		}
 		return fmt.Sprintf(
 			"CONTROLS • b previous • n next • s stop • %s • %s • %s\nx sideways • [ cool it down • ] go harder\nk keep cookin’ • e encore • r surprise me • g go deeper • d hide station • esc cancel",
 			m.pauseControlLabel(),
@@ -420,9 +435,12 @@ func (m model) footerText() string {
 
 	case controls.ModeTune:
 
-		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • q queue • esc cancel"
+		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • p podcasts • q queue • esc cancel"
 
 	case controls.ModeEnhancements:
+		if m.SourceMedia.Ref.Source.Kind == source.KindPodcast {
+			return "ENHANCEMENTS • p transcript • esc back"
+		}
 
 		return "ENHANCEMENTS • l lyrics • t track context • r related tracks\nb save track • esc cancel"
 
@@ -523,6 +541,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case repairProbeMsg:
 		return m.updateRepairProbe(msg), nil
 
+	case podcastFeedMsg:
+		return m.updatePodcastFeed(msg), nil
+	case transcriptMsg:
+		return m.updateTranscript(msg), nil
 	case libraryItemsMsg:
 		return m.updateLibraryItems(msg), nil
 
@@ -551,6 +573,12 @@ func (m model) View() string {
 }
 
 func (m model) renderView() string {
+	if m.Transcript.Open {
+		return m.renderTranscript()
+	}
+	if m.Podcasts.Open {
+		return m.renderPodcasts()
+	}
 	if m.RelatedTracks.Open {
 		return m.renderRelatedTracks()
 	}
@@ -620,7 +648,7 @@ func (m model) renderView() string {
 	if m.TrendsOpen {
 		return m.renderListeningTrends()
 	}
-	if m.SavedTracksOpen {
+	if m.SavedTracksOpen && !m.LibraryPicker.Matches {
 		return m.renderSavedTracks()
 	}
 	if m.StationReasonsOpen {
@@ -888,38 +916,45 @@ func runDJ(catalogStatus string) error {
 	hidden, hiddenErr := radio.OpenUserHiddenStations()
 	pinned, pinnedErr := radio.OpenUserPinnedIntents()
 	sessionPath, savedSession, sessionErr := openProgrammedSession()
-	queuePath, queue, queueErr := openMediaQueue()
+	queuePath, queue, queueErr := openQueueState()
+	progressPath, positions, progressErr := openMediaProgress()
+	podcastPath, podcasts, podcastErr := openPodcastSubscriptions()
 	remoteLibrary, closeRemote, remoteErr := navidrome.Open(os.Getenv("DJ_MORSECODE_NAVIDROME_URL"), os.Getenv("DJ_MORSECODE_NAVIDROME_API_KEY"))
 	if closeRemote != nil {
 		defer closeRemote()
 	}
 	streamPreference, streamPreferenceErr := radio.ParseStreamPreference(os.Getenv("DJ_RADIO_CODEC"), os.Getenv("DJ_RADIO_BITRATE"))
-	for _, err := range []error{pinnedErr, sessionErr, queueErr, remoteErr, streamPreferenceErr} {
+	for _, err := range []error{pinnedErr, sessionErr, queueErr, progressErr, podcastErr, remoteErr, streamPreferenceErr} {
 		if err != nil {
 			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
 		}
 	}
 	p := tea.NewProgram(model{
-		MediaQueuePath:      queuePath,
-		Navidrome:           remoteLibrary,
-		MediaQueue:          queue,
-		MusicDirectory:      os.Getenv("DJ_MORSECODE_MUSIC_DIR"),
-		PinnedIntents:       pinned,
-		StreamPreference:    streamPreference,
-		Discoverer:          discoverer,
-		SessionPath:         sessionPath,
-		SavedSession:        savedSession,
-		Player:              playback,
-		EnrichmentService:   enrichmentService,
-		ContextService:      contextService,
-		ObservationService:  observationService,
-		ObservationHistory:  observationSink,
-		LyricsVisible:       false,
-		Favorites:           favorites,
-		FavoritesError:      favoritesErr,
-		HiddenStations:      hidden,
-		HiddenStationsError: hiddenErr,
-		PlaybackStatus:      catalogStatus,
+		MediaQueuePath:       queuePath,
+		MediaProgressPath:    progressPath,
+		PodcastPath:          podcastPath,
+		PodcastSubscriptions: podcasts,
+		MediaPositions:       positions,
+		Navidrome:            remoteLibrary,
+		MediaQueue:           queue.Upcoming,
+		SkippedMedia:         queue.Skipped,
+		MusicDirectory:       os.Getenv("DJ_MORSECODE_MUSIC_DIR"),
+		PinnedIntents:        pinned,
+		StreamPreference:     streamPreference,
+		Discoverer:           discoverer,
+		SessionPath:          sessionPath,
+		SavedSession:         savedSession,
+		Player:               playback,
+		EnrichmentService:    enrichmentService,
+		ContextService:       contextService,
+		ObservationService:   observationService,
+		ObservationHistory:   observationSink,
+		LyricsVisible:        false,
+		Favorites:            favorites,
+		FavoritesError:       favoritesErr,
+		HiddenStations:       hidden,
+		HiddenStationsError:  hiddenErr,
+		PlaybackStatus:       catalogStatus,
 	})
 
 	_, err = p.Run()

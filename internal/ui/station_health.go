@@ -42,5 +42,5 @@ func RenderStationHealth(
 	if status != "" {
 		rows = append(rows, status)
 	}
-	return RenderInfoList("STATION HEALTH", rows, width, "↑/↓ select • enter retry • r repair • esc back")
+	return RenderInfoList("STATION HEALTH", rows, width, "↑/↓ select • enter retry • r repair • p promote • tab endpoints • esc back")
 }

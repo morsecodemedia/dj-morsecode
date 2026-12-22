@@ -7,40 +7,70 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
+type skippedMedia struct {
+	Item   source.MediaItem
+	Reason string
+}
+
+type queueState struct {
+	Upcoming []source.MediaItem `json:"upcoming"`
+	Skipped  []skippedMedia     `json:"skipped,omitempty"`
+}
+
 func openMediaQueue() (string, []source.MediaItem, error) {
+	path, state, err := openQueueState()
+	return path, state.Upcoming, err
+}
+
+func openQueueState() (string, queueState, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		return "", nil, err
+		return "", queueState{}, err
 	}
 	path := filepath.Join(dir, "dj-morsecode", "media-queue.json")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return path, nil, nil
+		return path, queueState{}, nil
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("read media queue: %w", err)
+		return "", queueState{}, fmt.Errorf("read media queue: %w", err)
 	}
-	var items []source.MediaItem
-	if err := json.Unmarshal(data, &items); err != nil {
-		return "", nil, fmt.Errorf("decode media queue: %w", err)
+	var state queueState
+	data = []byte(strings.TrimSpace(string(data)))
+	if len(data) > 0 && (data[0] == '[' || string(data) == "null") {
+		err = json.Unmarshal(data, &state.Upcoming)
+	} else {
+		err = json.Unmarshal(data, &state)
 	}
-	return path, items, nil
+	if err != nil {
+		return "", queueState{}, fmt.Errorf("decode media queue: %w", err)
+	}
+	return path, state, nil
 }
 
 func (m *model) replaceMediaQueue(items []source.MediaItem) bool {
+	return m.replaceQueueState(items, m.SkippedMedia)
+}
+
+func (m *model) replaceQueueState(items []source.MediaItem, skipped []skippedMedia) bool {
 	if m.MediaQueuePath != "" {
-		if err := saveStateJSON(m.MediaQueuePath, items); err != nil {
+		if err := saveStateJSON(m.MediaQueuePath, queueState{Upcoming: items, Skipped: skipped}); err != nil {
 			m.PlaybackStatus = "Save media queue: " + err.Error()
 			return false
 		}
 	}
-	m.MediaQueue = items
+	m.MediaQueue, m.SkippedMedia = items, skipped
 	return true
+}
+
+func (m *model) recordSkippedMedia(items []source.MediaItem, item source.MediaItem, reason string) bool {
+	return m.replaceQueueState(items, append(slices.Clone(m.SkippedMedia), skippedMedia{Item: item, Reason: reason}))
 }
 
 func (m model) enqueueMedia(item source.MediaItem) model {
@@ -58,26 +88,46 @@ func (m model) playNextQueuedMedia() model {
 	skipped := 0
 	for len(m.MediaQueue) > 0 {
 		item := m.MediaQueue[0]
+		if _, err := m.mediaPlaybackAddress(item); err != nil {
+			if !m.recordSkippedMedia(m.MediaQueue[1:], item, err.Error()) {
+				return m
+			}
+			skipped++
+			continue
+		}
 		if !m.replaceMediaQueue(m.MediaQueue[1:]) {
 			return m
 		}
 		next, started := m.loadSourceMedia(item)
 		m = next
 		if started {
+			m.PlayingFromQueue = true
 			if skipped > 0 {
 				m.PlaybackStatus = fmt.Sprintf("Skipped %d unavailable queue entries. %s", skipped, m.PlaybackStatus)
 			}
 			return m
 		}
+		reason := m.PlaybackStatus
+		if !m.recordSkippedMedia(m.MediaQueue, item, reason) {
+			return m
+		}
 		skipped++
 	}
 	if skipped > 0 {
-		m.PlaybackStatus = "No queued items could be opened. " + m.PlaybackStatus
+		m.PlaybackStatus = "No queued items could be opened. Press Tab for skipped items."
 	}
 	return m
 }
 
 func (m model) updateMediaQueue(key string) model {
+	if key == "tab" {
+		m.SkippedQueueOpen = !m.SkippedQueueOpen
+		m.MediaQueueIndex = 0
+		return m
+	}
+	if m.SkippedQueueOpen {
+		return m.updateSkippedQueue(key)
+	}
 	index := min(m.MediaQueueIndex, max(0, len(m.MediaQueue)-1))
 	switch key {
 	case "esc":
@@ -116,6 +166,9 @@ func (m model) updateMediaQueue(key string) model {
 }
 
 func (m model) renderMediaQueue() string {
+	if m.SkippedQueueOpen {
+		return m.renderSkippedQueue()
+	}
 	var rows []string
 	current := m.SourceMedia
 	if m.PendingMedia.Valid() {
@@ -131,7 +184,7 @@ func (m model) renderMediaQueue() string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	return ui.RenderInfoList("MEDIA QUEUE", rows, m.Width, "enter play next • [/] reorder • d remove • esc back")
+	return ui.RenderInfoList("MEDIA QUEUE", rows, m.Width, "enter play • [/] reorder • d remove • tab skipped • esc back")
 }
 
 func mediaRows(items []source.MediaItem, selected, count int, numbered bool) []string {
@@ -175,16 +228,84 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 	} else if end.RootID != m.PlayingEntryID || !item.Valid() {
 		return m, false
 	}
+	fromQueue, pending := m.PlayingFromQueue, m.PendingEntryID == end.RootID
 	m = m.clearLoadedPlayback()
+	if fromQueue && (end.Reason == "error" || end.Reason == "eof" && pending && !end.Played) {
+		if !m.recordSkippedMedia(m.MediaQueue, item, "Playback failed to produce audio.") {
+			return m, true
+		}
+	}
 	switch end.Reason {
 	case "eof":
+		if end.Played || !pending {
+			m = m.storeMediaPosition(item, 0)
+		}
 		m = m.playNextQueuedMedia()
 	case "error":
 		if len(m.MediaQueue) == 0 {
 			m.PlaybackStatus = "Could not play " + item.Ref.Name + "."
+			if fromQueue {
+				m.PlaybackStatus += " See skipped items in the media queue."
+			}
 		} else {
 			m = m.playNextQueuedMedia()
 		}
 	}
 	return m, true
+}
+
+func (m model) updateSkippedQueue(key string) model {
+	index := min(m.MediaQueueIndex, max(0, len(m.SkippedMedia)-1))
+	switch key {
+	case "esc":
+		m.MediaQueueOpen, m.SkippedQueueOpen = false, false
+	case "up", "k":
+		m.MediaQueueIndex = max(0, index-1)
+	case "down", "j":
+		m.MediaQueueIndex = min(index+1, max(0, len(m.SkippedMedia)-1))
+	case "r", "d":
+		if len(m.SkippedMedia) == 0 {
+			return m
+		}
+		items := m.MediaQueue
+		if key == "r" {
+			item := m.SkippedMedia[index].Item
+			if _, err := m.mediaPlaybackAddress(item); err != nil {
+				m.PlaybackStatus = err.Error()
+				return m
+			}
+			items = append(slices.Clone(items), item)
+		}
+		if m.replaceQueueState(items, slices.Delete(slices.Clone(m.SkippedMedia), index, index+1)) {
+			m.MediaQueueIndex = min(index, max(0, len(m.SkippedMedia)-1))
+			m.PlaybackStatus = ""
+			if key == "r" {
+				m.PlaybackStatus = "Moved back to the queue."
+			}
+		}
+	}
+	return m
+}
+
+func (m model) renderSkippedQueue() string {
+	index := min(m.MediaQueueIndex, max(0, len(m.SkippedMedia)-1))
+	count := max(1, m.infoListRows()-2)
+	start := min(max(0, index-count/2), max(0, len(m.SkippedMedia)-count))
+	var rows []string
+	for i, skipped := range m.SkippedMedia[start:min(len(m.SkippedMedia), start+count)] {
+		name := skipped.Item.Ref.Name
+		if start+i == index {
+			name = "▶ " + name
+		}
+		rows = append(rows, name)
+	}
+	if len(rows) == 0 {
+		rows = append(rows, "No skipped items.")
+	} else {
+		rows = append(rows, m.SkippedMedia[index].Reason)
+	}
+	if m.PlaybackStatus != "" {
+		rows = append(rows, m.PlaybackStatus)
+	}
+	return ui.RenderInfoList("SKIPPED MEDIA", rows, m.Width, "r return to queue • d remove • tab queue • esc back")
 }

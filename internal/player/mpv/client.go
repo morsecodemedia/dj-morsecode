@@ -347,3 +347,12 @@ func (c *Client) Duration() (time.Duration, error) {
 
 	return time.Duration(value * float64(time.Second)), nil
 }
+
+func (c *Client) Seek(offset time.Duration, absolute bool) error {
+	mode := "relative+exact"
+	if absolute {
+		mode = "absolute+exact"
+	}
+	_, err := c.request("seek", offset.Seconds(), mode)
+	return err
+}

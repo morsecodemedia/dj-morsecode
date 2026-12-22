@@ -6,6 +6,7 @@ const (
 	MediaUnknown  MediaKind = ""
 	MediaStation  MediaKind = "station"
 	MediaTrack    MediaKind = "track"
+	MediaEpisode  MediaKind = "episode"
 	MediaVideo    MediaKind = "video"
 	MediaPlaylist MediaKind = "playlist"
 	MediaAlbum    MediaKind = "album"
@@ -17,12 +18,14 @@ type MediaItem struct {
 
 	Ref ItemRef
 
-	Artist      string
-	Title       string
-	Album       string `json:",omitempty"`
-	AlbumArtist string `json:",omitempty"`
-	DiscNumber  int    `json:",omitempty"`
-	TrackNumber int    `json:",omitempty"`
+	Artist         string
+	Title          string
+	Album          string `json:",omitempty"`
+	AlbumArtist    string `json:",omitempty"`
+	DiscNumber     int    `json:",omitempty"`
+	TranscriptURL  string `json:",omitempty"`
+	TranscriptType string `json:",omitempty"`
+	TrackNumber    int    `json:",omitempty"`
 }
 
 func (i MediaItem) Valid() bool {

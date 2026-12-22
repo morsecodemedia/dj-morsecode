@@ -247,7 +247,7 @@ The importer uses the advertised stream name and genre. Add a homepage URL as a 
 
 Edit fields individually with `n` (name), `g` (genre), `a` (tags), `m` (moods), `c` (contexts), or `y` (energy). Enter keeps the current value for that field. Clear classification fields with `-`. Press `s` to save or Enter at the main review to discard. The catalog stores the original URL and the evidence for the accepted values.
 
-To connect an optional external classifier, set `DJ_MORSECODE_STATION_CLASSIFIER` to an executable. It receives one JSON object on stdin with `Evidence` (an array of `Source` and `Text` pairs), `Taxonomy` (allowed values by field), and `EnergyRange`. It returns JSON keyed by `genre`, `tags`, `moods`, `contexts`, or `energy`. Each field is an array of objects such as `{"Value":"Ambient","Evidence":0}`. `Evidence` is the zero-based index of the supporting input item, and energy is a string from `"1"` to `"5"`. Suggestions still go through the interactive review.
+To connect an optional external classifier, set `DJ_MORSECODE_STATION_CLASSIFIER` to an executable. It receives one JSON object on stdin with `Evidence` (an array of `Source` and `Text` pairs), `Taxonomy` (allowed values by field), and `EnergyRange`. It returns JSON keyed by `genre`, `tags`, `moods`, `contexts`, or `energy`. Each field is an array of objects such as `{"Value":"Ambient","Evidence":0}`. `Evidence` is the zero-based index of the supporting input item, and energy is a string from `"1"` to `"5"`. Suggestions still go through the interactive review. Set `DJ_MORSECODE_SAMPLE_STATION=1` to also collect up to three ICY stream titles within a five-second sample. These are raw titles reported by the stream and appear in the review and classifier evidence.
 
 ### Favorite Stations
 
@@ -263,11 +263,19 @@ Press `d` on a highlighted station in the picker, or `c` then `d` while a statio
 
 DJ MorseCode plays local audio and curated YouTube media through mpv. Both appear in listening history and can be replayed from an entry’s details. YouTube playback is audio-only.
 
-Set `DJ_MORSECODE_MUSIC_DIR` to one music folder before launch. Open **Local music** from Home or press `t`, then `l`. The picker lists supported files in that folder and its subfolders. Press `/` to search paths, artists, albums, and titles. Tag search uses `ffprobe` when installed. Press `r` to rescan and Enter to play. Press `A` to queue the selected album or `F` to queue the selected file’s folder. Groups use disc and track numbers when available, with path order as the fallback. Local playback uses embedded artist and title metadata when available and falls back to the filename for the title.
+Set `DJ_MORSECODE_MUSIC_DIR` to one music folder before launch. Open **Local music** from Home or press `t`, then `l`. The picker lists supported files in that folder and its subfolders. Press `/` to search paths, artists, albums, and titles. Tag search uses `ffprobe` when installed. The cached index appears while files are checked in the background. Press `r` for a full rescan and Enter to play. Press `A` to queue the selected album or `F` to queue the selected file’s folder. Groups use disc and track numbers when available, with path order as the fallback. Local playback uses embedded artist and title metadata when available and falls back to the filename for the title.
 
-Press `a` in the local or YouTube picker to queue the highlighted item. Open **Media queue** from Home or press `t`, then `q`. Press Enter to start the queue, `[` or `]` to move a highlighted item, and `d` to remove it. The next available item plays when finite media ends. Stop returns Home and retains the upcoming queue. The queue restores in order on the next launch and starts when you select it and press Enter.
+Press `a` in the local or YouTube picker to queue the highlighted item. Open **Media queue** from Home or press `t`, then `q`. Press Enter to start the queue, `[` or `]` to move a highlighted item, and `d` to remove it. The next available item plays when finite media ends. Stop returns Home and retains the upcoming queue. The queue restores in order on the next launch and starts when you select it and press Enter. From the queue, press Tab to see skipped items and why they failed. Press `r` to return a selected item to the upcoming queue or `d` to remove it.
 
-Set `DJ_MORSECODE_NAVIDROME_URL` and `DJ_MORSECODE_NAVIDROME_API_KEY` to connect one [Navidrome server](https://navidrome.org/docs/developers/subsonic-api/#api-keys). Create the key under **Players & API keys** in Navidrome. Use HTTPS for a remote server. Choose **Navidrome** on Home or press `t`, then `n`. Enter a search, then press Enter on a result to play it or `a` to queue it. History and Saved Tracks can replay items while connected to the same server.
+Set `DJ_MORSECODE_NAVIDROME_URL` and `DJ_MORSECODE_NAVIDROME_API_KEY` to connect one [Navidrome server](https://navidrome.org/docs/developers/subsonic-api/#api-keys). Create the key under **Players & API keys** in Navidrome. Use HTTPS for a remote server. Choose **Navidrome** on Home or press `t`, then `n`. Enter a search, then press Enter to play a track, open an artist’s albums, or browse an album’s tracks. Press `a` to queue a track or an album. History and Saved Tracks can replay items while connected to the same server.
+
+While finite media is playing, press `c`, then Left to skip back 15 seconds or Right to skip forward 30 seconds. For items at least two minutes long, progress is saved after 15 seconds. Press `p` in the history entry details or podcast episode list to resume.
+
+### Podcasts
+
+Choose **Podcasts** on Home or press `t`, then `p`. Press `f` to follow a show by its RSS URL, Enter to open its episodes, and `a` to queue an episode. In an episode list, pressing Enter starts from the beginning and `p` resumes a saved position. Press `r` to refresh the feed or `d` on a show to unfollow it.
+
+During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, Podcast Namespace JSON, and plain text. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript.
 
 ## Autonomous Sessions
 
@@ -304,7 +312,9 @@ Open Station Health with `i`, then `s`. A station appears after five consecutive
 
 Press `r` on a flagged station to enter a replacement primary URL. Enter checks the HTTP response. Review the result, then press Enter again to save or Esc to discard. The replacement keeps the station ID, favorites, history, and backup endpoints. Retry to confirm playback and clear the warning.
 
-Tune outcomes persist across launches in the same local file as listening history. Each accepted tune that remains idle past the grace period contributes one failure. A paused tune gets a fresh grace period on resume.
+Press Tab in Station Health to see the latest observed outcome for each configured endpoint. Press `p` to select a backup, check it for audio, and preview the new order. Save to make the verified backup primary and retain the former primary as the first backup.
+
+Tune and endpoint outcomes persist across launches in the same local file as listening history. Each accepted tune that remains idle past the grace period contributes one failure. A paused tune gets a fresh grace period on resume.
 
 ## Listening History
 
@@ -330,7 +340,7 @@ Radio track entries include the artist, title, and station and use the time the 
 
 - In history, press `/` to find an artist, track, or station. Use `from:YYYY-MM-DD` and `to:YYYY-MM-DD` for inclusive local dates. Press Enter to apply the search. The existing entry-type filter still applies.
 - Press `i`, then `t`, for Listening Trends. Tab switches between 7 and 30 calendar days. Top stations use confirmed tune counts, top artists use qualified radio listens, and discoveries count stations first confirmed in the selected period.
-- Press `e`, then `b`, in Now Playing or `f` in a track’s history details to save it. Open Saved Tracks from Home or with `i`, then `b`. From that list, press `l` for related tracks or `d` to remove a bookmark. For entries saved with a playable source, press Enter to play or `a` to queue.
+- Press `e`, then `b`, in Now Playing or `f` in a track’s history details to save it. Open Saved Tracks from Home or with `i`, then `b`. From that list, press `l` for related tracks or `d` to remove a bookmark. Press `f` to find exact artist and title matches in configured local music and Navidrome. For entries saved with a playable source, press Enter to play or `a` to queue.
 
 ### Why This Station?
 

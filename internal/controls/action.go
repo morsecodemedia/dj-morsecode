@@ -58,4 +58,8 @@ const (
 	ActionOpenLocalMusic
 	ActionOpenMediaQueue
 	ActionOpenNavidrome
+	ActionSeekBack
+	ActionSeekForward
+	ActionOpenPodcasts
+	ActionOpenTranscript
 )

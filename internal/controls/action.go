@@ -70,4 +70,5 @@ const (
 	ActionSearchSources
 	ActionDiscoveryRecap
 	ActionDJSet
+	ActionOpenMusicLinks
 )

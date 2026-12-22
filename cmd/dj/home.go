@@ -74,6 +74,7 @@ func (m model) availableHomeItems() []homeItem {
 	if m.Navidrome != nil {
 		items = append(items, homeItem{Label: "Navidrome", Action: controls.ActionOpenNavidrome})
 	}
+	items = append(items, homeItem{Label: "Music links", Action: controls.ActionOpenMusicLinks})
 	if len(m.MediaQueue) > 0 || len(m.SkippedMedia) > 0 {
 		items = append(items, homeItem{Label: "Media queue", Action: controls.ActionOpenMediaQueue})
 	}

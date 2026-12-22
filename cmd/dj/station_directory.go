@@ -12,23 +12,22 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
-var directoryFields = []string{"name", "genre", "country"}
 var importFields = []string{"name", "genre", "tags", "moods", "contexts", "energy"}
 
 type stationDirectory struct {
-	Open, Loading, Searching   bool
-	Field, Index, Offset       int
-	Request                    uint64
-	Query, Status, Edit, Value string
-	Results                    []directoryStation
-	Draft                      *stationImportDraft
-	Evidence                   []string
-	Cancel                     context.CancelFunc
+	Open, Loading, Searching       bool
+	Provider, Field, Index, Offset int
+	Request                        uint64
+	Query, Status, Edit, Value     string
+	Results                        []directoryStation
+	Draft                          *stationImportDraft
+	Evidence                       []string
+	Cancel                         context.CancelFunc
 }
 
 type directoryMsg struct {
 	Request  uint64
-	Results  []directoryStation
+	Results  directoryResults
 	Draft    *stationImportDraft
 	Evidence []string
 	Err      error
@@ -58,9 +57,12 @@ func (m model) updateDirectoryResult(msg directoryMsg) model {
 	if msg.Draft != nil {
 		d.Draft, d.Evidence, d.Offset = msg.Draft, msg.Evidence, 0
 	} else {
-		d.Results, d.Index = msg.Results, 0
-		if len(msg.Results) == 0 {
+		d.Results, d.Index = msg.Results.Stations, 0
+		if len(d.Results) == 0 {
 			d.Status = "No stations found."
+		}
+		if msg.Results.Notice != "" {
+			d.Status = strings.TrimSpace(d.Status + " " + msg.Results.Notice)
 		}
 	}
 	return m
@@ -102,10 +104,17 @@ func (m model) updateDirectoryKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if d.Draft != nil {
 		return m.updateDirectoryReview(key), nil
 	}
+	if key.String() == "ctrl+p" {
+		d.Provider = (d.Provider + 1) % len(stationDirectories)
+		d.Field, d.Index, d.Results, d.Status = 0, 0, nil, ""
+		d.Searching = true
+		return m, nil
+	}
+	provider := stationDirectories[d.Provider]
 	if d.Searching {
 		switch key.String() {
 		case "tab":
-			d.Field = (d.Field + 1) % len(directoryFields)
+			d.Field = (d.Field + 1) % len(provider.Fields)
 		case "enter":
 			if strings.TrimSpace(d.Query) == "" {
 				return m, nil
@@ -113,10 +122,10 @@ func (m model) updateDirectoryKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			ctx, cancel := context.WithCancel(context.Background())
 			d.Request++
 			d.Cancel = cancel
-			request, field, query := d.Request, directoryFields[d.Field], d.Query
-			d.Searching, d.Loading, d.Status = false, true, "Searching Radio Browser…"
+			request, field, query := d.Request, provider.Fields[d.Field], d.Query
+			d.Searching, d.Loading, d.Status = false, true, "Searching "+provider.Name+"…"
 			return m, func() tea.Msg {
-				results, err := searchStationDirectory(ctx, field, query)
+				results, err := provider.search(ctx, field, query)
 				return directoryMsg{Request: request, Results: results, Err: err}
 			}
 		default:
@@ -287,7 +296,8 @@ func (d stationDirectory) reviewRows() []string {
 
 func (m model) renderStationDirectory() string {
 	d := m.Directory
-	title, footer := "RADIO BROWSER", "/ search • enter review • esc back"
+	provider := stationDirectories[d.Provider]
+	title, footer := strings.ToUpper(provider.Name), "/ search • ctrl+p directory • enter review • esc back"
 	rows := []string{}
 	count := max(1, m.infoListRows()-2)
 	switch {
@@ -300,8 +310,8 @@ func (m model) renderStationDirectory() string {
 		start := min(d.Offset, max(0, len(all)-count))
 		rows = append(rows, all[start:min(len(all), start+count)]...)
 	case d.Searching:
-		footer = "tab change field • enter search • esc back"
-		rows = append(rows, directoryFields[d.Field]+"  "+d.Query+"▏")
+		footer = "ctrl+p directory • tab change field • enter search • esc back"
+		rows = append(rows, provider.Fields[d.Field]+"  "+d.Query+"▏")
 	default:
 		start := min(max(0, d.Index-count/2), max(0, len(d.Results)-count))
 		for i, result := range d.Results[start:min(len(d.Results), start+count)] {
@@ -309,7 +319,11 @@ func (m model) renderStationDirectory() string {
 			if i+start == d.Index {
 				prefix = "▶ "
 			}
-			rows = append(rows, prefix+result.Name+" • "+result.Country+" • "+result.Tags)
+			row := prefix + ui.PlainLine(result.Name)
+			if details := result.details(); details != "" {
+				row += " • " + details
+			}
+			rows = append(rows, row)
 		}
 	}
 	if d.Status != "" {

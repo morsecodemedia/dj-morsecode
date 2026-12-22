@@ -124,6 +124,7 @@ type model struct {
 	TrendsOpen              bool
 	TrendsMonth             bool
 	TrendsOffset            int
+	MusicLinks              musicLinksView
 	SavedTracksOpen         bool
 	SavedTracksIndex        int
 	StationReasonsOpen      bool
@@ -545,6 +546,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 
+	case musicLinkOpenedMsg:
+		if m.MusicLinks.Open && msg.err != nil {
+			m.MusicLinks.Status = "Could not open the browser: " + msg.err.Error()
+		}
+		return m, nil
+
 	case tea.KeyMsg:
 		return m.updateKey(msg)
 
@@ -601,6 +608,9 @@ func (m model) View() string {
 		return m.renderKeyHelp()
 	}
 	view := m.renderView()
+	if m.MusicLinks.Open {
+		return view
+	}
 	if m.StationPickerOpen || m.ListeningHistoryOpen || m.LibraryPicker.Open || m.MediaQueueOpen || m.SavedTracksOpen || (m.homeActive() && !m.FollowMode && m.CommandMode == controls.ModeNone) {
 		view = ui.AppendStatus(view, "? keyboard help", m.Width)
 	}
@@ -608,6 +618,9 @@ func (m model) View() string {
 }
 
 func (m model) renderView() string {
+	if m.MusicLinks.Open {
+		return m.renderMusicLinks()
+	}
 	if m.DJSet.Open {
 		return m.renderDJSet()
 	}
@@ -796,7 +809,7 @@ func main() {
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[1] == "import-station") &&
 			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor")) &&
-			!(len(os.Args) == 4 && (os.Args[1] == "audit-stations" || os.Args[1] == "find-station")) {
+			!(len(os.Args) == 4 && os.Args[1] == "audit-stations") && os.Args[1] != "find-station" {
 			stationImportUsage()
 		}
 		var err error
@@ -839,10 +852,14 @@ func main() {
 			}
 			err = auditStationCatalog(id, os.Stdout, audio)
 		case "find-station":
-			if len(os.Args) != 4 {
+			directory, args := "radio-browser", os.Args[2:]
+			if len(args) == 4 && args[0] == "--directory" {
+				directory, args = args[1], args[2:]
+			}
+			if len(args) != 2 {
 				stationImportUsage()
 			}
-			err = findStation(os.Args[2], os.Args[3], os.Stdin, os.Stdout)
+			err = findStation(directory, args[0], args[1], os.Stdin, os.Stdout)
 		case "refresh-m3u":
 			err = refreshStations(os.Args[2], os.Stdin, os.Stdout)
 		default:
@@ -869,7 +886,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station name|genre|country QUERY | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph] name|genre|country QUERY | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
 	os.Exit(2)
 }
 

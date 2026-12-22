@@ -88,15 +88,27 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 		fmt.Fprintf(out, "Stream description %q\n", description)
 	}
 	evidence := []stationEvidence{{"ICY genre", declaredGenre}, {"ICY description", description}}
+	directoryName := ""
 	if result != nil {
-		evidence = append(evidence, stationEvidence{"Radio Browser tags", result.Tags})
-		if declaredName == "" && cleanStationName(result.Name) != "" {
+		evidence = append(evidence, stationEvidence{result.Source + " tags", result.Tags})
+		if cleanStationName(declaredName) == "" && cleanStationName(result.Name) != "" {
 			proposal.Name = cleanStationName(result.Name)
+			directoryName = result.Source + " name"
+		}
+		if result.Origin != "" {
+			proposal.Source.Source.URI = result.Origin
 		}
 		if u, err := radio.ParseStreamURL(rawHomepage); err != nil || u.User != nil {
 			rawHomepage = ""
 		}
-		fmt.Fprintf(out, "Radio Browser station %q (%q)\n", result.Name, result.ID)
+		fmt.Fprintf(out, "%s station %q", result.Source, result.Name)
+		if result.ID != "" {
+			fmt.Fprintf(out, " (%q)", result.ID)
+		}
+		fmt.Fprintln(out)
+		if details := result.details(); details != "" {
+			fmt.Fprintf(out, "Directory details %q\n", details)
+		}
 	}
 	if rawHomepage != "" {
 		homepage, err := remote.URL(rawHomepage, nil)
@@ -149,12 +161,12 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 	if cleanStationName(declaredName) == "" {
 		nameSource = "Stream hostname"
 	}
-	if result != nil && cleanStationName(declaredName) == "" && cleanStationName(result.Name) != "" {
-		nameSource = "Radio Browser name"
-	}
 	nameEvidence := proposal.Name
-	if result != nil && nameSource == "Radio Browser name" {
-		nameEvidence += " (" + result.ID + ")"
+	if directoryName != "" {
+		nameSource = directoryName
+		if result.ID != "" {
+			nameEvidence += " (" + result.ID + ")"
+		}
 	}
 	evidenceByField["name"] = []radio.FieldEvidence{{Value: proposal.Name, Source: nameSource, Text: nameEvidence}}
 
@@ -405,7 +417,7 @@ func saveStationProposal(proposal radio.StationProposal, reviewed map[string][]r
 	}
 	station := radio.Station{
 		ID: nextStationID(proposal.Name, ids), Name: proposal.Name, StreamURL: proposal.StreamURL,
-		Genre: proposal.Genre, ImportedFrom: proposal.Source.URI, Homepage: proposal.Homepage,
+		Genre: proposal.Genre, ImportedFrom: proposal.Source.Source.URI, Homepage: proposal.Homepage,
 		Tags: proposal.Tags, Moods: proposal.Moods, Contexts: proposal.Contexts, Energy: proposal.Energy, ClassificationEvidence: reviewed,
 	}
 	return station, catalog.Path(), catalog.Add([]radio.Station{station})

@@ -77,7 +77,7 @@ func TestTrackContextProvenanceAndReleaseNote(t *testing.T) {
 			t.Fatalf("no %q in context rows:\n%s", want, rows)
 		}
 	}
-	m = m.clearReleaseNote()
+	m = m.clearTrackNote()
 	m.noteTrackRelease(release, m.LastDJNote.Add(time.Minute))
 	if m.DJNote != "" {
 		t.Fatal("release note ignored shared cooldown")

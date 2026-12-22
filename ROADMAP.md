@@ -97,7 +97,7 @@ From Station Health, test and review a replacement primary URL before saving it 
 
 Inspired by VH1 Pop-Up Video.
 
-Now Playing can briefly show how long it has been since a station was last heard or the title and year of a confidently matched release.
+Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. A small set of stories comes from firsthand artist interviews. Track Context retains the recording notes and their sources.
 
 ### Examples:
 

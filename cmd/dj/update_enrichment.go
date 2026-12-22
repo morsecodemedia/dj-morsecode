@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
@@ -24,6 +26,10 @@ func (m model) updateEnrichment(
 	}
 
 	m.EnrichmentMatch = msg.Match
+	if story, ok := curatedDJStory(msg.Match.Track); ok {
+		m.TrackContext = metadata.MergeTrackContext(m.TrackContext, metadata.TrackContext{Notes: []metadata.TrackNote{story}})
+		m.showTrackNote(story.Text, time.Now())
+	}
 
 	contextCmd := loadTrackContexts(
 		m.ContextService,

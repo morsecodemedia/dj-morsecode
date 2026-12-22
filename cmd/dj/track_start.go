@@ -15,7 +15,7 @@ func (m model) startTrack(
 	isRadio bool,
 ) (tea.Model, tea.Cmd) {
 
-	m = m.clearReleaseNote()
+	m = m.clearTrackNote()
 	track := resolved.Track
 
 	m.Song = music.Song{

@@ -1,5 +1,7 @@
 package metadata
 
+import "slices"
+
 type ContextTag struct {
 	Name string
 
@@ -13,6 +15,13 @@ type TrackContext struct {
 	Release ReleaseContext
 	Genres  []string
 	Tags    []ContextTag
+	Notes   []TrackNote
+}
+
+type TrackNote struct {
+	Text   string
+	Source string
+	URL    string
 }
 
 type ReleaseContext struct {
@@ -79,6 +88,16 @@ func MergeTrackContext(
 			incoming.Genres...,
 		)
 
+	}
+
+	if len(incoming.Notes) > 0 {
+		notes := slices.Clone(current.Notes)
+		for _, note := range incoming.Notes {
+			if !slices.Contains(notes, note) {
+				notes = append(notes, note)
+			}
+		}
+		current.Notes = notes
 	}
 
 	return current

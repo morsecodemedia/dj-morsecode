@@ -3,10 +3,13 @@ package main
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
+	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
 const (
@@ -46,15 +49,40 @@ func (m *model) noteTrackRelease(release metadata.ReleaseContext, now time.Time)
 	if err != nil || year <= 0 || year > now.Year() {
 		return
 	}
-	m.DJNote = fmt.Sprintf("Released on %s in %d.", release.Title, year)
-	m.DJNoteForTrack = true
-	m.LastDJNote = now
+	m.showTrackNote(fmt.Sprintf("Released on %s in %d.", release.Title, year), now)
 }
 
-func (m model) clearReleaseNote() model {
+func (m *model) showTrackNote(text string, now time.Time) {
+	if m.EnrichmentStatus == metadata.MatchAccepted && m.canShowDJNote(now) && text != "" {
+		m.DJNote = text
+		m.DJNoteForTrack = true
+		m.LastDJNote = now
+	}
+}
+
+func (m model) clearTrackNote() model {
 	if m.DJNoteForTrack {
 		m.DJNote = ""
 		m.DJNoteForTrack = false
 	}
 	return m
+}
+
+func (m model) appendDJNote(view string) string {
+	if m.DJNote == "" {
+		return view
+	}
+	width := m.Width
+	if width <= 0 {
+		width = 72
+	}
+	lines := strings.SplitN(ansi.Wrap(ui.PlainLine(m.DJNote), width, ""), "\n", 3)
+	if len(lines) > 2 {
+		lines[1] = ansi.Truncate(lines[1]+"…", width, "…")
+		lines = lines[:2]
+	}
+	for _, line := range lines {
+		view = ui.AppendStatus(view, line, width)
+	}
+	return view
 }

@@ -5,12 +5,15 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 type SavedTrack struct {
 	Artist  string
 	Title   string
 	SavedAt time.Time
+	Media   source.MediaItem `json:",omitzero"`
 }
 
 type savedTrackChange struct {
@@ -43,8 +46,11 @@ func (s *ListeningSink) applySavedTrack(change savedTrackChange) {
 }
 
 func (s *ListeningSink) SaveTrack(track SavedTrack) error {
-	if s.IsTrackSaved(track.Artist, track.Title) {
-		return nil
+	if existing, ok := s.savedTracks[savedTrackKey(track.Artist, track.Title)]; ok {
+		if !track.Media.Valid() || existing.Media == track.Media {
+			return nil
+		}
+		track.SavedAt = existing.SavedAt
 	}
 	return s.changeSavedTrack(savedTrackChange{Track: track})
 }

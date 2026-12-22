@@ -38,16 +38,23 @@ func openProgrammedSession() (string, programmedSession, error) {
 }
 
 func saveProgrammedSession(path string, session programmedSession) error {
+	return saveStateJSON(path, session)
+}
+
+func saveStateJSON(path string, value any) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(dir, ".last-session-*.json")
+	file, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(file.Name())
-	err = json.NewEncoder(file).Encode(session)
+	err = json.NewEncoder(file).Encode(value)
+	if err == nil {
+		err = file.Sync()
+	}
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}

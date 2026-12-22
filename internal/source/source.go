@@ -3,13 +3,14 @@ package source
 type Kind string
 
 const (
-	KindBuiltin Kind = "builtin"
-	KindLocal   Kind = "local"
-	KindManual  Kind = "manual"
-	KindM3U     Kind = "m3u"
-	KindYouTube Kind = "youtube"
-	KindLastFM  Kind = "lastfm"
-	KindSpotify Kind = "spotify"
+	KindBuiltin   Kind = "builtin"
+	KindLocal     Kind = "local"
+	KindNavidrome Kind = "navidrome"
+	KindManual    Kind = "manual"
+	KindM3U       Kind = "m3u"
+	KindYouTube   Kind = "youtube"
+	KindLastFM    Kind = "lastfm"
+	KindSpotify   Kind = "spotify"
 )
 
 type Source struct {

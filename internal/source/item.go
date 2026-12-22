@@ -17,8 +17,12 @@ type MediaItem struct {
 
 	Ref ItemRef
 
-	Artist string
-	Title  string
+	Artist      string
+	Title       string
+	Album       string `json:",omitempty"`
+	AlbumArtist string `json:",omitempty"`
+	DiscNumber  int    `json:",omitempty"`
+	TrackNumber int    `json:",omitempty"`
 }
 
 func (i MediaItem) Valid() bool {

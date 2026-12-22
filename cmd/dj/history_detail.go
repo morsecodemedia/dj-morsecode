@@ -14,11 +14,14 @@ func (m model) renderHistoryDetail() string {
 	rows := []string{ui.ListeningEntryLabel(entry), entry.PlayedAt.Local().Format("2006-01-02 15:04:05")}
 	footer := "esc or h to return"
 	if entry.Kind == history.KindMedia {
-		rows = append(rows, "Source  "+string(entry.Media.Ref.Source.Kind), entry.Media.Ref.URI)
+		rows = append(rows, "Source  "+string(entry.Media.Ref.Source.Kind))
+		if entry.Media.Ref.URI != "" {
+			rows = append(rows, entry.Media.Ref.URI)
+		}
 		if entry.Media.Ref.Source.URI != "" && entry.Media.Ref.Source.URI != entry.Media.Ref.URI {
 			rows = append(rows, "Provenance  "+entry.Media.Ref.Source.URI)
 		}
-		if _, err := radio.ParseStreamURL(entry.Media.Ref.URI); entry.Media.Ref.Source.Kind == source.KindLocal || err == nil {
+		if _, err := radio.ParseStreamURL(entry.Media.Ref.URI); entry.Media.Ref.Source.Kind == source.KindLocal || entry.Media.Ref.Source.Kind == source.KindNavidrome || err == nil {
 			footer = "r replay media • a queue • " + footer
 		}
 	} else if station, ok := radio.Find(entry.StationID); ok {
@@ -31,7 +34,10 @@ func (m model) renderHistoryDetail() string {
 		rows = append(rows, "Station ID  "+entry.StationID)
 	}
 	if artist, title := m.historyRelatedTrack(); artist != "" && title != "" {
-		footer = "f save track • l related tracks • " + footer
+		footer = "l related tracks • " + footer
+	}
+	if artist, title := m.historyRelatedTrack(); entry.Kind == history.KindMedia || (artist != "" && title != "") {
+		footer = "f save track • " + footer
 	}
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)

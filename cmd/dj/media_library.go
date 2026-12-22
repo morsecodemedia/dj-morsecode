@@ -1,8 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"fmt"
+	"path"
+	"slices"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/library"
@@ -19,6 +24,8 @@ type libraryPicker struct {
 	Status     string
 	CancelScan context.CancelFunc
 	Request    uint64
+	Scanned    bool
+	Remote     bool
 }
 
 type libraryItemsMsg struct {
@@ -29,12 +36,29 @@ type libraryItemsMsg struct {
 
 func (m model) openLocalLibrary() (tea.Model, tea.Cmd) {
 	m = m.leaveCommandMode()
+	if m.LibraryPicker.Scanned && !m.LibraryPicker.Remote {
+		m.LibraryPicker.Open = true
+		return m, nil
+	}
+	return m.scanLocalLibrary()
+}
+
+func (m model) scanLocalLibrary() (tea.Model, tea.Cmd) {
+	if m.LibraryPicker.CancelScan != nil {
+		m.LibraryPicker.CancelScan()
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	request := m.LibraryPicker.Request + 1
-	m.LibraryPicker = libraryPicker{Open: true, CancelScan: cancel, Request: request, Status: "Scanning music folder…"}
+	if m.LibraryPicker.Remote {
+		m.LibraryPicker.Query = ""
+	}
+	m.LibraryPicker = libraryPicker{Open: true, CancelScan: cancel, Request: request, Query: m.LibraryPicker.Query, Status: "Scanning music folder…"}
 	catalog := library.MediaCatalog{Directory: m.MusicDirectory}
 	return m, func() tea.Msg {
 		items, err := catalog.Items(ctx)
+		if err == nil {
+			library.IndexTags(ctx, items)
+		}
 		return libraryItemsMsg{Request: request, Items: items, Err: err}
 	}
 }
@@ -44,26 +68,32 @@ func (m model) updateLibraryItems(msg libraryItemsMsg) model {
 	if !picker.Open || picker.Request != msg.Request {
 		return m
 	}
-	picker.CancelScan()
+	if picker.CancelScan != nil {
+		picker.CancelScan()
+	}
 	picker.CancelScan = nil
 	picker.Items = msg.Items
+	picker.Scanned = msg.Err == nil
 	picker.Status = ""
 	if msg.Err != nil {
 		picker.Status = msg.Err.Error()
 	} else if len(msg.Items) == 0 {
 		picker.Status = "No supported audio files found."
+		if picker.Remote {
+			picker.Status = "No tracks found."
+		}
 	}
 	return m
 }
 
 func (p libraryPicker) matches() []source.MediaItem {
 	words := strings.Fields(strings.ToLower(p.Query))
-	if len(words) == 0 {
+	if p.Remote || len(words) == 0 {
 		return p.Items
 	}
 	var result []source.MediaItem
 	for _, item := range p.Items {
-		candidate := strings.ToLower(item.Ref.Name)
+		candidate := strings.ToLower(strings.Join([]string{item.Ref.Name, item.Artist, item.Title, item.Album, item.AlbumArtist}, " "))
 		matched := true
 		for _, word := range words {
 			if !strings.Contains(candidate, word) {
@@ -104,12 +134,18 @@ func (m model) updateLocalLibrary(msg tea.KeyMsg) model {
 		p.Index = max(0, p.Index-1)
 	case "down", "j":
 		p.Index = min(p.Index+1, max(0, len(items)-1))
-	case "a", "enter":
+	case "a", "A", "F", "enter":
 		if p.Index >= len(items) {
 			return m
 		}
 		item := items[p.Index]
-		if msg.String() == "a" {
+		if p.Remote && (msg.String() == "A" || msg.String() == "F") {
+			return m
+		}
+		if msg.String() == "A" || msg.String() == "F" {
+			m = m.enqueueLibraryGroup(item, msg.String() == "A")
+			m.LibraryPicker.Status = m.PlaybackStatus
+		} else if msg.String() == "a" {
 			m = m.enqueueMedia(item)
 			m.LibraryPicker.Status = m.PlaybackStatus
 		} else if next, started := m.loadSourceMedia(item); started {
@@ -125,7 +161,13 @@ func (m model) updateLocalLibrary(msg tea.KeyMsg) model {
 func (m model) renderLocalLibrary() string {
 	p := m.LibraryPicker
 	items := p.matches()
-	rows := mediaRows(items, p.Index, max(1, m.infoListRows()-2), false)
+	labels := slices.Clone(items)
+	for index, item := range labels {
+		if item.Title != "" {
+			labels[index].Ref.Name = strings.Trim(strings.Join([]string{item.Artist, item.Title, item.Album}, " • "), " •")
+		}
+	}
+	rows := mediaRows(labels, p.Index, max(1, m.infoListRows()-2), false)
 	if p.Status != "" {
 		rows = append(rows, p.Status)
 	} else if p.Query != "" && len(items) == 0 {
@@ -134,9 +176,99 @@ func (m model) renderLocalLibrary() string {
 	if p.Searching || p.Query != "" {
 		rows = append([]string{"Search  " + p.Query}, rows...)
 	}
-	footer := "/ search • enter play • a add to queue • esc back"
+	footer := "/ search • enter play • a track • A album • F folder • r rescan • esc back"
 	if p.Searching {
 		footer = "enter done • ctrl+u clear • esc back to list"
 	}
+	if p.Remote {
+		footer = "/ search • enter play • a queue • esc back"
+		if p.Searching {
+			footer = "enter search • ctrl+u clear • esc back to list"
+		}
+		return ui.RenderInfoList("NAVIDROME", rows, m.Width, footer)
+	}
 	return ui.RenderInfoList("LOCAL MUSIC", rows, m.Width, footer)
+}
+
+func (m model) enqueueLibraryGroup(selected source.MediaItem, album bool) model {
+	if album && selected.Album == "" {
+		m.PlaybackStatus = "No album tag. Press F to queue the folder."
+		return m
+	}
+	albumArtist := func(item source.MediaItem) string {
+		if item.AlbumArtist != "" {
+			return item.AlbumArtist
+		}
+		return item.Artist
+	}
+	var group []source.MediaItem
+	for _, item := range m.LibraryPicker.Items {
+		sameFolder := path.Dir(item.Ref.ID) == path.Dir(selected.Ref.ID)
+		sameAlbum := strings.EqualFold(item.Album, selected.Album) &&
+			strings.EqualFold(albumArtist(item), albumArtist(selected))
+		if (album && sameAlbum) || (!album && sameFolder) {
+			if _, err := m.mediaPlaybackAddress(item); err != nil {
+				m.PlaybackStatus = err.Error()
+				return m
+			}
+			group = append(group, item)
+		}
+	}
+	ordered := true
+	for _, item := range group {
+		ordered = ordered && item.TrackNumber > 0
+	}
+	slices.SortFunc(group, func(a, b source.MediaItem) int {
+		if ordered {
+			if order := cmp.Compare(max(1, a.DiscNumber), max(1, b.DiscNumber)); order != 0 {
+				return order
+			}
+			if order := cmp.Compare(a.TrackNumber, b.TrackNumber); order != 0 {
+				return order
+			}
+		}
+		return cmp.Compare(a.Ref.ID, b.Ref.ID)
+	})
+	if len(group) > 0 && m.replaceMediaQueue(append(slices.Clone(m.MediaQueue), group...)) {
+		m.PlaybackStatus = fmt.Sprintf("Queued %d tracks.", len(group))
+	}
+	return m
+}
+
+func (m model) openNavidrome() (tea.Model, tea.Cmd) {
+	m = m.leaveCommandMode()
+	if m.LibraryPicker.CancelScan != nil {
+		m.LibraryPicker.CancelScan()
+	}
+	m.LibraryPicker = libraryPicker{Open: true, Remote: true, Request: m.LibraryPicker.Request + 1}
+	if m.Navidrome == nil {
+		m.LibraryPicker.Status = "Set the Navidrome URL and API key to connect."
+	} else {
+		m.LibraryPicker.Searching = true
+		m.LibraryPicker.Status = "Enter an artist, album, or track to search."
+	}
+	return m, nil
+}
+
+func (m model) searchNavidrome() (tea.Model, tea.Cmd) {
+	p := &m.LibraryPicker
+	if m.Navidrome == nil || strings.TrimSpace(p.Query) == "" {
+		return m, nil
+	}
+	if p.CancelScan != nil {
+		p.CancelScan()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	p.CancelScan = cancel
+	p.Request++
+	request, query := p.Request, p.Query
+	p.Searching = false
+	p.Items = nil
+	p.Index = 0
+	p.Status = "Searching Navidrome…"
+	client := m.Navidrome
+	return m, func() tea.Msg {
+		items, err := client.Search(ctx, query)
+		return libraryItemsMsg{Request: request, Items: items, Err: err}
+	}
 }

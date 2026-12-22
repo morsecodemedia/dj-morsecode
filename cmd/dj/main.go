@@ -16,6 +16,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
 	"github.com/morsecodemedia/dj-morsecode/internal/musicbrainz"
+	"github.com/morsecodemedia/dj-morsecode/internal/navidrome"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
 	"github.com/morsecodemedia/dj-morsecode/internal/player/mpv"
@@ -134,8 +135,12 @@ type model struct {
 	MoodPickerOpen          bool
 	GenrePickerOpen         bool
 	MusicDirectory          string
+	Navidrome               *navidrome.Client
 	LibraryPicker           libraryPicker
+	MediaQueuePath          string
 	MediaQueue              []source.MediaItem
+	HelpOpen                bool
+	HelpOffset              int
 	MediaQueueOpen          bool
 	MediaQueueIndex         int
 	MediaIdleSince          time.Time
@@ -415,7 +420,7 @@ func (m model) footerText() string {
 
 	case controls.ModeTune:
 
-		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • q queue • esc cancel"
+		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • q queue • esc cancel"
 
 	case controls.ModeEnhancements:
 
@@ -535,6 +540,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
+	if m.HelpOpen {
+		return m.renderKeyHelp()
+	}
+	view := m.renderView()
+	if m.StationPickerOpen || m.ListeningHistoryOpen || m.LibraryPicker.Open || m.MediaQueueOpen || m.SavedTracksOpen || (m.homeActive() && !m.FollowMode && m.CommandMode == controls.ModeNone) {
+		view = ui.AppendStatus(view, "? keyboard help", m.Width)
+	}
+	return view
+}
+
+func (m model) renderView() string {
 	if m.RelatedTracks.Open {
 		return m.renderRelatedTracks()
 	}
@@ -704,7 +720,8 @@ func (m model) View() string {
 func main() {
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[1] == "import-station") &&
-			!(len(os.Args) == 2 && os.Args[1] == "audit-stations") {
+			!(len(os.Args) == 2 && os.Args[1] == "audit-stations") &&
+			!(len(os.Args) == 4 && (os.Args[1] == "audit-stations" || os.Args[1] == "find-station")) {
 			stationImportUsage()
 		}
 		var err error
@@ -722,7 +739,22 @@ func main() {
 			if len(os.Args) == 3 {
 				id = os.Args[2]
 			}
-			err = auditStationCatalog(id, os.Stdout)
+			audio := len(os.Args) == 4 && os.Args[2] == "--audio"
+			if len(os.Args) == 4 && !audio {
+				stationImportUsage()
+			}
+			if audio {
+				id = os.Args[3]
+			}
+			if id == "--audio" {
+				stationImportUsage()
+			}
+			err = auditStationCatalog(id, os.Stdout, audio)
+		case "find-station":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = findStation(os.Args[2], os.Args[3], os.Stdin, os.Stdout)
 		case "refresh-m3u":
 			err = refreshStations(os.Args[2], os.Stdin, os.Stdout)
 		default:
@@ -749,7 +781,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID]]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station name|genre|country QUERY]")
 	os.Exit(2)
 }
 
@@ -856,13 +888,21 @@ func runDJ(catalogStatus string) error {
 	hidden, hiddenErr := radio.OpenUserHiddenStations()
 	pinned, pinnedErr := radio.OpenUserPinnedIntents()
 	sessionPath, savedSession, sessionErr := openProgrammedSession()
+	queuePath, queue, queueErr := openMediaQueue()
+	remoteLibrary, closeRemote, remoteErr := navidrome.Open(os.Getenv("DJ_MORSECODE_NAVIDROME_URL"), os.Getenv("DJ_MORSECODE_NAVIDROME_API_KEY"))
+	if closeRemote != nil {
+		defer closeRemote()
+	}
 	streamPreference, streamPreferenceErr := radio.ParseStreamPreference(os.Getenv("DJ_RADIO_CODEC"), os.Getenv("DJ_RADIO_BITRATE"))
-	for _, err := range []error{pinnedErr, sessionErr, streamPreferenceErr} {
+	for _, err := range []error{pinnedErr, sessionErr, queueErr, remoteErr, streamPreferenceErr} {
 		if err != nil {
 			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
 		}
 	}
 	p := tea.NewProgram(model{
+		MediaQueuePath:      queuePath,
+		Navidrome:           remoteLibrary,
+		MediaQueue:          queue,
 		MusicDirectory:      os.Getenv("DJ_MORSECODE_MUSIC_DIR"),
 		PinnedIntents:       pinned,
 		StreamPreference:    streamPreference,

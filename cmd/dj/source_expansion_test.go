@@ -15,6 +15,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
 	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
+	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/player/mpv"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
@@ -74,6 +75,7 @@ func TestAssistedImportPersistsEvidenceOnlyForReviewedFields(t *testing.T) {
 }
 
 func TestQueueReordersLocalAndCuratedMediaAndAdvancesOnlyOnMatchingEnd(t *testing.T) {
+	setStationImportConfig(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "Audio.flac"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -86,11 +88,23 @@ func TestQueueReordersLocalAndCuratedMediaAndAdvancesOnlyOnMatchingEnd(t *testin
 		Kind: source.MediaVideo,
 		Ref:  source.ItemRef{Source: source.Source{Kind: source.KindYouTube}, URI: "https://example.test/curated", Name: "Curated"},
 	}
-	m := model{Player: fixtureLoadPlayer(t), MusicDirectory: root, MediaQueueOpen: true}
+	queuePath, _, err := openMediaQueue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := model{Player: fixtureLoadPlayer(t), MusicDirectory: root, MediaQueueOpen: true, MediaQueuePath: queuePath}
 	m = m.enqueueMedia(items[0]).enqueueMedia(remote).enqueueMedia(items[0])
 	m = m.updateMediaQueue("j").updateMediaQueue("[").updateMediaQueue("j").updateMediaQueue("d")
 	if len(m.MediaQueue) != 2 || m.MediaQueue[0] != remote {
 		t.Fatalf("reorder or remove selected the wrong item: %+v", m.MediaQueue)
+	}
+	_, restored, err := openMediaQueue()
+	if err != nil || !slices.Equal(restored, []source.MediaItem{remote, items[0]}) {
+		t.Fatalf("queue after restart: %+v, %v", restored, err)
+	}
+	m = model{Player: m.Player, MusicDirectory: root, MediaQueueOpen: true, MediaQueuePath: queuePath, MediaQueue: restored}
+	if m.PendingMedia.Valid() {
+		t.Fatal("restored queue started playback")
 	}
 	m = m.updateMediaQueue("enter")
 	if m.PendingMedia != remote || len(m.MediaQueue) != 1 {
@@ -110,6 +124,9 @@ func TestQueueReordersLocalAndCuratedMediaAndAdvancesOnlyOnMatchingEnd(t *testin
 		t.Fatal("confirmed media ending did not load the next local track")
 	}
 
+	if _, upcoming, err := openMediaQueue(); err != nil || len(upcoming) != 0 {
+		t.Fatalf("completed queue after restart: %+v, %v", upcoming, err)
+	}
 	m = m.enqueueMedia(remote)
 	next, _ := m.applyControlAction(controls.ActionStopPlayback)
 	m = next.(model)
@@ -117,5 +134,29 @@ func TestQueueReordersLocalAndCuratedMediaAndAdvancesOnlyOnMatchingEnd(t *testin
 	m, _ = m.reconcilePlayback(stale, now)
 	if len(m.MediaQueue) != 1 || m.PendingEntryID != 0 {
 		t.Fatal("Stop should keep the queue idle")
+	}
+}
+
+func TestSavedTrackKeepsPlayableSourceAcrossRestart(t *testing.T) {
+	setStationImportConfig(t)
+	item := source.MediaItem{Kind: source.MediaVideo, Ref: source.ItemRef{
+		Source: source.Source{Kind: source.KindYouTube}, URI: "https://example.test/video", Name: "Track",
+	}}
+	m := model{ObservationHistory: observation.OpenUserListeningSink()}
+	m = m.saveTrack("Artist", "Track", source.MediaItem{})
+	m = m.saveTrack("Artist", "Track", item)
+	m = m.saveTrack("Other Artist", "Radio Track", source.MediaItem{})
+	restarted := model{ObservationHistory: observation.OpenUserListeningSink(), Player: fixtureLoadPlayer(t), SavedTracksOpen: true, SavedTracksIndex: 1}
+	tracks := restarted.savedTracks()
+	if len(tracks) != 2 || tracks[0].Media.Valid() || tracks[1].Media != item {
+		t.Fatalf("unexpected restored bookmarks: %+v", tracks)
+	}
+	next, _ := restarted.updateSavedTracks("a")
+	if queue := next.(model).MediaQueue; !slices.Equal(queue, []source.MediaItem{item}) {
+		t.Fatalf("saved track queue: %+v", queue)
+	}
+	next, _ = restarted.updateSavedTracks("enter")
+	if next.(model).PendingMedia != item {
+		t.Fatal("saved track did not start playback")
 	}
 }

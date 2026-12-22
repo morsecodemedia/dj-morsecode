@@ -109,6 +109,8 @@ func (m model) applyControlAction(
 
 		return m, nil
 
+	case controls.ActionOpenNavidrome:
+		return m.openNavidrome()
 	case controls.ActionOpenLocalMusic:
 		return m.openLocalLibrary()
 
@@ -155,7 +157,7 @@ func (m model) applyControlAction(
 		return m.leaveCommandMode(), nil
 
 	case controls.ActionSaveTrack:
-		return m.leaveCommandMode().saveTrack(m.Song.Artist, m.Song.Title), nil
+		return m.leaveCommandMode().saveTrack(m.Song.Artist, m.Song.Title, m.SourceMedia), nil
 
 	case controls.ActionStationReasons:
 		m.StationReasonsOpen = true

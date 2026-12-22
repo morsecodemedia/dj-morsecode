@@ -255,9 +255,13 @@ both preserve the second visit to Media A.
 
 ### Local files and the media queue
 
+The local library can index embedded tags with ffprobe in the background. The app keeps those results for the launch and supports an explicit rescan.
+
+Navidrome search returns server-scoped track IDs. History, Saved Tracks, and the queue use that source identity for replay. A session-local loopback handler forwards mpv stream and range requests to the configured server with the API key, which stays out of the media references and playback URLs.
+
 The `library.MediaCatalog` scans one configured folder recursively for supported audio files. A local item keeps its canonical catalog root and relative path as source identity. Playback revalidates that identity and the regular file under the configured root when opening, including when replaying an older history entry. Local playback uses embedded tags when available and the filename as a title fallback.
 
-The application owns an in-memory queue of upcoming local tracks and curated media. mpv loads one requested item at a time. When mpv is idle, a matching EOF advances the queue, and an item that fails to start or ends in error can be skipped. Stop, station changes, and events for superseded entries leave upcoming items available for a later explicit start.
+The application owns an persistent queue of upcoming local tracks, curated media, and Navidrome tracks. mpv loads one requested item at a time. When mpv is idle, a matching EOF advances the queue, and an item that fails to start or ends in error can be skipped. Stop, station changes, and events for superseded entries leave upcoming items available for a later explicit start.
 
 ## Listening History
 
@@ -675,7 +679,7 @@ Responsibilities include:
 - station identity reconciliation
 - station failure recovery
 - automatic rotation timing
-- source-media selection and the in-memory media queue
+- source-media selection and the persistent media queue
 - catalog import, refresh, audit, and repair workflows
 - session resume, preference weighting, and time-of-day suggestions
 - inspection, Track Context, follow mode, and DJ Note presentation
@@ -784,11 +788,12 @@ Config files live under the operating system’s user config directory, in `dj-m
 | `listening-history.jsonl` | Append-only journal for confirmed and failed station tunes, confirmed media plays, qualified radio tracks, saved-track changes, and explicit vibe or mood choices. Raw playback observations and endpoint traces stay in memory. |
 | `stations.json` | Additions and field overrides keyed by stable station ID, with source and classification evidence where available. |
 | `favorites/`, `hidden-stations/`, `pinned-intents/` | Markers for manual favorites, exclusions, and pinned vibes or moods. |
+| `media-queue.json` | Upcoming finite media in playback order. Loading the queue after restart leaves playback idle. |
 | `last-session.json` | Last confirmed station that matched its programmed intent, with the intent and its current energy criteria. Resume is a Home action that revalidates the station against the current catalog. |
 | `lyrics/` | User-managed LRC files. `DJ_MORSECODE_LRC_DIR` can point to a different directory. |
 | OS user cache under `dj-morsecode/lyrics/` | Cached LRCLIB results. |
 
-Station navigation, active and pending playback, station exclusions for the current session, the queue, and the current DJ Note cooldown are launch-local. Saved-track removals are appended as changes and applied when the journal is read again.
+Station navigation, active and pending playback, station exclusions for the current session, and the current DJ Note cooldown are launch-local. Saved-track removals are appended as changes and applied when the journal is read again.
 
 ---
 

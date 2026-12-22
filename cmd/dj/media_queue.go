@@ -1,20 +1,56 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
+func openMediaQueue() (string, []source.MediaItem, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", nil, err
+	}
+	path := filepath.Join(dir, "dj-morsecode", "media-queue.json")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return path, nil, nil
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("read media queue: %w", err)
+	}
+	var items []source.MediaItem
+	if err := json.Unmarshal(data, &items); err != nil {
+		return "", nil, fmt.Errorf("decode media queue: %w", err)
+	}
+	return path, items, nil
+}
+
+func (m *model) replaceMediaQueue(items []source.MediaItem) bool {
+	if m.MediaQueuePath != "" {
+		if err := saveStateJSON(m.MediaQueuePath, items); err != nil {
+			m.PlaybackStatus = "Save media queue: " + err.Error()
+			return false
+		}
+	}
+	m.MediaQueue = items
+	return true
+}
+
 func (m model) enqueueMedia(item source.MediaItem) model {
 	if _, err := m.mediaPlaybackAddress(item); err != nil {
 		m.PlaybackStatus = err.Error()
 		return m
 	}
-	m.MediaQueue = append(slices.Clone(m.MediaQueue), item)
-	m.PlaybackStatus = "Queued " + item.Ref.Name + "."
+	if m.replaceMediaQueue(append(slices.Clone(m.MediaQueue), item)) {
+		m.PlaybackStatus = "Queued " + item.Ref.Name + "."
+	}
 	return m
 }
 
@@ -22,7 +58,9 @@ func (m model) playNextQueuedMedia() model {
 	skipped := 0
 	for len(m.MediaQueue) > 0 {
 		item := m.MediaQueue[0]
-		m.MediaQueue = m.MediaQueue[1:]
+		if !m.replaceMediaQueue(m.MediaQueue[1:]) {
+			return m
+		}
 		next, started := m.loadSourceMedia(item)
 		m = next
 		if started {
@@ -49,8 +87,7 @@ func (m model) updateMediaQueue(key string) model {
 	case "down", "j":
 		m.MediaQueueIndex = min(index+1, max(0, len(m.MediaQueue)-1))
 	case "d":
-		if len(m.MediaQueue) > 0 {
-			m.MediaQueue = slices.Delete(slices.Clone(m.MediaQueue), index, index+1)
+		if len(m.MediaQueue) > 0 && m.replaceMediaQueue(slices.Delete(slices.Clone(m.MediaQueue), index, index+1)) {
 			m.MediaQueueIndex = min(index, max(0, len(m.MediaQueue)-1))
 		}
 	case "[", "]":
@@ -59,9 +96,11 @@ func (m model) updateMediaQueue(key string) model {
 			target = index + 1
 		}
 		if target >= 0 && target < len(m.MediaQueue) {
-			m.MediaQueue = slices.Clone(m.MediaQueue)
-			m.MediaQueue[index], m.MediaQueue[target] = m.MediaQueue[target], m.MediaQueue[index]
-			m.MediaQueueIndex = target
+			items := slices.Clone(m.MediaQueue)
+			items[index], items[target] = items[target], items[index]
+			if m.replaceMediaQueue(items) {
+				m.MediaQueueIndex = target
+			}
 		}
 	case "enter":
 		if m.SourceMedia.Valid() || m.PendingMedia.Valid() {

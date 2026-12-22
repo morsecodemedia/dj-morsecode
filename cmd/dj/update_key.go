@@ -355,15 +355,15 @@ func (m model) updateKey(
 	}
 
 	if m.LibraryPicker.Open {
-		if m.LibraryPicker.Remote {
-			if next, cmd, handled := m.updateNavidrome(key); handled {
+		if m.LibraryPicker.Remote != "" {
+			if next, cmd, handled := m.updateRemoteMusic(key); handled {
 				return next, cmd
 			}
 		}
-		if m.LibraryPicker.Remote && m.LibraryPicker.Searching && key == "enter" {
-			return m.searchNavidrome()
+		if m.LibraryPicker.Remote != "" && m.LibraryPicker.Searching && key == "enter" {
+			return m.searchRemoteMusic()
 		}
-		if !m.LibraryPicker.Remote && !m.LibraryPicker.Matches && !m.LibraryPicker.Searching && key == "r" {
+		if m.LibraryPicker.Remote == "" && !m.LibraryPicker.Matches && !m.LibraryPicker.Searching && key == "r" {
 			return m.scanLocalLibrary(true)
 		}
 		return m.updateLocalLibrary(msg), nil

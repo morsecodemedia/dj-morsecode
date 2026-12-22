@@ -38,7 +38,7 @@ DJ MorseCode currently provides:
 
 Listening history records confirmed station tunes and explicitly played source media across application sessions while preserving revisits chronologically. Radio tracks enter history after 30 seconds of verified audible playback in one airing.
 
-History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks, with replay and queue actions when the bookmark has a playable source. Saved Tracks can find a matching local or Navidrome copy of a radio bookmark.
+History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks, with replay and queue actions when the bookmark has a playable source. Saved Tracks can find a matching local, Navidrome, or Jellyfin copy of a radio bookmark.
 
 ## Session Intelligence
 
@@ -117,14 +117,13 @@ Current integrations include:
 - built-in radio stations
 - M3U station catalogs and proposals
 - curated YouTube media and one configured local music folder with cached tag search and ordered album or folder queueing
-- one configured Navidrome server with artist, album, and track search, album queueing, and replay from history
+- one configured Navidrome server and one configured Jellyfin account with music search, album queueing, and replay from history
 - a reorderable, persistent queue with a retry list and seek and resume for finite media
 - followed podcast RSS feeds with episode playback and publisher transcripts
 - Last.fm related tracks from Now Playing and track history
 
 Possible future playback or catalog adapters include:
 
-- Jellyfin
 - Spotify
 - Apple Music
 - YouTube Music

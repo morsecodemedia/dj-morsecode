@@ -6,6 +6,7 @@ import (
 
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 func (m model) applyControlAction(
@@ -136,7 +137,9 @@ func (m model) applyControlAction(
 	case controls.ActionOpenTranscript:
 		return m.openTranscript()
 	case controls.ActionOpenNavidrome:
-		return m.openNavidrome()
+		return m.openRemoteMusic(source.KindNavidrome)
+	case controls.ActionOpenJellyfin:
+		return m.openRemoteMusic(source.KindJellyfin)
 	case controls.ActionOpenLocalMusic:
 		return m.openLocalLibrary()
 

@@ -68,6 +68,9 @@ func (m model) availableHomeItems() []homeItem {
 	if episode := m.unfinishedEpisode(); episode.Valid() {
 		items = append([]homeItem{{Label: "Resume " + episode.Ref.Name + " · " + m.mediaPosition(episode).String(), Action: controls.ActionResumeEpisode}}, items...)
 	}
+	if m.Jellyfin != nil {
+		items = append(items, homeItem{Label: "Jellyfin", Action: controls.ActionOpenJellyfin})
+	}
 	if m.Navidrome != nil {
 		items = append(items, homeItem{Label: "Navidrome", Action: controls.ActionOpenNavidrome})
 	}

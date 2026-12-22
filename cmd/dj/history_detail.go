@@ -26,7 +26,7 @@ func (m model) renderHistoryDetail() string {
 		if entry.Media.Ref.Source.URI != "" && entry.Media.Ref.Source.URI != entry.Media.Ref.URI {
 			rows = append(rows, "Provenance  "+entry.Media.Ref.Source.URI)
 		}
-		if _, err := radio.ParseStreamURL(entry.Media.Ref.URI); entry.Media.Ref.Source.Kind == source.KindLocal || entry.Media.Ref.Source.Kind == source.KindNavidrome || err == nil {
+		if _, err := radio.ParseStreamURL(entry.Media.Ref.URI); entry.Media.Ref.Source.Kind == source.KindLocal || entry.Media.Ref.Source.Kind == source.KindNavidrome || entry.Media.Ref.Source.Kind == source.KindJellyfin || err == nil {
 			footer = "r replay media • a queue • " + footer
 		}
 	} else if station, ok := radio.Find(entry.StationID); ok {

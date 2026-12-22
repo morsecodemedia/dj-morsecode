@@ -37,6 +37,9 @@ func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
 	if !item.Valid() || (item.Kind != source.MediaVideo && item.Kind != source.MediaTrack && item.Kind != source.MediaEpisode && item.Kind != source.MediaAudiobook) {
 		return "", fmt.Errorf("choose a playable track or video")
 	}
+	if item.Ref.Source.Kind == source.KindJellyfin {
+		return m.Jellyfin.StreamTarget(item)
+	}
 	if item.Ref.Source.Kind == source.KindNavidrome {
 		return m.Navidrome.PlaybackURL(item)
 	}
@@ -58,8 +61,12 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 		return m, false
 	}
 	m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
-	if item.Ref.Source.Kind == source.KindPodcast {
-		address, err = m.PodcastRelay.Address(address, item.Ref.Source.URI)
+	if item.Ref.Source.Kind == source.KindJellyfin || item.Ref.Source.Kind == source.KindPodcast {
+		if item.Ref.Source.Kind == source.KindJellyfin {
+			address, err = m.Jellyfin.PlaybackURL(item)
+		} else {
+			address, err = m.PodcastRelay.Address(address, item.Ref.Source.URI)
+		}
 		if err != nil {
 			m.PlaybackStatus = safeDiagnostic(err.Error())
 			return m, false

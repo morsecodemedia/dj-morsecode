@@ -60,6 +60,7 @@ func doctor(out io.Writer) error {
 		}
 	}
 	for _, pair := range []struct{ Name, Config, Credential string }{
+		{"Jellyfin", "DJ_MORSECODE_JELLYFIN_URL", "DJ_MORSECODE_JELLYFIN_USERNAME"},
 		{"Navidrome", "DJ_MORSECODE_NAVIDROME_URL", "DJ_MORSECODE_NAVIDROME_API_KEY"},
 		{"Last.fm", "", "LASTFM_API_KEY"},
 	} {

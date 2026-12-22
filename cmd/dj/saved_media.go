@@ -12,8 +12,8 @@ import (
 )
 
 func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd) {
-	if m.MusicDirectory == "" && m.Navidrome == nil {
-		m.PlaybackStatus = "Configure local music or Navidrome to find playable copies."
+	if m.MusicDirectory == "" && m.Navidrome == nil && m.Jellyfin == nil {
+		m.PlaybackStatus = "Configure local music, Navidrome, or Jellyfin to find playable copies."
 		return m, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -22,7 +22,7 @@ func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd)
 	}
 	request := m.LibraryPicker.Request + 1
 	m.LibraryPicker = libraryPicker{Open: true, Matches: true, Request: request, CancelScan: cancel, Status: "Finding playable copies…"}
-	dir, remote := m.MusicDirectory, m.Navidrome
+	dir, remote, jellyfin := m.MusicDirectory, m.Navidrome, m.Jellyfin
 	return m, func() tea.Msg {
 		var found []source.MediaItem
 		if dir != "" {
@@ -37,6 +37,15 @@ func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd)
 			items, err := remote.Search(remoteCtx, track.Artist+" "+track.Title)
 			stop()
 			lookupErr = err
+			found = append(found, items...)
+		}
+		if jellyfin != nil {
+			remoteCtx, stop := context.WithTimeout(ctx, 8*time.Second)
+			items, err := jellyfin.Search(remoteCtx, track.Title)
+			stop()
+			if err != nil {
+				lookupErr = err
+			}
 			found = append(found, items...)
 		}
 		var matches []source.MediaItem

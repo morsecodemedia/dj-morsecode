@@ -58,6 +58,7 @@ const (
 	ActionOpenLocalMusic
 	ActionOpenMediaQueue
 	ActionOpenNavidrome
+	ActionOpenJellyfin
 	ActionSeekBack
 	ActionSeekForward
 	ActionOpenPodcasts

@@ -15,6 +15,7 @@ import (
 type StreamRelay struct {
 	mu                             sync.RWMutex
 	address, route, target, origin string
+	authorize                      func(*http.Request) error
 }
 
 func OpenStreamRelay() (*StreamRelay, func(), error) {
@@ -31,23 +32,34 @@ func OpenStreamRelay() (*StreamRelay, func(), error) {
 // Address hands mpv a scoped loopback URL. Only the most recently prepared
 // enclosure can be requested, and never through a caller-supplied destination.
 func (r *StreamRelay) Address(target, origin string) (string, error) {
+	return r.AuthorizedAddress(target, origin, nil)
+}
+
+// AuthorizedAddress prepares a relay that attaches credentials only to the configured origin.
+func (r *StreamRelay) AuthorizedAddress(target, origin string, authorize func(*http.Request) error) (string, error) {
 	if r == nil {
-		return "", errors.New("podcast streaming is unavailable")
+		return "", errors.New("media streaming is unavailable")
 	}
 	u, err := URL(target, nil)
 	if err != nil {
 		return "", err
 	}
+	if authorize != nil {
+		base, err := URL(origin, nil)
+		if err != nil || base.Scheme != u.Scheme || !strings.EqualFold(base.Host, u.Host) {
+			return "", errors.New("authenticated stream requires its configured origin")
+		}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.route = "/" + rand.Text()
-	r.target, r.origin = u.String(), origin
+	r.target, r.origin, r.authorize = u.String(), origin, authorize
 	return r.address + r.route, nil
 }
 
 func (r *StreamRelay) serve(w http.ResponseWriter, req *http.Request) {
 	r.mu.RLock()
-	route, target, origin := r.route, r.target, r.origin
+	route, target, origin, authorize := r.route, r.target, r.origin, r.authorize
 	r.mu.RUnlock()
 	if route == "" || req.URL.Path != route || (req.Method != http.MethodGet && req.Method != http.MethodHead) {
 		http.NotFound(w, req)
@@ -63,6 +75,13 @@ func (r *StreamRelay) serve(w http.ResponseWriter, req *http.Request) {
 	request.Header.Set("Accept-Encoding", "identity")
 	client := client(12*time.Second, origin, true)
 	defer client.CloseIdleConnections()
+	if authorize != nil {
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		if err := authorize(request); err != nil {
+			http.Error(w, "Could not authorize the audio stream", http.StatusBadGateway)
+			return
+		}
+	}
 	resp, err := client.Do(request)
 	if err != nil {
 		http.Error(w, "Publisher enclosure unavailable", http.StatusBadGateway)

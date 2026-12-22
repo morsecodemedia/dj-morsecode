@@ -257,6 +257,8 @@ both preserve the second visit to Media A.
 
 The local library can index embedded tags with ffprobe in the background. A cache keyed by file path, size, and modification time exposes existing tag results while the scan runs. An explicit rescan refreshes all tags.
 
+Jellyfin search returns account- and server-scoped music items. The adapter signs in with a configured user account and uses a loopback relay for original audio. The access token stays in memory and is attached only to same-origin requests.
+
 Navidrome search returns server-scoped artist, album, and track IDs. Artist results open album lists. Album tracks can be queued in disc and track order. History, Saved Tracks, and the queue use that source identity for replay. A session-local loopback handler forwards mpv stream and range requests to the configured server with the API key, which stays out of the media references and playback URLs.
 
 The `library.MediaCatalog` scans one configured folder recursively for supported audio files. A local item keeps its canonical catalog root and relative path as source identity. Playback revalidates that identity and the regular file under the configured root when opening, including when replaying an older history entry. Local playback uses embedded tags when available and the filename as a title fallback.

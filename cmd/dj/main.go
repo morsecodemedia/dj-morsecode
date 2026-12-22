@@ -12,6 +12,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
 	"github.com/morsecodemedia/dj-morsecode/internal/enrichment"
 	"github.com/morsecodemedia/dj-morsecode/internal/history"
+	"github.com/morsecodemedia/dj-morsecode/internal/jellyfin"
 	"github.com/morsecodemedia/dj-morsecode/internal/lastfm"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
@@ -143,6 +144,7 @@ type model struct {
 	GenrePickerOpen         bool
 	MusicDirectory          string
 	Navidrome               *navidrome.Client
+	Jellyfin                *jellyfin.Client
 	LibraryPicker           libraryPicker
 	MediaQueuePath          string
 	MediaQueue              []source.MediaItem
@@ -455,7 +457,7 @@ func (m model) footerText() string {
 
 	case controls.ModeTune:
 
-		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • p podcasts • b radio directory • q queue • esc cancel"
+		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • j jellyfin • p podcasts • b radio directory • q queue • esc cancel"
 
 	case controls.ModeEnhancements:
 		if m.SourceMedia.Kind == source.MediaAudiobook {
@@ -984,12 +986,16 @@ func runDJ(catalogStatus string) error {
 	if closePodcast != nil {
 		defer closePodcast()
 	}
+	jellyfinLibrary, closeJellyfin, jellyfinErr := jellyfin.Open(os.Getenv("DJ_MORSECODE_JELLYFIN_URL"), os.Getenv("DJ_MORSECODE_JELLYFIN_USERNAME"), os.Getenv("DJ_MORSECODE_JELLYFIN_PASSWORD"))
+	if closeJellyfin != nil {
+		defer closeJellyfin()
+	}
 	remoteLibrary, closeRemote, remoteErr := navidrome.Open(os.Getenv("DJ_MORSECODE_NAVIDROME_URL"), os.Getenv("DJ_MORSECODE_NAVIDROME_API_KEY"))
 	if closeRemote != nil {
 		defer closeRemote()
 	}
 	streamPreference, streamPreferenceErr := radio.ParseStreamPreference(os.Getenv("DJ_RADIO_CODEC"), os.Getenv("DJ_RADIO_BITRATE"))
-	for _, err := range []error{pinnedErr, sessionErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, remoteErr, streamPreferenceErr} {
+	for _, err := range []error{pinnedErr, sessionErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, remoteErr, jellyfinErr, streamPreferenceErr} {
 		if err != nil {
 			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
 		}
@@ -1008,6 +1014,7 @@ func runDJ(catalogStatus string) error {
 		PodcastSubscriptions: podcasts,
 		MediaPositions:       positions,
 		Navidrome:            remoteLibrary,
+		Jellyfin:             jellyfinLibrary,
 		MediaQueue:           queue.Upcoming,
 		SkippedMedia:         queue.Skipped,
 		MusicDirectory:       os.Getenv("DJ_MORSECODE_MUSIC_DIR"),

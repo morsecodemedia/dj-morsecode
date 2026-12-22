@@ -36,10 +36,22 @@ func RenderIdle(
 		lines = append(lines, "")
 	}
 
-	for i, item := range items {
+	var footerLines []string
+	if footer != "" {
+		if height >= 16 {
+			footerLines = append(footerLines, Divider(width))
+		}
+		for _, line := range strings.Split(renderFooter(footer, width), "\n") {
+			footerLines = append(footerLines, ansi.Truncate(line, width, "…"))
+		}
+	}
+
+	visible := min(len(items), max(1, height-len(lines)-len(footerLines)-1))
+	start := min(max(0, selected-visible/2), len(items)-visible)
+	for i, item := range items[start : start+visible] {
 		prefix := "  "
 		style := Artist
-		if i == selected {
+		if start+i == selected {
 			prefix = "› "
 			style = Title
 		}
@@ -54,16 +66,6 @@ func RenderIdle(
 		navigation = "↑/↓ • ↵ • h history"
 	}
 	lines = append(lines, Center(Subtitle.Render(ansi.Truncate(navigation, width, "…")), width))
-
-	var footerLines []string
-	if footer != "" {
-		if height >= 16 {
-			footerLines = append(footerLines, Divider(width))
-		}
-		for _, line := range strings.Split(renderFooter(footer, width), "\n") {
-			footerLines = append(footerLines, ansi.Truncate(line, width, "…"))
-		}
-	}
 
 	availableRows := height - len(lines) - len(footerLines)
 	// Reserve a line for the heading and show the newest entries first.

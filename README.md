@@ -320,6 +320,18 @@ Raw station, playback, and source-media observations remain available separately
 
 Radio track entries include the artist, title, and station and use the time the counted listening began. The timer pauses during silence, buffering, pauses, and gaps in usable metadata. Switching stations, retuning, changing tracks, or encountering a recognized ad, station ID, or program ends the airing. A later airing can qualify again.
 
+### Search, Trends, and Saved Tracks
+
+- In history, press `/` to find an artist, track, or station. Use `from:YYYY-MM-DD` and `to:YYYY-MM-DD` for inclusive local dates. Press Enter to apply the search. The existing entry-type filter still applies.
+- Press `i`, then `t`, for Listening Trends. Tab switches between 7 and 30 calendar days. Top stations use confirmed tune counts, top artists use qualified radio listens, and discoveries count stations first confirmed in the selected period.
+- Press `e`, then `b`, in Now Playing or `f` in a track’s history details to save it. Open Saved Tracks from Home or with `i`, then `b`. From that list, press `l` for related tracks or `d` to remove a bookmark.
+
+### Why This Station?
+
+Press `i`, then `w`, to see why a station was picked. Normal programmed selections show the matched criteria, recency handling, and the preference signals that affected the draw. Repeated qualified listens on other stations can give a small boost to a shared genre or tag, including on stations you have never tuned.
+
+Home can suggest a vibe or mood you’ve explicitly picked on at least two different days in the same six-hour part of the day over the last 90 days. Select the suggestion to start playback.
+
 ## Playback Inspector and DJ Notes
 
 Open the live inspector with `i`, then `p`. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state. Recent endpoint events show the requested URL, which endpoint played, and whether a failure happened during startup, active playback, or recovery.

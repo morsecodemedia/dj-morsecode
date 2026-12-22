@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
@@ -64,7 +66,7 @@ func (m model) updateKey(
 
 		case "enter":
 			if len(radio.MoodFamilies) > 0 {
-				m = m.startIntent(radio.MoodIntent(radio.MoodFamilies[m.MoodIndex]), "")
+				m = m.startExplicitIntent(radio.MoodIntent(radio.MoodFamilies[m.MoodIndex]))
 			}
 			return m, nil
 
@@ -144,7 +146,7 @@ func (m model) updateKey(
 
 		case "enter":
 			if len(radio.Presets) > 0 {
-				m = m.startIntent(radio.VibeIntent(radio.Presets[m.VibeIndex]), "")
+				m = m.startExplicitIntent(radio.VibeIntent(radio.Presets[m.VibeIndex]))
 			}
 			return m, nil
 
@@ -196,6 +198,34 @@ func (m model) updateKey(
 		return m, nil
 	}
 
+	if m.TrendsOpen {
+		switch key {
+		case "esc":
+			m.TrendsOpen = false
+		case "tab":
+			m.TrendsMonth = !m.TrendsMonth
+			m.TrendsOffset = 0
+		case "up", "k":
+			m.TrendsOffset = max(0, m.TrendsOffset-1)
+		case "down", "j":
+			m.TrendsOffset = min(m.TrendsOffset+1, max(0, len(m.trendsRows(time.Now()))-m.infoListRows()))
+		}
+		return m, nil
+	}
+	if m.SavedTracksOpen {
+		return m.updateSavedTracks(key)
+	}
+	if m.StationReasonsOpen {
+		switch key {
+		case "esc":
+			m.StationReasonsOpen = false
+		case "up", "k":
+			m.StationReasonsOffset = max(0, m.StationReasonsOffset-1)
+		case "down", "j":
+			m.StationReasonsOffset = min(m.StationReasonsOffset+1, max(0, len(m.StationReasons)+1-m.infoListRows()))
+		}
+		return m, nil
+	}
 	if m.SessionSummariesOpen {
 		switch key {
 		case "esc", "u":
@@ -211,6 +241,9 @@ func (m model) updateKey(
 		switch key {
 		case "esc", "h":
 			m.HistoryDetail = nil
+		case "f":
+			artist, title := m.historyRelatedTrack()
+			m = m.saveTrack(artist, title)
 		case "l":
 			artist, title := m.historyRelatedTrack()
 			return m.openRelatedTracks(artist, title)
@@ -221,8 +254,15 @@ func (m model) updateKey(
 	}
 
 	if m.ListeningHistoryOpen {
+		if m.HistorySearchOpen {
+			return m.updateHistorySearch(msg), nil
+		}
 
 		switch key {
+		case "/":
+			m.HistorySearchOpen = true
+			m.HistorySearchDraft = m.HistorySearch.Query
+			m.HistorySearchError = ""
 
 		case "esc", "h":
 			m.ListeningHistoryOpen = false
@@ -362,10 +402,11 @@ func (m model) updateKey(
 				m.HomeIndex = 0
 			}
 
-			return m.applyControlAction(
-				items[m.HomeIndex].
-					Action,
-			)
+			item := items[m.HomeIndex]
+			if item.Action == controls.ActionSuggestedIntent {
+				return m.startIntent(item.Intent, ""), nil
+			}
+			return m.applyControlAction(item.Action)
 
 		}
 

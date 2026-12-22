@@ -45,7 +45,7 @@ func (m model) updatePinnedPicker(key string) model {
 		}
 		intent := intents[min(m.PinnedIndex, len(intents)-1)]
 		if key == "enter" {
-			return m.startIntent(intent, "")
+			return m.startExplicitIntent(intent)
 		}
 		m = m.togglePinnedIntent(intent)
 		m.PinnedIndex = min(m.PinnedIndex, max(0, len(m.pinnedIntents())-1))

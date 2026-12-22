@@ -49,11 +49,14 @@ func (m model) exploreStation(action controls.Action) model {
 		return m
 	}
 	kind := radio.Encore
+	reason := "Encore chose the same genre at nearby energy."
 	switch action {
 	case controls.ActionSurpriseMe:
 		kind = radio.Surprise
+		reason = "Surprise Me favored a less recently heard station within this session."
 	case controls.ActionGoDeeper:
 		kind = radio.Deeper
+		reason = "Go Deeper favored a less-heard station with a related genre or tags."
 	}
 	listening := make(map[string]radio.StationListening)
 	if m.ObservationHistory != nil {
@@ -75,5 +78,5 @@ func (m model) exploreStation(action controls.Action) model {
 		m.PlaybackStatus = "No eligible station fits this detour."
 		return m
 	}
-	return m.tuneStation(&station)
+	return m.tuneWithReasons(station, []string{reason})
 }

@@ -109,6 +109,18 @@ type model struct {
 	PlaybackInspectorOffset int
 	ListeningHistoryFilter  int
 	HistoryDetail           *history.Entry
+	HistorySearch           historySearch
+	HistorySearchOpen       bool
+	HistorySearchDraft      string
+	HistorySearchError      string
+	TrendsOpen              bool
+	TrendsMonth             bool
+	TrendsOffset            int
+	SavedTracksOpen         bool
+	SavedTracksIndex        int
+	StationReasonsOpen      bool
+	StationReasonsOffset    int
+	StationReasons          []string
 	SessionSummariesOpen    bool
 	SessionSummariesOffset  int
 	ListeningHistoryOpen    bool
@@ -271,8 +283,8 @@ func (m model) nextStation() model {
 
 	if m.ActiveIntent.Active() {
 
-		if station, ok := m.programmedStation(); ok {
-			return m.tuneStation(&station)
+		if station, reasons, ok := m.programmedStation(); ok {
+			return m.tuneWithReasons(station, reasons)
 		}
 		return m
 	}
@@ -327,6 +339,7 @@ func (m model) tuneHistory(tune radio.Tune, history radio.History) model {
 	next, loaded := m.loadStation(*station)
 	if loaded {
 		next.PendingNavigation = &history
+		next.StationReasons = []string{"Returned to a station from navigation history."}
 	}
 	return next
 }
@@ -400,11 +413,11 @@ func (m model) footerText() string {
 
 	case controls.ModeEnhancements:
 
-		return "ENHANCEMENTS • l lyrics • t track context • r related tracks • esc cancel"
+		return "ENHANCEMENTS • l lyrics • t track context • r related tracks\nb save track • esc cancel"
 
 	case controls.ModeInfo:
 
-		return "INFO • o observations • h history • s station health\np playback • u sessions • f follow mode • esc cancel"
+		return "INFO • o observations • h history • s station health\np playback • u sessions • f follow mode\nw why this station • t trends • b saved tracks • esc cancel"
 
 	default:
 
@@ -579,6 +592,15 @@ func (m model) View() string {
 		return m.renderPlaybackInspector()
 	}
 
+	if m.TrendsOpen {
+		return m.renderListeningTrends()
+	}
+	if m.SavedTracksOpen {
+		return m.renderSavedTracks()
+	}
+	if m.StationReasonsOpen {
+		return m.renderStationReasons()
+	}
 	if m.SessionSummariesOpen {
 		return m.renderSessionSummaries()
 	}

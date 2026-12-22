@@ -114,7 +114,10 @@ func TestPinsReopenAndPreferenceWeightsKeepUnheardStationsEligible(t *testing.T)
 	candidates := []radio.Station{{ID: "favorite"}, {ID: "qualified"}, {ID: "unheard"}}
 	counts := map[string]int{"qualified": 30}
 	for ticket, want := range map[int]string{12: "favorite", 25: "qualified", 35: "unheard"} {
-		station, ok := weightedStation(candidates, counts, favorites, func(total int) int {
+		station, ok := weightedStation(candidates, func(station radio.Station) int {
+			weight, _ := (stationPreferences{qualified: counts, favorites: favorites}).weight(station)
+			return weight
+		}, func(total int) int {
 			if total != 36 {
 				t.Fatalf("preference must stay bounded, got total weight %d", total)
 			}

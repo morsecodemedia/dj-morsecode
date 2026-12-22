@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -78,19 +77,20 @@ func (m model) startIntent(intent radio.Intent, preferredID string) model {
 	}
 	m.FailedStationIDs = nil
 	station, found := radio.Find(preferredID)
-	if !found || m.HiddenStations.Contains(preferredID) || !intent.Criteria.Matches(*station) {
-		choice, ok := radio.Choose(intent.Criteria, m.StationHistory, radio.ChooseOptions{
-			AllowCurrent: m.CurrentStationID == "", RecentLimit: 3, Chooser: m.preferredStationChooser(),
-			ExcludeIDs: m.automaticExclusions(),
-		})
+	var reasons []string
+	if found && !m.HiddenStations.Contains(preferredID) && intent.Criteria.Matches(*station) {
+		reasons = append([]string{"Last confirmed station from the saved session."}, matchedCriteria(intent, *station)...)
+	} else {
+		choice, details, ok := m.chooseProgrammedStation(intent, m.automaticExclusions())
 		if !ok {
 			m.PlaybackStatus = "No available station fits " + intent.Name + "."
 			return m
 		}
-		station = &choice
+		station, reasons = &choice, details
 	}
 	next, loaded := m.loadStation(*station)
 	if loaded {
+		next.StationReasons = reasons
 		next.ActiveIntent = intent
 		next.VibePickerOpen = false
 		next.MoodPickerOpen = false
@@ -100,54 +100,15 @@ func (m model) startIntent(intent radio.Intent, preferredID string) model {
 	return next
 }
 
-func (m model) programmedStation() (radio.Station, bool) {
+func (m model) programmedStation() (radio.Station, []string, bool) {
 	if m.PendingEntryID != 0 {
-		return radio.Station{}, false
+		return radio.Station{}, nil, false
 	}
 	excluded := m.automaticExclusions()
 	if m.CurrentStationID != "" {
 		excluded = append(excluded, m.CurrentStationID)
 	}
-	return radio.Choose(m.ActiveIntent.Criteria, m.StationHistory, radio.ChooseOptions{
-		AllowCurrent: m.CurrentStationID == "", RecentLimit: 3,
-		Chooser: m.preferredStationChooser(), ExcludeIDs: excluded,
-	})
-}
-
-func (m model) preferredStationChooser() radio.CandidateChooser {
-	return func(candidates []radio.Station) (radio.Station, bool) {
-		qualified := make(map[string]int)
-		if m.ObservationHistory != nil {
-			for _, listen := range m.ObservationHistory.RadioListens() {
-				qualified[listen.StationID] = min(3, qualified[listen.StationID]+1)
-			}
-		}
-		return weightedStation(candidates, qualified, m.Favorites, rand.IntN)
-	}
-}
-
-func weightedStation(candidates []radio.Station, qualified map[string]int, favorites *radio.Favorites, draw func(int) int) (radio.Station, bool) {
-	if len(candidates) == 0 {
-		return radio.Station{}, false
-	}
-	weights := make([]int, len(candidates))
-	total := 0
-	for i, station := range candidates {
-		weight := 10 + min(3, qualified[station.ID])
-		if favorites.Contains(station.ID) {
-			weight += 3
-		}
-		weights[i] = weight
-		total += weight
-	}
-	ticket := draw(total)
-	for i, weight := range weights {
-		if ticket < weight {
-			return candidates[i], true
-		}
-		ticket -= weight
-	}
-	return radio.Station{}, false
+	return m.chooseProgrammedStation(m.ActiveIntent, excluded)
 }
 
 func appendPlaybackStatus(status, detail string) string {

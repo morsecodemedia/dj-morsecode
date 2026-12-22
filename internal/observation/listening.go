@@ -17,16 +17,20 @@ type ListeningSink struct {
 	SessionID string
 	*MemorySink
 
-	path     string
-	previous MemorySink
-	tracks   []RadioTrackListen
-	err      error
+	path          string
+	previous      MemorySink
+	tracks        []RadioTrackListen
+	savedTracks   map[[2]string]SavedTrack
+	intentChoices []IntentChoice
+	err           error
 }
 
 type listeningRecord struct {
-	Station *StationObservation `json:"station,omitempty"`
-	Media   *MediaObservation   `json:"media,omitempty"`
-	Track   *RadioTrackListen   `json:"track,omitempty"`
+	Station      *StationObservation `json:"station,omitempty"`
+	Media        *MediaObservation   `json:"media,omitempty"`
+	Track        *RadioTrackListen   `json:"track,omitempty"`
+	SavedTrack   *savedTrackChange   `json:"saved_track,omitempty"`
+	IntentChoice *IntentChoice       `json:"intent_choice,omitempty"`
 }
 
 func OpenUserListeningSink() *ListeningSink {
@@ -61,6 +65,10 @@ func openListeningSink(path string) *ListeningSink {
 				sink.previous.RecordStation(*record.Station)
 			} else if record.Media != nil {
 				sink.previous.RecordMedia(*record.Media)
+			} else if record.SavedTrack != nil {
+				sink.applySavedTrack(*record.SavedTrack)
+			} else if record.IntentChoice != nil {
+				sink.intentChoices = append(sink.intentChoices, *record.IntentChoice)
 			} else if record.Track != nil {
 				sink.tracks = append(sink.tracks, *record.Track)
 			}

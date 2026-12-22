@@ -129,9 +129,30 @@ func (m model) applyControlAction(
 		m = m.leaveCommandMode()
 		m.ListeningHistoryOpen = true
 		m.ListeningHistoryFilter = 0
+		m.HistorySearch = historySearch{}
+		m.HistorySearchOpen = false
 		m.ListeningHistoryOffset = 0
 
 		return m, nil
+
+	case controls.ActionOpenListeningTrends:
+		m.TrendsOpen = true
+		m.TrendsOffset = 0
+		return m.leaveCommandMode(), nil
+
+	case controls.ActionOpenSavedTracks:
+		m.SavedTracksOpen = true
+		m.SavedTracksIndex = 0
+		m.PlaybackStatus = ""
+		return m.leaveCommandMode(), nil
+
+	case controls.ActionSaveTrack:
+		return m.leaveCommandMode().saveTrack(m.Song.Artist, m.Song.Title), nil
+
+	case controls.ActionStationReasons:
+		m.StationReasonsOpen = true
+		m.StationReasonsOffset = 0
+		return m.leaveCommandMode(), nil
 
 	case controls.ActionSessionSummaries:
 		m = m.leaveCommandMode()
@@ -209,12 +230,12 @@ func (m model) applyControlAction(
 			m.PlaybackStatus = "Start a vibe, mood, or genre to use Keep Cookin’."
 			return m, nil
 		}
-		station, ok := m.programmedStation()
+		station, reasons, ok := m.programmedStation()
 		if !ok {
 			m.PlaybackStatus = "No other available station fits this session."
 			return m, nil
 		}
-		return m.tuneStation(&station), nil
+		return m.tuneWithReasons(station, reasons), nil
 
 	case controls.ActionNext:
 
@@ -265,8 +286,7 @@ func (m model) applyControlAction(
 			m.PlaybackStatus = "No available station in a different genre at similar energy."
 			return m, nil
 		}
-		m, _ = m.loadStation(station)
-		return m, nil
+		return m.tuneWithReasons(station, []string{"Take Me Sideways chose a different genre at similar energy."}), nil
 
 	case controls.ActionCoolItDown, controls.ActionGoHarder:
 		m = m.leaveCommandMode()
@@ -295,6 +315,9 @@ func (m model) applyControlAction(
 		next, loaded := m.loadStation(station)
 		if loaded {
 			next.PendingEnergy = station.Energy
+			intent := m.ActiveIntent
+			intent.Criteria.MinEnergy, intent.Criteria.MaxEnergy = station.Energy, station.Energy
+			next.StationReasons = matchedCriteria(intent, station)
 		}
 		return next, nil
 

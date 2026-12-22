@@ -13,6 +13,13 @@ func Choose(
 	options ChooseOptions,
 ) (Station, bool) {
 
+	station, _, ok := ChooseWithRecency(criteria, history, options)
+	return station, ok
+}
+
+// ChooseWithRecency also reports the recency window applied to the winning pool.
+func ChooseWithRecency(criteria Criteria, history History, options ChooseOptions) (Station, int, bool) {
+
 	candidates := Match(
 		criteria,
 	)
@@ -23,7 +30,7 @@ func Choose(
 	)
 
 	if len(candidates) == 0 {
-		return Station{}, false
+		return Station{}, 0, false
 	}
 
 	if !options.AllowCurrent {
@@ -40,12 +47,12 @@ func Choose(
 			options.Chooser,
 		)
 		if ok {
-			return station, true
+			return station, recentLimit, true
 		}
 
 	}
 
-	return Station{}, false
+	return Station{}, 0, false
 
 }
 

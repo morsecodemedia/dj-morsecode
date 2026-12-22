@@ -50,4 +50,9 @@ const (
 	ActionTrackDetails
 	ActionRelatedTracks
 	ActionFollowMode
+	ActionOpenListeningTrends
+	ActionOpenSavedTracks
+	ActionSaveTrack
+	ActionStationReasons
+	ActionSuggestedIntent
 )

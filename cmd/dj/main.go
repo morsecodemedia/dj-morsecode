@@ -110,6 +110,7 @@ type model struct {
 	PlaybackStatus          string
 	PlayingEntryID          int64
 	PendingNavigation       *radio.History
+	PendingEnergy           int
 	LastStationConfirmedAt  time.Time
 	PendingEntryID          int64
 	PendingMedia            source.MediaItem
@@ -358,7 +359,7 @@ func (m model) footerText() string {
 	case controls.ModeControls:
 
 		return fmt.Sprintf(
-			"CONTROLS • b previous • n next • s stop • x sideways • %s • %s • %s • esc cancel",
+			"CONTROLS • b previous • n next • s stop • %s • %s • %s\nx sideways • [ cool it down • ] go harder • esc cancel",
 			m.pauseControlLabel(),
 			m.muteControlLabel(),
 			m.volumeControlLabel(),

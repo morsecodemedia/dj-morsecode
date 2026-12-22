@@ -36,4 +36,6 @@ const (
 	ActionPlaybackInspector
 	ActionTakeMeSideways
 	ActionOpenFavoriteStations
+	ActionCoolItDown
+	ActionGoHarder
 )

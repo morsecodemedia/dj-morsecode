@@ -47,6 +47,12 @@ func Resolve(
 		case "x":
 			return ActionTakeMeSideways
 
+		case "[":
+			return ActionCoolItDown
+
+		case "]":
+			return ActionGoHarder
+
 		case "b":
 			return ActionBack
 

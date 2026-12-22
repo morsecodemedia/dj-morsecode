@@ -137,6 +137,8 @@ The terminal footer displays the controls available in the current context. Pres
 
 During a programmed radio session, press `c`, then `x`, for **Take Me Sideways**. The DJ chooses an available station in another genre within one energy point of the current station and keeps the original session intent for the next selection.
 
+Press `c`, then `[`, for **Cool It Down**, or `c`, then `]`, for **Go Harder**. The DJ picks the nearest available lower or higher energy level while keeping the other session criteria. Subsequent programmed selections use the new level once the station starts. If no station fits, playback continues at the current level.
+
 ## Listening Modes
 
 ### Vibes

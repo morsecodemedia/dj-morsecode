@@ -19,7 +19,7 @@ DJ MorseCode currently provides:
 - day-grouped listening history with entry-type filters
 - a live playback and metadata inspector
 - user-managed station configuration and reviewed local M3U imports
-- Take Me Sideways detours and history-based station return notes
+- Take Me Sideways detours, session intensity controls, and history-based station return notes
 - provider-neutral source identity and provenance
 - M3U playlist parsing and station proposals
 - curated YouTube media playback
@@ -66,11 +66,11 @@ Available during programmed listening. Take a one-station detour into another ge
 
 ### Cool It Down
 
-Reduce the session's intensity.
+Move to the nearest available lower energy level and use it for subsequent programmed selections. Other session criteria still apply.
 
 ### Go Harder
 
-Increase the session's intensity.
+Move to the nearest available higher energy level and use it for subsequent programmed selections. The change takes effect when the new station starts.
 
 ### Encore
 
@@ -284,8 +284,6 @@ Every feature should still make someone smile.
   → Keep Cookin'
   → Surprise Me
   → Go Deeper
-  → Go Harder
-  → Cool It Down
   → Encore
 
 ### TODO: Experience/UI

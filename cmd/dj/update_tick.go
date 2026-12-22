@@ -5,6 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
@@ -75,6 +76,12 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 		!m.PlaybackItem.IsTrack() {
 
 		m = m.clearTrackState()
+		if show := m.PlaybackItem; show.Type == metadata.PlaybackProgram {
+			if station, ok := m.CurrentStation(); ok && station.SpokenWord() {
+				m.NowPlaying, m.Song.Title, m.Song.Artist = show.Title, show.Title, show.Artist
+				m.OnAir = !snapshot.Paused
+			}
+		}
 		return m, tick()
 	}
 
@@ -121,18 +128,8 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 			m.LyricsLookupDuration <= 0 &&
 			m.LyricsState == lyricsSearching {
 
-			m.LyricsLookupDuration =
-				resolved.Duration
-
-			return m, tea.Batch(
-				tick(),
-				loadLRCLIBSong(
-					resolved.TrackID,
-					track.Artist,
-					track.Title,
-					resolved.Duration,
-				),
-			)
+			m, lyricsCmd := m.startLyricsLookup(track.Artist, track.Title, resolved.Duration)
+			return m, tea.Batch(tick(), lyricsCmd)
 
 		}
 

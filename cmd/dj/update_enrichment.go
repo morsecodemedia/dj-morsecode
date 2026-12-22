@@ -44,23 +44,12 @@ func (m model) updateEnrichment(
 	}
 
 	if m.LyricsState == lyricsUser || m.LyricsState == lyricsLocal ||
-		m.LyricsState == lyricsRemote {
+		m.LyricsState == lyricsRemote || m.LyricsState == lyricsRejected {
 
 		return m, contextCmd
 	}
 
-	m.LyricsLookupDuration =
-		msg.Match.Duration
-
-	m.LyricsState =
-		lyricsSearching
-
-	lyricsCmd := loadLRCLIBSong(
-		msg.TrackID,
-		msg.Match.Track.Artist,
-		msg.Match.Track.Title,
-		msg.Match.Duration,
-	)
+	m, lyricsCmd := m.startLyricsLookup(msg.Match.Track.Artist, msg.Match.Track.Title, msg.Match.Duration)
 
 	return m, tea.Batch(
 		contextCmd,

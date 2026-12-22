@@ -29,6 +29,33 @@ func RenderInfoList(title string, rows []string, width int, footer string) strin
 	return strings.Join(lines, "\n")
 }
 
+func ControlLines(controls string, width int) []string {
+	if width <= 0 {
+		width = 72
+	}
+	var lines []string
+	for _, control := range strings.Split(controls, " • ") {
+		if len(lines) > 0 {
+			last := &lines[len(lines)-1]
+			if joined := *last + " • " + control; ansi.StringWidth(joined) <= width {
+				*last = joined
+				continue
+			}
+		}
+		lines = append(lines, strings.Split(ansi.Hardwrap(control, width, true), "\n")...)
+	}
+	return lines
+}
+
+func RenderWrappedControls(title string, rows []string, width int, footer string) string {
+	lines := ControlLines(footer, width)
+	view := RenderInfoList(title, rows, width, lines[0])
+	for _, line := range lines[1:] {
+		view += "\n" + Footer.Render(line)
+	}
+	return view
+}
+
 // PlainLine removes terminal control characters from display text.
 func PlainLine(value string) string {
 	return strings.Map(func(r rune) rune {

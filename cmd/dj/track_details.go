@@ -18,6 +18,16 @@ func (m model) updateTrackDetails(key string) model {
 		m.TrackDetailsOffset = max(0, m.TrackDetailsOffset-1)
 	case "down", "j":
 		m.TrackDetailsOffset = min(m.TrackDetailsOffset+1, max(0, len(m.trackDetailsRows())-m.infoListRows()))
+	case "x":
+		if m.LyricsState == lyricsRemote || m.LyricsState == lyricsLocal {
+			if err := m.lyricVersion().Reject(); err != nil {
+				m.PlaybackStatus = "Could not save lyric rejection: " + err.Error()
+				return m
+			}
+			m.Song.Lyrics, m.Song.Timeline = "", nil
+			m.CurrentCue = 0
+			m.LyricsState = lyricsRejected
+		}
 	}
 	return m
 }
@@ -99,6 +109,11 @@ func (m model) trackDetailsRows() []string {
 		rows = append(rows, "Source  "+note.Source)
 		rows = append(rows, strings.Split(ansi.Hardwrap(note.URL, width, true), "\n")...)
 	}
+	for _, credit := range m.TrackContext.Credits {
+		text := ui.PlainLine(credit.Role + "  " + credit.Name + "  [MusicBrainz]")
+		rows = append(rows, strings.Split(ansi.Wrap(text, width, ""), "\n")...)
+		rows = append(rows, strings.Split(ansi.Hardwrap(credit.URL, width, true), "\n")...)
+	}
 	for _, tag := range m.TrackContext.Tags {
 		scope := "track"
 		if tag.TrackCount == 0 {
@@ -115,7 +130,11 @@ func (m model) renderTrackDetails() string {
 	rows := m.trackDetailsRows()
 	count := m.infoListRows()
 	offset := min(m.TrackDetailsOffset, max(0, len(rows)-count))
-	return ui.RenderInfoList("TRACK CONTEXT", rows[offset:min(len(rows), offset+count)], m.Width, "↑/↓ scroll • esc back")
+	footer := "↑/↓ scroll • esc back"
+	if m.LyricsState == lyricsLocal || m.LyricsState == lyricsRemote {
+		footer = "x reject lyrics • ↑/↓ scroll • esc back"
+	}
+	return ui.RenderInfoList("TRACK CONTEXT", rows[offset:min(len(rows), offset+count)], m.Width, footer)
 }
 
 func (m model) lyricDetails() []string {
@@ -129,6 +148,8 @@ func (m model) lyricDetails() []string {
 		origin = "LRCLIB provider"
 	case lyricsSearching:
 		return []string{"Lyrics  Searching LRCLIB"}
+	case lyricsRejected:
+		return []string{"Lyrics  Rejected for this version"}
 	default:
 		return []string{"Lyrics  Unavailable"}
 	}

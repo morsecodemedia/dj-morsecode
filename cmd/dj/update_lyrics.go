@@ -1,17 +1,41 @@
 package main
 
 import (
+	"time"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
 )
 
+func (m model) lyricVersion() library.LyricVersion {
+	return library.LyricVersion{
+		Artist: m.Song.Artist, Title: m.Song.Title, Album: m.Song.Album, Duration: m.LyricsLookupDuration,
+	}
+}
+
+func (m model) startLyricsLookup(artist, title string, duration time.Duration) (model, tea.Cmd) {
+	m.LyricsLookupDuration = duration
+	version := m.lyricVersion()
+	if version.Rejected() {
+		m.LyricsState = lyricsRejected
+		return m, nil
+	}
+	if song, ok := version.Load(); ok {
+		m.Song.Lyrics, m.Song.Timeline = song.Lyrics, song.Timeline
+		m.LyricsState = lyricsLocal
+		return m, nil
+	}
+	m.LyricsState = lyricsSearching
+	return m, loadLRCLIBSong(m.LastTrack, artist, title, m.Song.Album, duration)
+}
+
 func (m model) updateLyrics(
 	msg lrclibSongMsg,
 ) (tea.Model, tea.Cmd) {
 
-	if msg.TrackID != m.LastTrack {
+	if msg.TrackID != m.LastTrack || m.LyricsState == lyricsRejected {
 		return m, nil
 	}
 
@@ -33,7 +57,7 @@ func (m model) updateLyrics(
 		return m, nil
 	}
 	// Lyrics already returned by the provider are usable even if caching fails.
-	_, _ = library.Store(m.Song.Artist, m.Song.Title, msg.Content)
+	m.lyricVersion().Store(msg.Content)
 
 	m.Song.Lyrics = msg.Song.Lyrics
 	m.Song.Timeline = msg.Song.Timeline

@@ -17,6 +17,11 @@ type TrackContext struct {
 	Genres  []string
 	Tags    []ContextTag
 	Notes   []TrackNote
+	Credits []RecordingCredit
+}
+
+type RecordingCredit struct {
+	Name, Role, URL string
 }
 
 type ArtistContext struct {
@@ -103,6 +108,9 @@ func MergeTrackContext(
 
 	if incoming.Artist.Name != "" {
 		current.Artist = incoming.Artist
+	}
+	if len(incoming.Credits) > 0 {
+		current.Credits = slices.Clone(incoming.Credits)
 	}
 	if len(incoming.Notes) > 0 {
 		notes := slices.Clone(current.Notes)

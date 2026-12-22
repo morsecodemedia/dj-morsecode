@@ -235,7 +235,7 @@ Set `DJ_RADIO_CODEC` and/or `DJ_RADIO_BITRATE` (in kbps) at launch to prefer a l
 
 Run `go run ./cmd/dj audit-stations [STATION_ID]` to check HTTP reachability for configured primary and backup URLs. It reports redirect destinations, HTTP statuses, and failures. The audit checks response headers and flags station IDs that share a configured URL or a reachable redirect destination. Review these matches before editing the catalog. Add `--audio` before a station ID to also check each of that station’s endpoints with a time-limited, silent mpv probe. The report lists HTTP reachability and audio verification separately.
 
-In the terminal app, press `t`, then `b` to search radio directories. Press Ctrl+P to cycle through Radio Browser, Icecast / Xiph, OpenStations, and **All radio directories**. Press Tab to change the search field. Enter runs the search or opens the highlighted result for review. Press `s` in Assisted Station Import to save the reviewed station while playback continues.
+In the terminal app, press `t`, then `b` to search radio directories. Press Ctrl+P to cycle through Radio Browser, Icecast / Xiph, OpenStations, and **All radio directories**. Press Tab to change the search field. Enter runs the search or opens the highlighted result for review. Press `s` in Assisted Station Import to save the reviewed station while playback continues. In the review, press `p` to hear up to 15 seconds of the stream and see available track metadata. Press `p` again or leave the review to stop the preview.
 
 From the CLI, run `go run ./cmd/dj find-station name "KEXP"` for Radio Browser, or add `--directory xiph`, `--directory openstations`, or `--directory all` before the field. Name and genre work across all three. Use a two-letter country code such as `US` to search Radio Browser and OpenStations by country. Combined search groups matching stream URLs and lists their directories. A directory outage leaves results from the other directories available. The Xiph index refreshes on demand after an hour and retains its last usable cache.
 
@@ -253,7 +253,7 @@ The importer uses the advertised stream name and genre. Add a homepage URL as a 
 
 Edit fields individually with `n` (name), `g` (genre), `a` (tags), `m` (moods), `c` (contexts), or `y` (energy). Enter keeps the current value for that field. Clear classification fields with `-`. Press `s` to save or Enter at the main review to discard. The catalog stores the original URL and the evidence for the accepted values.
 
-To connect an optional external classifier, set `DJ_MORSECODE_STATION_CLASSIFIER` to an executable. It inherits only the executable path, locale, and temporary-directory environment settings. It receives one JSON object on stdin with `Evidence` (an array of `Source` and `Text` pairs), `Taxonomy` (allowed values by field), and `EnergyRange`. It returns JSON keyed by `genre`, `tags`, `moods`, `contexts`, or `energy`. Each field is an array of objects such as `{"Value":"Ambient","Evidence":0}`. `Evidence` is the zero-based index of the supporting input item, and energy is a string from `"1"` to `"5"`. Suggestions still go through the interactive review. Set `DJ_MORSECODE_SAMPLE_STATION=1` to also collect up to three ICY stream titles within a five-second sample. These are raw titles reported by the stream and appear in the review and classifier evidence.
+To connect an optional external classifier, set `DJ_MORSECODE_STATION_CLASSIFIER` to an executable. It inherits only the executable path, locale, and temporary-directory environment settings. It receives one JSON object on stdin with `Evidence` (an array of `Source` and `Text` pairs), `Taxonomy` (allowed values by field), and `EnergyRange`. It returns JSON keyed by `genre`, `tags`, `moods`, `contexts`, or `energy`, plus `name` for an optional station name. Each field is an array of objects such as `{"Value":"Ambient","Evidence":0}`. `Evidence` is the zero-based index of the supporting input item, and energy is a string from `"1"` to `"5"`. The review shows suggested and current names together. Press `u` to use the suggested name. Set `DJ_MORSECODE_SAMPLE_STATION=1` to sample distinct ICY artist–title pairs for up to ten seconds. The review flags samples with fewer than two pairs and shows which observations support genre and tag suggestions.
 
 ### Favorite Stations
 
@@ -283,6 +283,10 @@ Set `DJ_MORSECODE_APPLE_MUSIC_DEVELOPER_TOKEN` to include Apple Music songs and 
 
 While finite media is playing, press `c`, then Left to skip back 15 seconds or Right to skip forward 30 seconds. For items at least two minutes long, progress is saved after 15 seconds. Press `p` in the history entry details or podcast episode list to resume.
 
+### Live news and talk
+
+Choose **Live news & talk** on Home or press `t`, then `w`. The picker includes WNYC and KQED and other catalog stations tagged news, talk, or spoken word. Now Playing shows a program and presenter when the station supplies them.
+
 ### Podcasts
 
 Choose **Podcasts** on Home or press `t`, then `p`. Press `f` to follow a show by its RSS URL, Enter to open its episodes, and `a` to queue an episode. In an episode list, pressing Enter starts from the beginning and `p` resumes a saved position. Press `r` to refresh the feed or `d` on a show to unfollow it. Episodes show a saved status of Unplayed, In progress, or Finished. Playback sets In progress and natural completion sets Finished. Press `m` to cycle the status manually.
@@ -291,7 +295,7 @@ Press `n` in the show list for New Episodes. The view shows dated, unfinished ep
 
 While a podcast or M4B audiobook plays, press `e`, then `s` to cycle the saved speed through 1×, 1.25×, 1.5×, 1.75×, and 2×. Press `e`, then `h` for chapters. Highlight a chapter and press Enter to jump to it.
 
-During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, Podcast Namespace JSON, and plain text. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript. Press `/` to search, `n` or `N` to move through matches, or Enter to jump to a timed result.
+During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, Podcast Namespace JSON, HTML, and plain text. HTML transcripts can follow playback and seek when the publisher provides cue times. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript. Press `/` to search, `n` or `N` to move through matches, or Enter to jump to a timed result.
 
 ## Search and Discovery Recap
 
@@ -301,7 +305,7 @@ Select **Discovery recap** on Home for stations first heard in the past week, re
 
 ## Portable listening state
 
-Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, and resumable positions. Local audio paths are stored relative to the library and resolve against `DJ_MORSECODE_MUSIC_DIR` on import. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
+Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, and named Music Links. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to the library and resolve against `DJ_MORSECODE_MUSIC_DIR` on import. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
 
 ## Autonomous Sessions
 
@@ -409,7 +413,7 @@ Current enrichment and context sources include:
 - Last.fm contextual tags
 - LRCLIB lyrics
 
-Press `e`, then `t`, for **Track Context**, including recording match status, release details, and track and artist tags with their providers. A profile for the lead credited artist can show MusicBrainz’s disambiguation, associated area, and available dates. A verified group formation year can also appear as a DJ Note.
+Press `e`, then `t`, for **Track Context**, including recording match status, release details, and track and artist tags with their providers. A profile for the lead credited artist can show MusicBrainz’s disambiguation, associated area, and available dates. Available recording credits include featured artists, producers, and mixers. A verified group formation year can also appear as a DJ Note. Press `x` in Track Context to reject an LRCLIB match for the current artist, title, album, and duration. User-managed LRC files take precedence.
 
 With `LASTFM_API_KEY` set, press `e`, then `r`, in Now Playing or `l` in a track’s history details for **Related Tracks**. The view lists titles, artists, and Last.fm URLs when available.
 

@@ -16,7 +16,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 )
 
-func classifyStation(executable string, proposal *radio.StationProposal, review map[string][]radio.FieldEvidence, evidence []stationEvidence, taxonomy map[string][]string) error {
+func classifyStation(executable string, proposal *radio.StationProposal, review map[string][]radio.FieldEvidence, evidence []stationEvidence, taxonomy map[string][]string) (name *radio.FieldEvidence, err error) {
 	type fact struct{ Source, Text string }
 	clean := make([]fact, 0, len(evidence))
 	for _, item := range evidence {
@@ -33,7 +33,7 @@ func classifyStation(executable string, proposal *radio.StationProposal, review 
 		EnergyRange [2]int
 	}{clean, taxonomy, [2]int{1, 5}})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -47,27 +47,37 @@ func classifyStation(executable string, proposal *radio.StationProposal, review 
 	cmd.Stdin = bytes.NewReader(request)
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return err
+		return nil, err
 	}
 	data, err := io.ReadAll(io.LimitReader(pipe, 64<<10))
 	if len(data) == 64<<10 {
 		_ = cmd.Process.Kill()
 	}
 	if waitErr := cmd.Wait(); waitErr != nil {
-		return fmt.Errorf("classifier command failed")
+		return nil, fmt.Errorf("classifier command failed")
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var suggestions map[string][]struct {
 		Value    string
 		Evidence int
 	}
 	if err := json.Unmarshal(data, &suggestions); err != nil {
-		return fmt.Errorf("invalid classifier response")
+		return nil, fmt.Errorf("invalid classifier response")
+	}
+	for _, suggestion := range suggestions["name"] {
+		value := cleanStationName(suggestion.Value)
+		if value == "" || strings.EqualFold(value, proposal.Name) || len([]rune(value)) > 100 ||
+			suggestion.Evidence < 0 || suggestion.Evidence >= len(clean) {
+			continue
+		}
+		fact := clean[suggestion.Evidence]
+		name = &radio.FieldEvidence{Value: value, Source: "Classifier via " + fact.Source, Text: fact.Text}
+		break
 	}
 	for _, field := range []string{"genre", "tags", "moods", "contexts", "energy"} {
 		var values []string
@@ -114,5 +124,5 @@ func classifyStation(executable string, proposal *radio.StationProposal, review 
 			proposal.Contexts = values
 		}
 	}
-	return nil
+	return name, nil
 }

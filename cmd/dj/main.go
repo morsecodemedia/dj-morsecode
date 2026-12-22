@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -41,6 +42,7 @@ const (
 	lyricsUser
 	lyricsSearching
 	lyricsRemote
+	lyricsRejected
 )
 
 func (s lyricsState) String() string {
@@ -57,6 +59,8 @@ func (s lyricsState) String() string {
 
 	case lyricsRemote:
 		return "LRCLIB"
+	case lyricsRejected:
+		return "REJECTED"
 
 	default:
 		return "UNAVAILABLE"
@@ -107,6 +111,7 @@ type model struct {
 	HiddenStations          *radio.StationMarks
 	HiddenStationsError     error
 	FavoriteStationsOnly    bool
+	SpokenStationsOnly      bool
 	Favorites               *radio.Favorites
 	FavoritesError          error
 	PinnedIntents           *radio.StationMarks
@@ -460,7 +465,7 @@ func (m model) footerText() string {
 
 	case controls.ModeTune:
 
-		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • j jellyfin • p podcasts • b radio directory • q queue • esc cancel"
+		return "TUNE • s stations • w news/talk • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • j jellyfin • p podcasts • b radio directory • q queue • esc cancel"
 
 	case controls.ModeEnhancements:
 		if m.SourceMedia.Kind == source.MediaAudiobook {
@@ -548,6 +553,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 
+	case stationPreviewMsg:
+		return m.updateStationPreview(msg)
+
 	case appleMusicOpenedMsg:
 		if m.Discovery.Open && m.Discovery.Request == msg.Request && msg.Err != nil {
 			m.Discovery.Status = "Could not open Apple Music in the browser: " + msg.Err.Error()
@@ -620,7 +628,9 @@ func (m model) View() string {
 		return view
 	}
 	if m.StationPickerOpen || m.ListeningHistoryOpen || m.LibraryPicker.Open || m.MediaQueueOpen || m.SavedTracksOpen || (m.homeActive() && !m.FollowMode && m.CommandMode == controls.ModeNone) {
-		view = ui.AppendStatus(view, "? keyboard help", m.Width)
+		if m.Height <= 0 || strings.Count(view, "\n")+1 < m.Height {
+			view = ui.AppendStatus(view, "? keyboard help", m.Width)
+		}
 	}
 	return view
 }
@@ -1064,6 +1074,9 @@ func runDJ(catalogStatus string) error {
 		PlaybackStatus:       catalogStatus,
 	})
 
-	_, err = p.Run()
+	final, err := p.Run()
+	if state, ok := final.(model); ok {
+		state.stopStationPreview()
+	}
 	return err
 }

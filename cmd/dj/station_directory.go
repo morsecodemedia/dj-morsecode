@@ -23,6 +23,11 @@ type stationDirectory struct {
 	Draft                          *stationImportDraft
 	Evidence                       []string
 	Cancel                         context.CancelFunc
+	StopPreview                    context.CancelFunc
+	PreviewEvents                  <-chan stationPreviewMsg
+	PreviewID                      uint64
+	PreviewStatus                  string
+	RestoreAudio                   bool
 }
 
 type directoryMsg struct {
@@ -35,7 +40,8 @@ type directoryMsg struct {
 
 func (m model) openStationDirectory() model {
 	m = m.leaveCommandMode()
-	m.Directory = stationDirectory{Open: true, Searching: true, Request: m.Directory.Request + 1}
+	m.stopStationPreview()
+	m.Directory = stationDirectory{Open: true, Searching: true, Request: m.Directory.Request + 1, PreviewID: m.Directory.PreviewID}
 	return m
 }
 
@@ -77,8 +83,9 @@ func (m model) updateDirectoryKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if d.Draft != nil {
+			m.stopStationPreview()
 			d.Draft = nil
-			d.Status = ""
+			d.Status, d.PreviewStatus = "", ""
 			return m, nil
 		}
 		if d.Loading {
@@ -102,6 +109,9 @@ func (m model) updateDirectoryKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if d.Draft != nil {
+		if d.Edit == "" && key.String() == "p" {
+			return m.toggleStationPreview()
+		}
 		return m.updateDirectoryReview(key), nil
 	}
 	if key.String() == "ctrl+p" {
@@ -260,10 +270,17 @@ func (m model) updateDirectoryReview(key tea.KeyMsg) model {
 		return m
 	}
 	switch key.String() {
+	case "u":
+		if draft.NameSuggestion != nil {
+			draft.Proposal.Name = draft.NameSuggestion.Value
+			draft.Evidence["name"] = append(draft.Evidence["name"], *draft.NameSuggestion)
+			draft.NameSuggestion = nil
+			d.Draft = &draft
+		}
 	case "up", "k":
 		d.Offset = max(0, d.Offset-1)
 	case "down", "j":
-		d.Offset = min(d.Offset+1, max(0, len(d.reviewRows())-m.infoListRows()))
+		d.Offset = min(d.Offset+1, max(0, len(d.reviewRows())-m.stationReviewVisibleRows()))
 	case "s":
 		station, _, err := saveStationProposal(draft.Proposal, draft.reviewedFields())
 		if err != nil {
@@ -271,6 +288,8 @@ func (m model) updateDirectoryReview(key tea.KeyMsg) model {
 			return m
 		}
 		radio.Stations = append(radio.Stations, station)
+		m.stopStationPreview()
+		d.PreviewStatus = ""
 		d.Draft = nil
 		d.Status = "Saved " + station.Name + " to the station catalog."
 	default:
@@ -283,15 +302,33 @@ func (m model) updateDirectoryReview(key tea.KeyMsg) model {
 }
 
 func (d stationDirectory) reviewRows() []string {
-	rows := append([]string(nil), d.Evidence...)
+	var rows []string
+	if suggested := d.Draft.NameSuggestion; suggested != nil {
+		rows = append(rows, "Current name  "+d.Draft.Proposal.Name, "Suggested name  "+suggested.Value+" • "+suggested.Source, "u use suggested name")
+	}
+	rows = append(rows, d.Evidence...)
 	reviewed := d.Draft.reviewedFields()
 	for _, field := range importFields {
 		rows = append(rows, field+"  "+strings.Join(d.Draft.values(field), ", "))
 		for _, entry := range reviewed[field] {
-			rows = append(rows, fmt.Sprintf("  %s • %s", entry.Value, entry.Source))
+			line := fmt.Sprintf("  %s • %s", entry.Value, entry.Source)
+			if entry.Text != "" && entry.Text != entry.Value {
+				line += " • " + entry.Text
+			}
+			rows = append(rows, line)
 		}
 	}
 	return rows
+}
+
+const stationReviewControls = "n name • g genre • a tags • m moods • c contexts • y energy • ↑/↓ scroll"
+
+func (m model) stationReviewVisibleRows() int {
+	reserved := len(ui.ControlLines(stationReviewControls, m.Width))
+	if m.Directory.PreviewStatus != "" {
+		reserved++
+	}
+	return max(1, m.infoListRows()-2-reserved)
 }
 
 func (m model) renderStationDirectory() string {
@@ -305,8 +342,16 @@ func (m model) renderStationDirectory() string {
 		title, footer = "EDIT STATION", "enter apply • ctrl+u clear • esc cancel"
 		rows = append(rows, d.Edit+"  "+d.Value+"▏")
 	case d.Draft != nil:
-		title, footer = "REVIEW STATION", "s save • n name • g genre • a tags • m moods • c contexts • y energy • ↑/↓ scroll • esc discard"
+		title, footer = "REVIEW STATION", "p preview/stop • s save • esc discard"
+		if d.Draft.NameSuggestion != nil {
+			footer = "u use name • " + footer
+		}
 		all := d.reviewRows()
+		if d.PreviewStatus != "" {
+			rows = append(rows, d.PreviewStatus)
+		}
+		rows = append(rows, ui.ControlLines(stationReviewControls, m.Width)...)
+		count = m.stationReviewVisibleRows()
 		start := min(d.Offset, max(0, len(all)-count))
 		rows = append(rows, all[start:min(len(all), start+count)]...)
 	case d.Searching:
@@ -329,5 +374,5 @@ func (m model) renderStationDirectory() string {
 	if d.Status != "" {
 		rows = append(rows, d.Status)
 	}
-	return ui.RenderInfoList(title, rows, m.Width, footer)
+	return ui.RenderWrappedControls(title, rows, m.Width, footer)
 }

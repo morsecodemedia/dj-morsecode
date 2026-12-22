@@ -106,6 +106,8 @@ func Resolve(
 
 		case "s":
 			return ActionOpenStations
+		case "w":
+			return ActionOpenSpokenStations
 
 		case "f":
 			return ActionOpenFavoriteStations

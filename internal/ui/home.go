@@ -42,10 +42,18 @@ func RenderIdle(
 		if height >= 16 {
 			footerLines = append(footerLines, Divider(width))
 		}
-		for _, line := range strings.Split(renderFooter(footer, width), "\n") {
+		controlLines := strings.Split(renderFooter(footer, width), "\n")
+		if width < 32 && footer == "c controls • t tune • e enhancements • i info • q sign off" {
+			controlLines = ControlLines("c controls • t tune • e extras • i info • q quit", width)
+			for i, line := range controlLines {
+				controlLines[i] = Center(Footer.Render(line), width)
+			}
+		}
+		for _, line := range controlLines {
 			footerLines = append(footerLines, ansi.Truncate(line, width, "…"))
 		}
 	}
+	footerLines = footerLines[:min(len(footerLines), max(0, height-len(lines)-2))]
 
 	visible := min(len(items), max(1, height-len(lines)-len(footerLines)-1))
 	start := min(max(0, selected-visible/2), len(items)-visible)

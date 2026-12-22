@@ -42,6 +42,10 @@ func saveProgrammedSession(path string, session programmedSession) error {
 }
 
 func saveStateJSON(path string, value any) error {
+	return writeStateJSON(path, value, true)
+}
+
+func writeStateJSON(path string, value any, replace bool) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -58,7 +62,10 @@ func saveStateJSON(path string, value any) error {
 	if err = errors.Join(err, file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), path)
+	if replace {
+		return os.Rename(file.Name(), path)
+	}
+	return os.Link(file.Name(), path)
 }
 
 func (m model) rememberProgrammedSession() model {

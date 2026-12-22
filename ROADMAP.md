@@ -147,10 +147,11 @@ Reliable lyric acquisition and readable lyric content remain the priority.
 Current enrichment includes:
 
 - MusicBrainz recording identity
-- MusicBrainz release information and lead credited artist profiles
+- MusicBrainz release information, lead artist profiles, and recording credits
 - Last.fm contextual tags
 - user-managed local LRC files and LRCLIB plain and synchronized lyrics
 - an on-demand view with recording confidence, source links, and plain or synchronized lyric provenance
+- album- and duration-aware LRCLIB matching with persistent version-specific rejection
 
 Potential future enhancements include:
 
@@ -174,7 +175,7 @@ DJ MorseCode should make adding and maintaining stations substantially easier th
 
 ### Assisted Station Import
 
-The single-stream importer uses ICY metadata and the optional homepage title and description to suggest catalog genres, tags, moods, and contexts. Review the evidence and edit individual fields before saving. The catalog retains the original stream URL and evidence for the saved values.
+The single-stream importer uses ICY metadata and the optional homepage title and description to suggest catalog genres, tags, moods, and contexts. An optional bounded ICY sample collects distinct artist–title pairs and shows which observations support the suggestions. Directory reviews can preview audio before saving. Review the evidence and edit individual fields before saving. The catalog retains the original stream URL and evidence for the saved values.
 
 Future classification can use additional evidence:
 
@@ -185,10 +186,7 @@ Future classification can use additional evidence:
 - richer track metadata beyond the optional ICY title sample
 - existing DJ MorseCode catalog taxonomy
 
-An opt-in executable classifier can suggest genre, tags, moods, contexts, and energy using the evidence and existing taxonomy. Its suggestions go through the same review. Future classifier work could propose:
-
-- station names
-- other catalog metadata
+An opt-in executable classifier can suggest a station name, genre, tags, moods, contexts, and energy using the evidence and existing taxonomy. Station names require explicit acceptance in the review. Future classifier work could propose other catalog metadata.
 
 Generated classifications must conform to DJ MorseCode's existing taxonomy rather than inventing arbitrary categories.
 
@@ -227,7 +225,7 @@ The inspector uses the playback snapshot from the normal application tick.
 
 The app has a dependency doctor, tagged macOS and Linux archives, a shareable redacted Inspector report, and CI for tests, vet, vulnerability scanning, and real-mpv playback. Playback sampling runs off the interface update loop. History projections are reused until new listening data arrives, and New Episodes uses conditional feed refreshes.
 
-A reviewed portable state import can merge favorites, pinned intents, Saved Tracks, upcoming media, and resume positions. Podcast subscriptions can move via OPML.
+A reviewed portable state import can merge favorites, pinned intents, Saved Tracks, upcoming media, resume positions, and named Music Links. Podcast subscriptions can move via OPML.
 
 ## Interface
 
@@ -237,13 +235,13 @@ Station Health on Home is deferred. The Station Health view is available through
 
 The station and Favorites pickers support search by name, genre, or tag. Follow Mode shows live station, track, and transport status in a compact terminal pane.
 
-Search sources with `/` and revisit recent discoveries through Home’s Discovery Recap. Context-sensitive keyboard help is available with `?`. Additional interface work includes broader UI cleanup.
+Search sources with `/` and revisit recent discoveries through Home’s Discovery Recap. Context-sensitive keyboard help is available with `?`. Home, unified search, and station import adapt their controls for narrow panes. Additional interface work includes broader UI cleanup.
 
 It should still feel like another pane in tmux rather than another application.
 
 ## Other Media
 
-Followed RSS podcasts support episode status, a cached New Episodes view, Home resume, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. Live spoken-word streams remain a future listening context.
+Followed RSS podcasts support episode status, a cached New Episodes view, Home resume, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML transcripts support search and timed navigation when cue times are present.
 
 Those modes should earn their way into the product rather than complicating the radio experience prematurely.
 

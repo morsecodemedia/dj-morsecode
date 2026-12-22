@@ -147,6 +147,21 @@ func TestBestMatch(t *testing.T) {
 
 }
 
+func TestBestVersionMatchUsesAlbumAndVersionTitle(t *testing.T) {
+	candidates := []Result{
+		{ArtistName: "Artist", TrackName: "Song", AlbumName: "Studio", Duration: 180, PlainLyrics: "studio"},
+		{ArtistName: "Artist", TrackName: "Song", AlbumName: "Live", Duration: 181, PlainLyrics: "live"},
+		{ArtistName: "Artist", TrackName: "Song (remix)", AlbumName: "Live", Duration: 180, PlainLyrics: "remix"},
+	}
+	result, ok := BestVersionMatch(candidates, "Artist", "Song", "Live", 180*time.Second)
+	if !ok || result.PlainLyrics != "live" {
+		t.Fatalf("unexpected version selection: %+v", result)
+	}
+	if _, ok := BestVersionMatch(candidates[:1], "Artist", "Song", "Live", 180*time.Second); ok {
+		t.Fatal("accepted an explicitly different album")
+	}
+}
+
 func TestBestMatchRejectsOutsideTolerance(t *testing.T) {
 
 	results := []Result{

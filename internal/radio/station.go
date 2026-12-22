@@ -1,6 +1,9 @@
 package radio
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 type Station struct {
 	ID                     string                      `json:"id"`
@@ -23,6 +26,16 @@ type FieldEvidence struct {
 	Value  string `json:"value"`
 	Source string `json:"source"`
 	Text   string `json:"text,omitempty"`
+}
+
+func (s Station) SpokenWord() bool {
+	for _, label := range append([]string{s.Genre}, s.Tags...) {
+		switch strings.ToLower(strings.TrimSpace(label)) {
+		case "news", "talk", "news/talk", "news / talk", "spoken word":
+			return true
+		}
+	}
+	return false
 }
 
 /**
@@ -111,6 +124,16 @@ type FieldEvidence struct {
 var Stations = slices.Clone(builtinStations)
 
 var builtinStations = []Station{
+	{
+		ID: "kqed-radio", Name: "KQED Radio", Genre: "News / Talk", Energy: 2,
+		StreamURL: "https://streams.kqed.org/kqedradio.mp3", Homepage: "https://www.kqed.org/radio",
+		Tags: []string{"news", "talk"},
+	},
+	{
+		ID: "wnyc-fm", Name: "WNYC 93.9 FM", Genre: "News / Talk", Energy: 2,
+		StreamURL: "https://fm939.wnyc.org/wnycfm", Homepage: "https://wnyc.org/live",
+		Tags: []string{"news", "talk"},
+	},
 	{
 		ID:        "z100",
 		Name:      "Z100",

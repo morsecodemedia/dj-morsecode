@@ -25,6 +25,10 @@ func Match(criteria Criteria) []Station {
 }
 
 func (criteria Criteria) Matches(station Station) bool {
+	musicSession := len(criteria.Moods) > 0 || len(criteria.Contexts) > 0 || criteria.MinEnergy > 0 || criteria.MaxEnergy > 0
+	if musicSession && len(criteria.Genres) == 0 && len(criteria.Tags) == 0 && station.SpokenWord() {
+		return false
+	}
 	return matchesAny([]string{station.Genre}, criteria.Genres) &&
 		matchesAny(station.Tags, criteria.Tags) &&
 		matchesAny(station.Moods, criteria.Moods) &&

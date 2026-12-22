@@ -38,6 +38,9 @@ func (m model) resolvePlaybackTrack(
 		observedItem := metadata.Normalize(
 			snapshot.Metadata,
 		)
+		if station, ok := m.CurrentStation(); ok && station.SpokenWord() {
+			observedItem = spokenStationItem(snapshot, observedItem)
+		}
 
 		if observedItem.Observed() {
 
@@ -87,6 +90,9 @@ func (m model) resolvePlaybackTrack(
 
 	m.PlaybackItem =
 		metadata.PlaybackItem{}
+	if result.Album == "" {
+		result.Album = m.SourceMedia.Album
+	}
 
 	if m.SourceMedia.Ref.Source.Kind == source.KindLocal {
 		result.Track.Artist, result.Track.Title = localTrackInfo(m.SourceMedia, snapshot)
@@ -146,6 +152,33 @@ func (m model) resolvePlaybackTrack(
 
 	return m, result
 
+}
+
+func spokenStationItem(snapshot playbackSnapshot, item metadata.PlaybackItem) metadata.PlaybackItem {
+	if item.IsTrack() && metadata.DetectSource(snapshot.Metadata) != metadata.SourceGeneric {
+		return item
+	}
+	program := strings.TrimSpace(snapshot.Metadata["program"])
+	if program == "" {
+		program = strings.TrimSpace(snapshot.Metadata["show"])
+	}
+	if program == "" && snapshot.Album != "" && snapshot.Artist != "" && snapshot.Title != "" {
+		item.Type, item.Artist, item.Title = metadata.PlaybackTrack, snapshot.Artist, snapshot.Title
+		item.RawTitle, item.Album = snapshot.Title, snapshot.Album
+		return item
+	}
+	if program == "" {
+		program = item.RawTitle
+	}
+	if program != "" && item.Type != metadata.PlaybackAdvertisement && item.Type != metadata.PlaybackStationID {
+		item.Type, item.Title, item.RawTitle = metadata.PlaybackProgram, program, program
+		item.Artist = strings.TrimSpace(snapshot.Metadata["presenter"])
+		if item.Artist == "" {
+			item.Artist = strings.TrimSpace(snapshot.Metadata["host"])
+		}
+		item.Album, item.Duration = "", 0
+	}
+	return item
 }
 
 func localTrackInfo(item source.MediaItem, snapshot playbackSnapshot) (string, string) {

@@ -74,15 +74,10 @@ func (m model) startTrack(
 	)
 
 	song, ok := library.LoadUserLyrics(track.Artist, track.Title)
-	state := lyricsUser
-	if !ok {
-		song, ok = library.Load(track.Artist, track.Title)
-		state = lyricsLocal
-	}
 	if ok {
 		m.Song.Lyrics = song.Lyrics
 		m.Song.Timeline = song.Timeline
-		m.LyricsState = state
+		m.LyricsState = lyricsUser
 
 		m.LastTrack =
 			resolved.TrackID
@@ -112,17 +107,10 @@ func (m model) startTrack(
 
 	}
 
-	m.LyricsState =
-		lyricsSearching
-
+	m, lyricsCmd := m.startLyricsLookup(track.Artist, track.Title, resolved.Duration)
 	return m, tea.Batch(
 		tick(),
-		loadLRCLIBSong(
-			resolved.TrackID,
-			track.Artist,
-			track.Title,
-			resolved.Duration,
-		),
+		lyricsCmd,
 		enrichmentCmd,
 	)
 

@@ -7,10 +7,56 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/lyrics"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
 )
+
+type LyricVersion struct {
+	Artist, Title, Album string
+	Duration             time.Duration
+}
+
+func (v LyricVersion) keyTitle() string {
+	return normalizeCacheValue(v.Title) + "\x00" + normalizeCacheValue(v.Album) + "\x00" + v.Duration.Round(time.Second).String()
+}
+
+func (v LyricVersion) Load() (music.Song, bool) {
+	return LoadCached(v.Artist, v.keyTitle())
+}
+
+func (v LyricVersion) Store(content string) {
+	_, _ = Store(v.Artist, v.keyTitle(), content)
+}
+
+func (v LyricVersion) rejectionPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "dj-morsecode", "rejected-lyrics", cacheKey(v.Artist, v.keyTitle())), nil
+}
+
+func (v LyricVersion) Rejected() bool {
+	path, err := v.rejectionPath()
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(path)
+	return err == nil
+}
+
+func (v LyricVersion) Reject() error {
+	path, err := v.rejectionPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, nil, 0o600)
+}
 
 func cachePath(
 	root string,

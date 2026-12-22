@@ -44,4 +44,10 @@ const (
 	ActionGoDeeper
 	ActionSessionSummaries
 	ActionGoHarder
+	ActionKeepCookin
+	ActionResumeSession
+	ActionOpenPinnedIntents
+	ActionTrackDetails
+	ActionRelatedTracks
+	ActionFollowMode
 )

@@ -78,7 +78,11 @@ func openListeningSink(path string) *ListeningSink {
 func (s *ListeningSink) ListeningObservations() ([]StationObservation, []MediaObservation, []RadioTrackListen) {
 	return s.StationOutcomes(),
 		append(s.previous.Media(), s.media...),
-		append([]RadioTrackListen(nil), s.tracks...)
+		s.RadioListens()
+}
+
+func (s *ListeningSink) RadioListens() []RadioTrackListen {
+	return append([]RadioTrackListen(nil), s.tracks...)
 }
 
 func (s *ListeningSink) StationOutcomes() []StationObservation {

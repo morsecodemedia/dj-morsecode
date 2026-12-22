@@ -15,6 +15,7 @@ func (m model) startTrack(
 	isRadio bool,
 ) (tea.Model, tea.Cmd) {
 
+	m = m.clearReleaseNote()
 	track := resolved.Track
 
 	m.Song = music.Song{
@@ -29,6 +30,7 @@ func (m model) startTrack(
 	m.EnrichmentMatch =
 		metadata.EnrichmentMatch{}
 
+	m.EnrichmentStatus = metadata.MatchNone
 	m.TrackContext =
 		metadata.TrackContext{}
 

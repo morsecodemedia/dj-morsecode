@@ -112,6 +112,14 @@ func validateStation(station Station) error {
 			return fmt.Errorf("station %q backup: %w", station.ID, err)
 		}
 	}
+	for address, label := range station.EndpointMetadata {
+		if _, err := ParseStreamURL(address); err != nil {
+			return fmt.Errorf("station %q endpoint metadata: %w", station.ID, err)
+		}
+		if label.BitrateKbps < 0 || strings.ContainsFunc(label.Codec, unicode.IsControl) {
+			return fmt.Errorf("station %q has invalid endpoint metadata", station.ID)
+		}
+	}
 	if station.Energy < 0 || station.Energy > 5 {
 		return fmt.Errorf("station %q: energy must be between 0 and 5", station.ID)
 	}

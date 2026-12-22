@@ -149,6 +149,19 @@ func (m model) applyControlAction(
 		m.StationHealthIndex = 0
 		return m, nil
 
+	case controls.ActionTrackDetails:
+		m = m.leaveCommandMode()
+		m.TrackDetailsOpen = true
+		m.TrackDetailsOffset = 0
+		return m, nil
+
+	case controls.ActionRelatedTracks:
+		return m.leaveCommandMode().openRelatedTracks(m.Song.Artist, m.Song.Title)
+
+	case controls.ActionFollowMode:
+		m.FollowMode = !m.FollowMode
+		return m.leaveCommandMode(), nil
+
 	case controls.ActionToggleLyrics:
 
 		m.LyricsVisible =
@@ -179,6 +192,27 @@ func (m model) applyControlAction(
 		m = m.leaveCommandMode()
 
 		return m, nil
+
+	case controls.ActionResumeSession:
+		return m.startIntent(m.SavedSession.Intent, m.SavedSession.StationID), nil
+
+	case controls.ActionOpenPinnedIntents:
+		m.PinnedPickerOpen = true
+		m.PinnedIndex = 0
+		return m.leaveCommandMode(), nil
+
+	case controls.ActionKeepCookin:
+		m = m.leaveCommandMode()
+		if !m.ActiveIntent.Active() || m.CurrentStationID == "" {
+			m.PlaybackStatus = "Start a vibe, mood, or genre to use Keep Cookin’."
+			return m, nil
+		}
+		station, ok := m.programmedStation()
+		if !ok {
+			m.PlaybackStatus = "No other available station fits this session."
+			return m, nil
+		}
+		return m.tuneStation(&station), nil
 
 	case controls.ActionNext:
 

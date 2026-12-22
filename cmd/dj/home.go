@@ -41,22 +41,22 @@ func (m model) homeActive() bool {
 		m.PendingEntryID == 0
 }
 
-func homeLabels() []string {
-
-	labels := make(
-		[]string,
-		0,
-		len(homeItems),
-	)
-
-	for _, item := range homeItems {
-
-		labels = append(
-			labels,
-			item.Label,
-		)
-
+func (m model) availableHomeItems() []homeItem {
+	items := append([]homeItem(nil), homeItems...)
+	if m.SavedSession.Intent.Active() {
+		items = append([]homeItem{{"Resume Last Session", controls.ActionResumeSession}}, items...)
 	}
+	if len(m.pinnedIntents()) > 0 {
+		items = append(items, homeItem{"Favorite vibes and moods", controls.ActionOpenPinnedIntents})
+	}
+	return items
+}
 
+func (m model) homeLabels() []string {
+	items := m.availableHomeItems()
+	labels := make([]string, 0, len(items))
+	for _, item := range items {
+		labels = append(labels, item.Label)
+	}
 	return labels
 }

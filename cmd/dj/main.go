@@ -76,6 +76,13 @@ type model struct {
 	LyricsVisible           bool
 	EnrichmentService       *enrichment.Service
 	EnrichmentMatch         metadata.EnrichmentMatch
+	EnrichmentStatus        metadata.MatchStatus
+	TrackDetailsOpen        bool
+	TrackDetailsOffset      int
+	Discoverer              source.Discoverer
+	RelatedTracks           relatedTracksView
+	FollowMode              bool
+	StreamPreference        radio.StreamPreference
 	TrackContext            metadata.TrackContext
 	ContextService          *trackcontext.Service
 	ObservationService      *observation.Service
@@ -91,6 +98,11 @@ type model struct {
 	FavoriteStationsOnly    bool
 	Favorites               *radio.Favorites
 	FavoritesError          error
+	PinnedIntents           *radio.StationMarks
+	PinnedPickerOpen        bool
+	PinnedIndex             int
+	SessionPath             string
+	SavedSession            programmedSession
 	PlaybackInspectorOpen   bool
 	PlaybackInspectorOffset int
 	ListeningHistoryFilter  int
@@ -116,6 +128,7 @@ type model struct {
 	ActiveIntent            radio.Intent
 	LastPlayback            playbackSnapshot
 	DJNote                  string
+	DJNoteForTrack          bool
 	LastDJNote              time.Time
 	PlaybackStatus          string
 	PlayingEntryID          int64
@@ -169,6 +182,7 @@ func (m model) failStation(
 
 func (m model) clearTrackState() model {
 
+	m = m.clearReleaseNote()
 	m.NowPlaying = ""
 	m.LastTrack = ""
 
@@ -178,6 +192,8 @@ func (m model) clearTrackState() model {
 	m.LyricsLookupDuration = 0
 
 	m.TrackContext = metadata.TrackContext{}
+	m.EnrichmentMatch = metadata.EnrichmentMatch{}
+	m.EnrichmentStatus = metadata.MatchNone
 
 	return m
 
@@ -247,23 +263,10 @@ func (m model) nextStation() model {
 
 	if m.ActiveIntent.Active() {
 
-		station, ok := radio.Choose(
-			m.ActiveIntent.Criteria,
-			m.StationHistory,
-			radio.ChooseOptions{
-				AllowCurrent: m.CurrentStationID == "",
-				RecentLimit:  3,
-				Chooser:      radio.RandomCandidate,
-				ExcludeIDs:   m.automaticExclusions(),
-			},
-		)
-		if !ok {
-			return m
+		if station, ok := m.programmedStation(); ok {
+			return m.tuneStation(&station)
 		}
-
-		return m.tuneStation(
-			&station,
-		)
+		return m
 	}
 
 	current, ok :=
@@ -366,7 +369,7 @@ func (m model) footerText() string {
 	case controls.ModeControls:
 
 		return fmt.Sprintf(
-			"CONTROLS • b previous • n next • s stop • %s • %s • %s\nx sideways • [ cool it down • ] go harder\ne encore • r surprise me • g go deeper • d hide station • esc cancel",
+			"CONTROLS • b previous • n next • s stop • %s • %s • %s\nx sideways • [ cool it down • ] go harder\nk keep cookin’ • e encore • r surprise me • g go deeper • d hide station • esc cancel",
 			m.pauseControlLabel(),
 			m.muteControlLabel(),
 			m.volumeControlLabel(),
@@ -389,11 +392,11 @@ func (m model) footerText() string {
 
 	case controls.ModeEnhancements:
 
-		return "ENHANCEMENTS • l lyrics • t trivia • esc cancel"
+		return "ENHANCEMENTS • l lyrics • t track context • r related tracks • esc cancel"
 
 	case controls.ModeInfo:
 
-		return "INFO • o observations • h history • s station health • p playback • u sessions • esc cancel"
+		return "INFO • o observations • h history • s station health\np playback • u sessions • f follow mode • esc cancel"
 
 	default:
 
@@ -485,40 +488,57 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case contextMsg:
 		return m.updateContext(msg)
 
+	case relatedTracksMsg:
+		if m.RelatedTracks.Open && m.RelatedTracks.RequestID == msg.RequestID {
+			m.RelatedTracks.Loading = false
+			m.RelatedTracks.Items = msg.Items
+			m.RelatedTracks.Err = msg.Err
+		}
+		return m, nil
+
 	}
 
 	return m, nil
 }
 
 func (m model) View() string {
+	if m.RelatedTracks.Open {
+		return m.renderRelatedTracks()
+	}
+	if m.TrackDetailsOpen {
+		return m.renderTrackDetails()
+	}
+	if m.PinnedPickerOpen {
+		return m.renderPinnedPicker()
+	}
 
 	if m.MoodPickerOpen {
 
-		return ui.RenderMoodPicker(
+		return m.withPinStatus(radio.MoodIntent(radio.MoodFamilies[m.MoodIndex]), ui.RenderMoodPicker(
 			radio.MoodFamilies,
 			m.MoodIndex,
 			m.Width,
-		)
+		))
 
 	}
 
 	if m.GenrePickerOpen {
 
-		return ui.RenderGenrePicker(
+		return ui.AppendStatus(ui.RenderGenrePicker(
 			radio.Genres(),
 			m.GenreIndex,
 			m.Width,
-		)
+		), m.PlaybackStatus, m.Width)
 
 	}
 
 	if m.VibePickerOpen {
 
-		return ui.RenderVibePicker(
+		return m.withPinStatus(radio.VibeIntent(radio.Presets[m.VibeIndex]), ui.RenderVibePicker(
 			radio.Presets,
 			m.VibeIndex,
 			m.Width,
-		)
+		))
 
 	}
 
@@ -576,6 +596,9 @@ func (m model) View() string {
 
 	}
 
+	if m.FollowMode {
+		return m.renderFollowMode()
+	}
 	if m.PendingEntryID != 0 {
 		return ui.RenderInfoList("LOADING", []string{m.PlaybackStatus}, m.Width, m.footerText())
 	}
@@ -587,7 +610,7 @@ func (m model) View() string {
 		if m.PlaybackStatus != "" {
 			height--
 		}
-		view := ui.RenderIdle(homeLabels(), m.listeningEntries(), m.HomeIndex, m.Width, height, m.footerText())
+		view := ui.RenderIdle(m.homeLabels(), m.listeningEntries(), m.HomeIndex, m.Width, height, m.footerText())
 		return ui.AppendStatus(view, m.PlaybackStatus, m.Width)
 	}
 
@@ -632,7 +655,8 @@ func (m model) View() string {
 
 func main() {
 	if len(os.Args) > 1 {
-		if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[1] == "import-station") {
+		if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[1] == "import-station") &&
+			!(len(os.Args) == 2 && os.Args[1] == "audit-stations") {
 			stationImportUsage()
 		}
 		var err error
@@ -645,6 +669,12 @@ func main() {
 			} else {
 				err = importStation(os.Args[2], os.Stdin, os.Stdout)
 			}
+		case "audit-stations":
+			id := ""
+			if len(os.Args) == 3 {
+				id = os.Args[2]
+			}
+			err = auditStationCatalog(id, os.Stdout)
 		case "refresh-m3u":
 			err = refreshStations(os.Args[2], os.Stdin, os.Stdout)
 		default:
@@ -671,7 +701,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE]]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID]]")
 	os.Exit(2)
 }
 
@@ -707,6 +737,7 @@ func runDJ(catalogStatus string) error {
 		musicBrainzEnricher,
 	)
 
+	var discoverer source.Discoverer
 	var contextProviders []trackcontext.Provider
 
 	contextProviders = append(
@@ -719,6 +750,8 @@ func runDJ(catalogStatus string) error {
 		lastFMClient := lastfm.NewClient(
 			lastFMAPIKey,
 		)
+
+		discoverer = lastfm.NewDiscoverer(lastFMClient)
 
 		lastFMContextProvider :=
 			lastfm.NewContextProvider(
@@ -772,7 +805,20 @@ func runDJ(catalogStatus string) error {
 	defer playback.Close()
 	favorites, favoritesErr := radio.OpenUserFavorites()
 	hidden, hiddenErr := radio.OpenUserHiddenStations()
+	pinned, pinnedErr := radio.OpenUserPinnedIntents()
+	sessionPath, savedSession, sessionErr := openProgrammedSession()
+	streamPreference, streamPreferenceErr := radio.ParseStreamPreference(os.Getenv("DJ_RADIO_CODEC"), os.Getenv("DJ_RADIO_BITRATE"))
+	for _, err := range []error{pinnedErr, sessionErr, streamPreferenceErr} {
+		if err != nil {
+			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
+		}
+	}
 	p := tea.NewProgram(model{
+		PinnedIntents:       pinned,
+		StreamPreference:    streamPreference,
+		Discoverer:          discoverer,
+		SessionPath:         sessionPath,
+		SavedSession:        savedSession,
 		Player:              playback,
 		EnrichmentService:   enrichmentService,
 		ContextService:      contextService,

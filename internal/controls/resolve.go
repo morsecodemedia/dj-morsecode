@@ -54,6 +54,8 @@ func Resolve(
 			return ActionSurpriseMe
 		case "g":
 			return ActionGoDeeper
+		case "k":
+			return ActionKeepCookin
 
 		case "[":
 			return ActionCoolItDown
@@ -122,12 +124,18 @@ func Resolve(
 
 		case "l":
 			return ActionToggleLyrics
+		case "t":
+			return ActionTrackDetails
+		case "r":
+			return ActionRelatedTracks
 
 		}
 
 	case ModeInfo:
 
 		switch key {
+		case "f":
+			return ActionFollowMode
 
 		case "p":
 			return ActionPlaybackInspector

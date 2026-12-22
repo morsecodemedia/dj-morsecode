@@ -170,21 +170,8 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 }
 
 func inspectStationStream(address string) (http.Header, error) {
-	client := &http.Client{Timeout: stationProbeTimeout}
-	request, err := http.NewRequest(http.MethodGet, address, nil)
-	if err != nil {
-		return nil, err
-	}
-	request.Header.Set("Icy-MetaData", "1")
-	response, err := client.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return nil, fmt.Errorf("HTTP %d", response.StatusCode)
-	}
-	return response.Header, nil
+	result, err := probeStationStream(&http.Client{Timeout: stationProbeTimeout}, address)
+	return result.Header, err
 }
 
 func proposedStationGenre(declared string, stations []radio.Station) string {

@@ -17,56 +17,20 @@ func Match(criteria Criteria) []Station {
 	var matches []Station
 
 	for _, station := range Stations {
-
-		if !matchesAny(
-			[]string{station.Genre},
-			criteria.Genres,
-		) {
-			continue
+		if criteria.Matches(station) {
+			matches = append(matches, station)
 		}
-
-		if !matchesAny(
-			station.Tags,
-			criteria.Tags,
-		) {
-			continue
-		}
-
-		if !matchesAny(
-			station.Moods,
-			criteria.Moods,
-		) {
-			continue
-		}
-
-		if !matchesAny(
-			station.Contexts,
-			criteria.Contexts,
-		) {
-			continue
-		}
-
-		if criteria.MinEnergy > 0 &&
-			station.Energy < criteria.MinEnergy {
-
-			continue
-		}
-
-		if criteria.MaxEnergy > 0 &&
-			station.Energy > criteria.MaxEnergy {
-
-			continue
-		}
-
-		matches = append(
-			matches,
-			station,
-		)
-
 	}
-
 	return matches
+}
 
+func (criteria Criteria) Matches(station Station) bool {
+	return matchesAny([]string{station.Genre}, criteria.Genres) &&
+		matchesAny(station.Tags, criteria.Tags) &&
+		matchesAny(station.Moods, criteria.Moods) &&
+		matchesAny(station.Contexts, criteria.Contexts) &&
+		(criteria.MinEnergy <= 0 || station.Energy >= criteria.MinEnergy) &&
+		(criteria.MaxEnergy <= 0 || station.Energy <= criteria.MaxEnergy)
 }
 
 func matchesAny(

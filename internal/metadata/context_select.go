@@ -49,8 +49,9 @@ func SelectReleaseContext(
 	selected := candidates[0]
 
 	return ReleaseContext{
-		Title: selected.GroupTitle,
-		Date:  selected.GroupFirstReleaseDate,
+		Title:    selected.GroupTitle,
+		Date:     selected.GroupFirstReleaseDate,
+		Provider: selected.Provider,
 	}, true
 
 }

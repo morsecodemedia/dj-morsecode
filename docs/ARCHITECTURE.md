@@ -193,7 +193,7 @@ Normal programmed picks, Keep Cookin’, and automatic rotation use the same cri
 
 The IPC client reads command replies and events from one buffered connection. Request IDs associate replies with commands, and socket deadlines bound stalled requests. Each application launch creates a private temporary IPC socket and manages its own mpv process.
 
-A tune keeps its ordered endpoints under one station ID. Startup timeout, confirmed-stream recovery, and session failover are described under [Stream Failure Recovery](#stream-failure-recovery). The Inspector shows the current playback sample and recent endpoint events. Station Health derives warnings from durable tune outcomes independently of the session’s failed-station exclusions.
+A tune keeps its ordered endpoints under one station ID. Startup timeout, confirmed-stream recovery, and session failover are described under [Stream Failure Recovery](#stream-failure-recovery). The Inspector shows the current playback sample and recent endpoint events. Station Health derives warnings from durable tune outcomes independently of the session’s failed-station exclusions. Normal programmed selection defers stations during the 30-minute period after a flagged failure and can fall back to them when no other station fits.
 
 ## Source-Media Playback
 
@@ -263,7 +263,7 @@ The `library.MediaCatalog` scans one configured folder recursively for supported
 
 The application owns a persistent queue of upcoming local tracks, curated media, Navidrome tracks, and podcast episodes. mpv loads one requested item at a time. When mpv is idle, a matching EOF advances the queue, and an item that fails to start or ends in error moves to a durable retry list with a reason. Stop, station changes, and events for superseded entries leave upcoming items available for a later explicit start.
 
-The podcast provider reads RSS audio enclosures and publisher transcript links. Episode identity is scoped to the feed URL and episode GUID. A playback position is saved against source identity after a matching mpv playback sample. A resume action loads the original source and seeks after confirmation. Podcast transcripts are fetched on demand and timed cues follow the playback snapshot.
+The podcast provider reads RSS audio enclosures and publisher transcript links. Episode identity is scoped to the feed URL and episode GUID. A playback position is saved against source identity after a matching mpv playback sample. A resume action loads the original source and seeks after confirmation. Podcast transcripts and publisher chapter JSON are fetched on demand. Timed transcript cues can be searched and used as seek targets. Local M4B audiobooks use mpv’s embedded chapter list. Podcasts and audiobooks share the saved playback speed and use normal speed for music and radio.
 
 ## Listening History
 
@@ -793,6 +793,9 @@ Config files live under the operating system’s user config directory, in `dj-m
 | `media-queue.json` | Upcoming finite media in playback order and skipped items with their failure reasons. Loading the queue after restart leaves playback idle. |
 | `media-progress.json` | Saved positions for longer finite media keyed by stable source identity. |
 | `podcasts.json` | Followed RSS feed URLs and display names. |
+| `episode-status.json` | Podcast episode status and last activity by stable source identity. |
+| `spoken-speed.json` | Playback speed preset for podcasts and audiobooks. |
+| OS user cache under `dj-morsecode/podcast-feeds.json` | Most recently fetched episode lists for New Episodes. |
 | OS user cache under `dj-morsecode/local-index.json` | Local music tags keyed by path, file size, and modification time. |
 | `last-session.json` | Last confirmed station that matched its programmed intent, with the intent and its current energy criteria. Resume is a Home action that revalidates the station against the current catalog. |
 | `lyrics/` | User-managed LRC files. `DJ_MORSECODE_LRC_DIR` can point to a different directory. |

@@ -14,8 +14,14 @@ func (m model) updateKey(
 ) (tea.Model, tea.Cmd) {
 
 	key := msg.String()
+	if m.Directory.Open {
+		return m.updateDirectoryKey(msg)
+	}
+	if m.Chapters.Open {
+		return m.updateChapterKey(key), nil
+	}
 	if m.Transcript.Open {
-		return m.updateTranscriptKey(key), nil
+		return m.updateTranscriptKey(msg), nil
 	}
 	if m.Podcasts.Open {
 		return m.updatePodcasts(msg)

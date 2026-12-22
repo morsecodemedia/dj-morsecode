@@ -233,7 +233,7 @@ Set `DJ_RADIO_CODEC` and/or `DJ_RADIO_BITRATE` (in kbps) at launch to prefer a l
 
 Run `go run ./cmd/dj audit-stations [STATION_ID]` to check HTTP reachability for configured primary and backup URLs. It reports redirect destinations, HTTP statuses, and failures. The audit checks response headers and flags station IDs that share a configured URL or a reachable redirect destination. Review these matches before editing the catalog. Add `--audio` before a station ID to also check each of that station’s endpoints with a time-limited, silent mpv probe. The report lists HTTP reachability and audio verification separately.
 
-Search [Radio Browser](https://docs.radio-browser.info/) with `go run ./cmd/dj find-station name "KEXP"`. Use `genre` or `country` in place of `name` for other searches. Choose a result to review in Assisted Station Import.
+Search [Radio Browser](https://docs.radio-browser.info/) with `go run ./cmd/dj find-station name "KEXP"`. Use `genre` or `country` in place of `name` for other searches. Choose a result to review in Assisted Station Import. In the terminal app, press `t`, then `b` for Radio Browser. Tab switches the search field, Enter previews a result, and `s` saves a reviewed station while playback continues.
 
 ### Assisted Station Import
 
@@ -263,7 +263,7 @@ Press `d` on a highlighted station in the picker, or `c` then `d` while a statio
 
 DJ MorseCode plays local audio and curated YouTube media through mpv. Both appear in listening history and can be replayed from an entry’s details. YouTube playback is audio-only.
 
-Set `DJ_MORSECODE_MUSIC_DIR` to one music folder before launch. Open **Local music** from Home or press `t`, then `l`. The picker lists supported files in that folder and its subfolders. Press `/` to search paths, artists, albums, and titles. Tag search uses `ffprobe` when installed. The cached index appears while files are checked in the background. Press `r` for a full rescan and Enter to play. Press `A` to queue the selected album or `F` to queue the selected file’s folder. Groups use disc and track numbers when available, with path order as the fallback. Local playback uses embedded artist and title metadata when available and falls back to the filename for the title.
+Set `DJ_MORSECODE_MUSIC_DIR` to one music folder before launch. Open **Local music** from Home or press `t`, then `l`. The picker lists supported files in that folder and its subfolders. Press `/` to search paths, artists, albums, and titles. Tag search uses `ffprobe` when installed. The cached index appears while files are checked in the background. Press `r` for a full rescan and Enter to play. The local folder also supports M4B audiobooks. Press `p` on a book with a saved position to resume, or press `e`, then `h` while it plays to browse and jump to embedded chapters. Press `A` to queue the selected album or `F` to queue the selected file’s folder. Groups use disc and track numbers when available, with path order as the fallback. Local playback uses embedded artist and title metadata when available and falls back to the filename for the title.
 
 Press `a` in the local or YouTube picker to queue the highlighted item. Open **Media queue** from Home or press `t`, then `q`. Press Enter to start the queue, `[` or `]` to move a highlighted item, and `d` to remove it. The next available item plays when finite media ends. Stop returns Home and retains the upcoming queue. The queue restores in order on the next launch and starts when you select it and press Enter. From the queue, press Tab to see skipped items and why they failed. Press `r` to return a selected item to the upcoming queue or `d` to remove it.
 
@@ -273,9 +273,13 @@ While finite media is playing, press `c`, then Left to skip back 15 seconds or R
 
 ### Podcasts
 
-Choose **Podcasts** on Home or press `t`, then `p`. Press `f` to follow a show by its RSS URL, Enter to open its episodes, and `a` to queue an episode. In an episode list, pressing Enter starts from the beginning and `p` resumes a saved position. Press `r` to refresh the feed or `d` on a show to unfollow it.
+Choose **Podcasts** on Home or press `t`, then `p`. Press `f` to follow a show by its RSS URL, Enter to open its episodes, and `a` to queue an episode. In an episode list, pressing Enter starts from the beginning and `p` resumes a saved position. Press `r` to refresh the feed or `d` on a show to unfollow it. Episodes show a saved status of Unplayed, In progress, or Finished. Playback sets In progress and natural completion sets Finished. Press `m` to cycle the status manually.
 
-During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, Podcast Namespace JSON, and plain text. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript.
+Press `n` in the show list for New Episodes. The view shows dated, unfinished episodes newest first, with cached results available while followed feeds refresh. Home offers to resume the latest unfinished episode with a saved position. Playback starts when you select it.
+
+While a podcast or M4B audiobook plays, press `e`, then `s` to cycle the saved speed through 1×, 1.25×, 1.5×, 1.75×, and 2×. Press `e`, then `h` for chapters. Highlight a chapter and press Enter to jump to it.
+
+During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, Podcast Namespace JSON, and plain text. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript. Press `/` to search, `n` or `N` to move through matches, or Enter to jump to a timed result.
 
 ## Autonomous Sessions
 
@@ -308,7 +312,7 @@ Failed tune attempts are not added to listening history.
 
 ## Station Health
 
-Open Station Health with `i`, then `s`. A station appears after five consecutive failed tune attempts. The view shows the failure count and the latest failure time. A confirmed tune clears the warning, and flagged stations remain available to tune. Highlight a station to see its three latest outcomes and press Enter to retry it.
+Open Station Health with `i`, then `s`. A station appears after five consecutive failed tune attempts. The view shows the failure count and the latest failure time. A confirmed tune clears the warning. Programmed selection first tries other eligible stations for 30 minutes after a flagged station’s most recent failure. Manual tuning remains available, and the cooldown is shown in Station Health. Highlight a station to see its three latest outcomes and press Enter to retry it.
 
 Press `r` on a flagged station to enter a replacement primary URL. Enter checks the HTTP response. Review the result, then press Enter again to save or Esc to discard. The replacement keeps the station ID, favorites, history, and backup endpoints. Retry to confirm playback and clear the warning.
 

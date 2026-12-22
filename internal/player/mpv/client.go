@@ -356,3 +356,16 @@ func (c *Client) Seek(offset time.Duration, absolute bool) error {
 	_, err := c.request("seek", offset.Seconds(), mode)
 	return err
 }
+
+type Chapter struct {
+	Title string
+	Time  float64
+}
+
+func (c *Client) Chapters() ([]Chapter, error) {
+	return getProperty[[]Chapter](c, "chapter-list")
+}
+
+func (c *Client) SetSpeed(speed float64) error {
+	return c.setProperty("speed", speed)
+}

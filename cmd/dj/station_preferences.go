@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
@@ -103,7 +104,7 @@ func weightedStation(candidates []radio.Station, weightFor func(radio.Station) i
 func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (radio.Station, []string, bool) {
 	const recent = 3
 	var preferences stationPreferences
-	station, limit, ok := radio.ChooseWithRecency(intent.Criteria, m.StationHistory, radio.ChooseOptions{
+	options := radio.ChooseOptions{
 		AllowCurrent: m.CurrentStationID == "", RecentLimit: recent, ExcludeIDs: exclude,
 		Chooser: func(candidates []radio.Station) (radio.Station, bool) {
 			if preferences.qualified == nil {
@@ -118,11 +119,30 @@ func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (r
 				return weight
 			}, rand.IntN)
 		},
-	})
+	}
+	var cooling []string
+	for _, warning := range m.stationHealthWarnings() {
+		if warning.CoolingDown(time.Now()) {
+			cooling = append(cooling, warning.StationID)
+		}
+	}
+	options.ExcludeIDs = append(slices.Clone(exclude), cooling...)
+	station, limit, ok := radio.ChooseWithRecency(intent.Criteria, m.StationHistory, options)
+	bypassed := ok && len(cooling) > 0
+	if !ok && len(cooling) > 0 {
+		options.ExcludeIDs = exclude
+		station, limit, ok = radio.ChooseWithRecency(intent.Criteria, m.StationHistory, options)
+	}
 	if !ok {
 		return radio.Station{}, nil, false
 	}
 	reasons := matchedCriteria(intent, station)
+	if bypassed {
+		reasons = append(reasons, "Stations with recent repeated tune failures were deferred.")
+	}
+	if slices.Contains(cooling, station.ID) {
+		reasons = append(reasons, "No other eligible station was available during the cooldown.")
+	}
 	switch {
 	case m.StationHistory.ContainsRecent(station.ID, recent):
 		reasons = append(reasons, fmt.Sprintf("Eligible choices required relaxing the recent-station window to %d.", limit))

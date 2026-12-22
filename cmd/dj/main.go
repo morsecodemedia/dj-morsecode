@@ -20,6 +20,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
 	"github.com/morsecodemedia/dj-morsecode/internal/player/mpv"
+	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
@@ -143,10 +144,19 @@ type model struct {
 	SkippedMedia            []skippedMedia
 	SkippedQueueOpen        bool
 	PlayingFromQueue        bool
+	Directory               stationDirectory
+	EpisodeCachePath        string
+	EpisodeCache            map[string]podcast.Feed
+	EpisodeStatusPath       string
+	EpisodeRecords          map[string]episodeRecord
 	PodcastPath             string
 	PodcastSubscriptions    []podcastSubscription
 	Podcasts                podcastView
 	Transcript              transcriptView
+	Chapters                chapterView
+	SpokenSpeedPath         string
+	SpokenSpeed             float64
+	AppliedSpeed            float64
 	MediaProgressPath       string
 	MediaPositions          map[string]time.Duration
 	MediaProgressAt         time.Time
@@ -435,11 +445,14 @@ func (m model) footerText() string {
 
 	case controls.ModeTune:
 
-		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • p podcasts • q queue • esc cancel"
+		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • p podcasts • b radio directory • q queue • esc cancel"
 
 	case controls.ModeEnhancements:
+		if m.SourceMedia.Kind == source.MediaAudiobook {
+			return fmt.Sprintf("ENHANCEMENTS • h chapters • s speed %g× • esc back", m.spokenSpeed())
+		}
 		if m.SourceMedia.Ref.Source.Kind == source.KindPodcast {
-			return "ENHANCEMENTS • p transcript • esc back"
+			return fmt.Sprintf("ENHANCEMENTS • p transcript • h chapters • s speed %g× • esc back", m.spokenSpeed())
 		}
 
 		return "ENHANCEMENTS • l lyrics • t track context • r related tracks\nb save track • esc cancel"
@@ -541,8 +554,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case repairProbeMsg:
 		return m.updateRepairProbe(msg), nil
 
+	case directoryMsg:
+		return m.updateDirectoryResult(msg), nil
+	case episodeCacheMsg:
+		return m.updateEpisodeCache(msg), nil
 	case podcastFeedMsg:
 		return m.updatePodcastFeed(msg), nil
+	case chaptersMsg:
+		return m.updateChapters(msg), nil
 	case transcriptMsg:
 		return m.updateTranscript(msg), nil
 	case libraryItemsMsg:
@@ -573,6 +592,12 @@ func (m model) View() string {
 }
 
 func (m model) renderView() string {
+	if m.Directory.Open {
+		return m.renderStationDirectory()
+	}
+	if m.Chapters.Open {
+		return m.renderChapters()
+	}
 	if m.Transcript.Open {
 		return m.renderTranscript()
 	}
@@ -919,12 +944,15 @@ func runDJ(catalogStatus string) error {
 	queuePath, queue, queueErr := openQueueState()
 	progressPath, positions, progressErr := openMediaProgress()
 	podcastPath, podcasts, podcastErr := openPodcastSubscriptions()
+	episodePath, episodeRecords, episodeErr := openEpisodeStatus()
+	episodeCachePath, episodeCache, cacheErr := openEpisodeCache()
+	speedPath, speed, speedErr := openSpokenSpeed()
 	remoteLibrary, closeRemote, remoteErr := navidrome.Open(os.Getenv("DJ_MORSECODE_NAVIDROME_URL"), os.Getenv("DJ_MORSECODE_NAVIDROME_API_KEY"))
 	if closeRemote != nil {
 		defer closeRemote()
 	}
 	streamPreference, streamPreferenceErr := radio.ParseStreamPreference(os.Getenv("DJ_RADIO_CODEC"), os.Getenv("DJ_RADIO_BITRATE"))
-	for _, err := range []error{pinnedErr, sessionErr, queueErr, progressErr, podcastErr, remoteErr, streamPreferenceErr} {
+	for _, err := range []error{pinnedErr, sessionErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, remoteErr, streamPreferenceErr} {
 		if err != nil {
 			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
 		}
@@ -933,6 +961,12 @@ func runDJ(catalogStatus string) error {
 		MediaQueuePath:       queuePath,
 		MediaProgressPath:    progressPath,
 		PodcastPath:          podcastPath,
+		EpisodeStatusPath:    episodePath,
+		EpisodeCachePath:     episodeCachePath,
+		EpisodeCache:         episodeCache,
+		SpokenSpeedPath:      speedPath,
+		SpokenSpeed:          speed,
+		EpisodeRecords:       episodeRecords,
 		PodcastSubscriptions: podcasts,
 		MediaPositions:       positions,
 		Navidrome:            remoteLibrary,

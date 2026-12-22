@@ -204,7 +204,10 @@ func mediaRows(items []source.MediaItem, selected, count int, numbered bool) []s
 	return rows
 }
 
-func (m model) confirmMedia(item source.MediaItem) {
+func (m *model) confirmMedia(item source.MediaItem) {
+	if item.Ref.Source.Kind == source.KindPodcast {
+		m.setEpisodeStatus(item, episodeStarted)
+	}
 	if m.ObservationService != nil {
 		m.ObservationService.ResetMedia()
 	}
@@ -239,6 +242,9 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 	case "eof":
 		if end.Played || !pending {
 			m = m.storeMediaPosition(item, 0)
+			if item.Ref.Source.Kind == source.KindPodcast {
+				m.setEpisodeStatus(item, episodeFinished)
+			}
 		}
 		m = m.playNextQueuedMedia()
 	case "error":

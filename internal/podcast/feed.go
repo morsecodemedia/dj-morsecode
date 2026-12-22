@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strings"
 	"time"
@@ -76,10 +77,16 @@ func ReadFeed(ctx context.Context, address string) (Feed, error) {
 			Items []struct {
 				Title     string `xml:"title"`
 				GUID      string `xml:"guid"`
+				Published string `xml:"pubDate"`
 				Enclosure struct {
 					URL  string `xml:"url,attr"`
 					Type string `xml:"type,attr"`
 				} `xml:"enclosure"`
+				Chapters struct {
+					XMLName xml.Name
+					URL     string `xml:"url,attr"`
+					Type    string `xml:"type,attr"`
+				} `xml:"chapters"`
 				Transcripts []struct {
 					XMLName xml.Name
 					URL     string `xml:"url,attr"`
@@ -108,9 +115,15 @@ func ReadFeed(ctx context.Context, address string) (Feed, error) {
 			continue
 		}
 		seen[id] = true
-		item := source.MediaItem{Kind: source.MediaEpisode, Artist: feed.Title, Title: title, Ref: source.ItemRef{
+		published, _ := mail.ParseDate(strings.TrimSpace(entry.Published))
+		item := source.MediaItem{PublishedAt: published.UTC(), Kind: source.MediaEpisode, Artist: feed.Title, Title: title, Ref: source.ItemRef{
 			Source: source.Source{Kind: source.KindPodcast, URI: feed.URL}, ID: id, URI: audio.String(), Name: title,
 		}}
+		if entry.Chapters.XMLName.Space == namespace && (entry.Chapters.Type == "" || strings.EqualFold(entry.Chapters.Type, "application/json+chapters")) {
+			if link, err := WebURL(entry.Chapters.URL, base); err == nil {
+				item.ChaptersURL = link.String()
+			}
+		}
 		best := 0
 		for _, candidate := range entry.Transcripts {
 			if candidate.XMLName.Space != namespace {

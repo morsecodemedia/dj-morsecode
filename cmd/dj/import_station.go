@@ -25,23 +25,27 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 	return reviewStationImport(rawURL, rawHomepage, bufio.NewScanner(input), out, nil)
 }
 
-func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out io.Writer, result *directoryStation) error {
+type stationImportDraft struct {
+	Proposal   radio.StationProposal
+	Evidence   map[string][]radio.FieldEvidence
+	Vocabulary map[string][]string
+}
+
+func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *directoryStation) (stationImportDraft, error) {
 	stream, err := radio.ParseStreamURL(strings.TrimSpace(rawURL))
 	if err != nil {
-		return err
+		return stationImportDraft{}, err
 	}
 	address := stream.String()
 	catalog, err := radio.OpenUserCatalog()
 	if err != nil {
-		return fmt.Errorf("open station catalog: %w", err)
+		return stationImportDraft{}, fmt.Errorf("open station catalog: %w", err)
 	}
 
 	stations := catalog.Stations()
-	ids := make(map[string]bool, len(stations))
 	for _, station := range stations {
-		ids[station.ID] = true
 		if existing, err := radio.ParseStreamURL(station.StreamURL); err == nil && existing.String() == address {
-			return fmt.Errorf("stream is already in the catalog as %q (%s)", station.Name, station.ID)
+			return stationImportDraft{}, fmt.Errorf("stream is already in the catalog as %q (%s)", station.Name, station.ID)
 		}
 	}
 
@@ -83,7 +87,7 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 	if rawHomepage != "" {
 		homepage, err := radio.ParseStreamURL(rawHomepage)
 		if err != nil {
-			return fmt.Errorf("homepage: %w", err)
+			return stationImportDraft{}, fmt.Errorf("homepage: %w", err)
 		}
 		proposal.Homepage = homepage.String()
 		page, err := inspectStationHomepage(proposal.Homepage)
@@ -155,6 +159,26 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 			fmt.Fprintf(out, "Classifier unavailable (%q). Review the existing proposals.\n", err.Error())
 		}
 	}
+	return stationImportDraft{Proposal: proposal, Evidence: evidenceByField, Vocabulary: map[string][]string{"tags": tags, "moods": moods, "contexts": contexts, "genre": genres}}, nil
+}
+
+func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out io.Writer, result *directoryStation) error {
+	draft, err := prepareStationImport(rawURL, rawHomepage, out, result)
+	if err != nil {
+		return err
+	}
+	proposal := draft.Proposal
+	tags, moods, contexts := draft.Vocabulary["tags"], draft.Vocabulary["moods"], draft.Vocabulary["contexts"]
+	evidenceByField := draft.Evidence
+	catalog, err := radio.OpenUserCatalog()
+	if err != nil {
+		return err
+	}
+	stations := catalog.Stations()
+	ids := make(map[string]bool, len(stations))
+	for _, station := range stations {
+		ids[station.ID] = true
+	}
 	fields := []struct {
 		name string
 		get  func() []string
@@ -212,19 +236,11 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 		case "":
 			return nil
 		case "s":
-			station := radio.Station{
-				ID:           nextStationID(proposal.Name, ids),
-				Name:         proposal.Name,
-				StreamURL:    proposal.StreamURL,
-				Genre:        proposal.Genre,
-				ImportedFrom: proposal.Source.URI,
-				Homepage:     proposal.Homepage, Tags: proposal.Tags, Moods: proposal.Moods,
-				Contexts: proposal.Contexts, Energy: proposal.Energy, ClassificationEvidence: reviewed,
-			}
-			if err := catalog.Add([]radio.Station{station}); err != nil {
+			station, path, err := saveStationProposal(proposal, reviewed)
+			if err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "Saved %q to %s. Launch DJ MorseCode to tune it.\n", station.Name, catalog.Path())
+			fmt.Fprintf(out, "Saved %q to %s. Launch DJ MorseCode to tune it.\n", station.Name, path)
 			return nil
 		case "y":
 			fmt.Fprintln(out, "Energy 1–5 (Enter keeps, - clears)")
@@ -355,4 +371,22 @@ func matchedFieldEvidence(values []string, evidence []stationEvidence) []radio.F
 		}
 	}
 	return result
+}
+
+func saveStationProposal(proposal radio.StationProposal, reviewed map[string][]radio.FieldEvidence) (radio.Station, string, error) {
+	catalog, err := radio.OpenUserCatalog()
+	if err != nil {
+		return radio.Station{}, "", err
+	}
+	existing := catalog.Stations()
+	ids := make(map[string]bool, len(existing))
+	for _, station := range existing {
+		ids[station.ID] = true
+	}
+	station := radio.Station{
+		ID: nextStationID(proposal.Name, ids), Name: proposal.Name, StreamURL: proposal.StreamURL,
+		Genre: proposal.Genre, ImportedFrom: proposal.Source.URI, Homepage: proposal.Homepage,
+		Tags: proposal.Tags, Moods: proposal.Moods, Contexts: proposal.Contexts, Energy: proposal.Energy, ClassificationEvidence: reviewed,
+	}
+	return station, catalog.Path(), catalog.Add([]radio.Station{station})
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -13,14 +14,17 @@ import (
 )
 
 type transcriptView struct {
-	Open    bool
-	Follow  bool
-	Offset  int
-	Request uint64
-	RootID  int64
-	Cancel  context.CancelFunc
-	Data    podcast.Transcript
-	Status  string
+	Open         bool
+	Follow       bool
+	Offset       int
+	Request      uint64
+	RootID       int64
+	Cancel       context.CancelFunc
+	Data         podcast.Transcript
+	Status       string
+	Searching    bool
+	Draft, Query string
+	Match        int
 }
 
 type transcriptMsg struct {
@@ -67,7 +71,7 @@ func (m model) updateTranscript(msg transcriptMsg) model {
 	return m
 }
 
-func (m model) transcriptRows() ([]string, int) {
+func (m model) transcriptRows() ([]string, int, []int, []int) {
 	view := m.Transcript
 	active := -1
 	if view.Data.Timed {
@@ -79,8 +83,16 @@ func (m model) transcriptRows() ([]string, int) {
 	}
 	var rows []string
 	activeRow := 0
+	var matchRows, matchCues []int
 	for i, cue := range view.Data.Cues {
 		label := ui.PlainLine(cue.Text)
+		if view.Query != "" && strings.Contains(strings.ToLower(label), strings.ToLower(view.Query)) {
+			if view.Match == len(matchRows) {
+				label = "◆ " + label
+			}
+			matchRows = append(matchRows, len(rows))
+			matchCues = append(matchCues, i)
+		}
 		if view.Data.Timed {
 			label = cue.Start.Truncate(time.Second).String() + "  " + label
 		}
@@ -90,12 +102,55 @@ func (m model) transcriptRows() ([]string, int) {
 		}
 		rows = append(rows, strings.Split(ansi.Hardwrap(label, max(1, width), false), "\n")...)
 	}
-	return rows, activeRow
+	return rows, activeRow, matchRows, matchCues
 }
 
-func (m model) updateTranscriptKey(key string) model {
+func (m model) updateTranscriptKey(msg tea.KeyMsg) model {
 	view := &m.Transcript
+	key := msg.String()
+	if view.Searching {
+		switch key {
+		case "esc":
+			view.Searching = false
+		case "enter":
+			view.Query = strings.TrimSpace(view.Draft)
+			view.Searching, view.Follow, view.Match = false, false, 0
+			_, _, matches, _ := m.transcriptRows()
+			if len(matches) > 0 {
+				view.Offset = matches[0]
+			}
+		default:
+			view.Draft = editLine(view.Draft, msg)
+		}
+		return m
+	}
 	switch key {
+	case "/":
+		view.Searching = true
+		view.Draft = view.Query
+	case "n", "N", "enter":
+		_, _, rows, cues := m.transcriptRows()
+		if len(rows) == 0 {
+			return m
+		}
+		if key == "enter" {
+			if view.Data.Timed {
+				if err := m.seekToMediaPosition(view.Data.Cues[cues[view.Match]].Start); err != nil {
+					view.Status = err.Error()
+				} else {
+					view.Status = ""
+					view.Follow = true
+				}
+			}
+		} else {
+			step := 1
+			if key == "N" {
+				step = -1
+			}
+			view.Match = (view.Match + len(rows) + step) % len(rows)
+			view.Offset = rows[view.Match]
+			view.Follow = false
+		}
 	case "esc", "p":
 		if view.Cancel != nil {
 			view.Cancel()
@@ -105,7 +160,7 @@ func (m model) updateTranscriptKey(key string) model {
 	case "f":
 		view.Follow = view.Data.Timed
 	case "up", "k", "down", "j":
-		rows, active := m.transcriptRows()
+		rows, active, _, _ := m.transcriptRows()
 		if view.Follow {
 			view.Offset = active
 			view.Follow = false
@@ -120,7 +175,7 @@ func (m model) updateTranscriptKey(key string) model {
 }
 
 func (m model) renderTranscript() string {
-	rows, active := m.transcriptRows()
+	rows, active, matches, _ := m.transcriptRows()
 	offset := m.Transcript.Offset
 	if m.Transcript.Follow {
 		offset = active
@@ -130,9 +185,19 @@ func (m model) renderTranscript() string {
 	if m.Transcript.Status != "" {
 		rows = append(rows, m.Transcript.Status)
 	}
-	footer := "↑/↓ scroll • esc back"
+	footer := "/ search • ↑/↓ scroll • esc back"
 	if m.Transcript.Data.Timed {
-		footer = "↑/↓ scroll • f follow playback • esc back"
+		footer = "/ search • f follow • ↑/↓ scroll • esc back"
+	}
+	if m.Transcript.Searching {
+		rows = append([]string{"Search  " + m.Transcript.Draft + "▏"}, rows...)
+		footer = "enter find • esc cancel"
+	} else if m.Transcript.Query != "" {
+		rows = append([]string{fmt.Sprintf("%d matches for %q", len(matches), m.Transcript.Query)}, rows...)
+		footer = "n next • N previous • / search • esc back"
+		if m.Transcript.Data.Timed {
+			footer = "n next • N previous • enter seek • / search • esc back"
+		}
 	}
 	return ui.RenderInfoList("PUBLISHER TRANSCRIPT", rows, m.Width, footer)
 }

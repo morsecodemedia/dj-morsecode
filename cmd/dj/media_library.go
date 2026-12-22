@@ -173,11 +173,23 @@ func (m model) updateLocalLibrary(msg tea.KeyMsg) model {
 		p.Index = max(0, p.Index-1)
 	case "down", "j":
 		p.Index = min(p.Index+1, max(0, len(items)-1))
-	case "a", "A", "F", "enter":
+	case "a", "A", "F", "enter", "p":
 		if p.Index >= len(items) {
 			return m
 		}
 		item := items[p.Index]
+		if msg.String() == "p" {
+			if item.Kind != source.MediaAudiobook {
+				return m
+			}
+			next, started := m.resumeMedia(item)
+			if started {
+				next.LibraryPicker.Open = false
+			} else {
+				next.LibraryPicker.Status = next.PlaybackStatus
+			}
+			return next
+		}
 		if (p.Remote || p.Matches) && (msg.String() == "A" || msg.String() == "F") {
 			return m
 		}
@@ -220,6 +232,14 @@ func (m model) renderLocalLibrary() string {
 			}
 		}
 	}
+	for index, item := range labels {
+		if item.Kind == source.MediaAudiobook {
+			labels[index].Ref.Name += " • audiobook"
+			if position := m.mediaPosition(item); position > 0 {
+				labels[index].Ref.Name += " • " + position.String()
+			}
+		}
+	}
 	rows := mediaRows(labels, p.Index, max(1, m.infoListRows()-2), false)
 	if p.Status != "" {
 		rows = append(rows, p.Status)
@@ -229,7 +249,7 @@ func (m model) renderLocalLibrary() string {
 	if p.Searching || p.Query != "" {
 		rows = append([]string{"Search  " + p.Query}, rows...)
 	}
-	footer := "/ search • enter play • a track • A album • F folder • r rescan • esc back"
+	footer := "/ search • enter play • a track • A album • F folder • p resume book • r rescan • esc back"
 	if p.Searching {
 		footer = "enter done • ctrl+u clear • esc back to list"
 	}

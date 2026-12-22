@@ -62,6 +62,9 @@ func (m model) availableHomeItems() []homeItem {
 		items = append(items, homeItem{Label: "Local music", Action: controls.ActionOpenLocalMusic})
 	}
 	items = append(items, homeItem{Label: "Podcasts", Action: controls.ActionOpenPodcasts})
+	if episode := m.unfinishedEpisode(); episode.Valid() {
+		items = append([]homeItem{{Label: "Resume " + episode.Ref.Name + " · " + m.mediaPosition(episode).String(), Action: controls.ActionResumeEpisode}}, items...)
+	}
 	if m.Navidrome != nil {
 		items = append(items, homeItem{Label: "Navidrome", Action: controls.ActionOpenNavidrome})
 	}

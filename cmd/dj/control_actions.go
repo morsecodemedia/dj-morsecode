@@ -114,8 +114,17 @@ func (m model) applyControlAction(
 
 		return m, nil
 
+	case controls.ActionResumeEpisode:
+		next, _ := m.resumeMedia(m.unfinishedEpisode())
+		return next, nil
+	case controls.ActionStationDirectory:
+		return m.openStationDirectory(), nil
 	case controls.ActionOpenPodcasts:
 		return m.openPodcasts()
+	case controls.ActionOpenChapters:
+		return m.openChapters()
+	case controls.ActionSpokenSpeed:
+		return m.cycleSpokenSpeed(), nil
 	case controls.ActionOpenTranscript:
 		return m.openTranscript()
 	case controls.ActionOpenNavidrome:

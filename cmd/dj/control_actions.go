@@ -77,6 +77,8 @@ func (m model) applyControlAction(
 
 		m = m.leaveCommandMode()
 		m.StationPickerOpen = true
+		m.StationSearch = ""
+		m.EditingStationSearch = false
 		m.FavoriteStationsOnly = action == controls.ActionOpenFavoriteStations
 		m.HiddenStationsOnly = action == controls.ActionOpenHiddenStations
 		m.StationIndex = 0

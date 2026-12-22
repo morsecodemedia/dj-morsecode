@@ -92,6 +92,8 @@ type model struct {
 	CommandMode             controls.Mode
 	HomeIndex               int
 	StationPickerOpen       bool
+	StationSearch           string
+	EditingStationSearch    bool
 	HiddenStationsOnly      bool
 	HiddenStations          *radio.StationMarks
 	HiddenStationsError     error
@@ -113,6 +115,8 @@ type model struct {
 	ListeningHistoryOffset  int
 	ObservationHistoryOpen  bool
 	StationHealthOpen       bool
+	StationRepair           stationRepair
+	StationRepairRequest    uint64
 	StationHealthIndex      int
 	VibePickerOpen          bool
 	MoodPickerOpen          bool
@@ -133,7 +137,11 @@ type model struct {
 	PlaybackStatus          string
 	PlayingEntryID          int64
 	PendingNavigation       *radio.History
-	PendingEndpoints        []string
+	StationEndpoints        []string
+	StationEndpoint         string
+	StationIdleSince        time.Time
+	RecoveringStation       bool
+	EndpointEvents          []string
 	PendingEnergy           int
 	LastStationConfirmedAt  time.Time
 	PendingEntryID          int64
@@ -488,6 +496,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case contextMsg:
 		return m.updateContext(msg)
 
+	case repairProbeMsg:
+		return m.updateRepairProbe(msg), nil
+
 	case relatedTracksMsg:
 		if m.RelatedTracks.Open && m.RelatedTracks.RequestID == msg.RequestID {
 			m.RelatedTracks.Loading = false
@@ -578,6 +589,9 @@ func (m model) View() string {
 		return m.renderListeningHistory()
 	}
 
+	if m.StationRepair.Catalog != nil {
+		return m.renderStationRepair()
+	}
 	if m.StationHealthOpen {
 		return m.renderStationHealth()
 	}

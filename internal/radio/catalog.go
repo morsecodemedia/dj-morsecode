@@ -28,7 +28,7 @@ func OpenUserCatalog() (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	return LoadCatalog(filepath.Join(dir, "dj-morsecode", "stations.json"), Stations)
+	return LoadCatalog(filepath.Join(dir, "dj-morsecode", "stations.json"), builtinStations)
 }
 
 func LoadCatalog(path string, builtins []Station) (*Catalog, error) {
@@ -160,6 +160,49 @@ func (c *Catalog) Add(stations []Station) error {
 		return err
 	}
 	c.stations = append(c.stations, stations...)
+	return nil
+}
+
+// ReplaceStationStream changes only the primary URL, preserving catalog identity and override fields.
+func (c *Catalog) ReplaceStationStream(id, address string) error {
+	parsed, err := ParseStreamURL(address)
+	if err != nil {
+		return err
+	}
+	index := slices.IndexFunc(c.stations, func(station Station) bool { return station.ID == id })
+	if index < 0 {
+		return fmt.Errorf("unknown station ID %q", id)
+	}
+	records := slices.Clone(c.overrides)
+	fields := make(map[string]json.RawMessage)
+	idField, _ := json.Marshal(id)
+	recordIndex := len(records)
+	for i, raw := range records {
+		var record map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return err
+		}
+		var existingID string
+		if err := json.Unmarshal(record["id"], &existingID); err == nil && existingID == id {
+			recordIndex, fields = i, record
+			break
+		}
+	}
+	fields["id"] = idField
+	fields["stream_url"], _ = json.Marshal(parsed.String())
+	data, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	if recordIndex == len(records) {
+		records = append(records, data)
+	} else {
+		records[recordIndex] = data
+	}
+	if err := c.saveRecords(records); err != nil {
+		return err
+	}
+	c.stations[index].StreamURL = parsed.String()
 	return nil
 }
 

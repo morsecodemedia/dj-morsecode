@@ -1,5 +1,7 @@
 package radio
 
+import "slices"
+
 type Station struct {
 	ID               string                      `json:"id"`
 	Name             string                      `json:"name"`
@@ -99,7 +101,9 @@ type Station struct {
  *
 **/
 
-var Stations = []Station{
+var Stations = slices.Clone(builtinStations)
+
+var builtinStations = []Station{
 	{
 		ID:        "z100",
 		Name:      "Z100",

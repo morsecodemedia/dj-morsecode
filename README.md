@@ -190,6 +190,8 @@ Adding a station with a new genre automatically makes that genre available to th
 
 The station picker provides direct access to the curated radio catalog.
 
+Press `/` in the station or Favorites picker to filter by station name, genre, or tag. Press Enter to finish typing, then select a result. Press Esc to clear an active filter.
+
 Manual station selection clears any active vibe, mood, or genre intent. From that point DJ MorseCode stays on the station you chose until you make another selection.
 
 ### User Station Catalog
@@ -229,7 +231,7 @@ Stations can list ordered HTTP(S) alternatives in `backup_urls`. DJ MorseCode tr
 
 Set `DJ_RADIO_CODEC` and/or `DJ_RADIO_BITRATE` (in kbps) at launch to prefer a labeled endpoint. The DJ picks a matching codec and the closest labeled bitrate when configured. Ties use catalog order. After that endpoint, fallback continues in the original order.
 
-Run `go run ./cmd/dj audit-stations [STATION_ID]` to check HTTP reachability for configured primary and backup URLs. It reports redirect destinations, HTTP statuses, and failures. The audit checks response headers and leaves Station Health unchanged. Reachability does not verify audio playback.
+Run `go run ./cmd/dj audit-stations [STATION_ID]` to check HTTP reachability for configured primary and backup URLs. It reports redirect destinations, HTTP statuses, and failures. The audit checks response headers and flags station IDs that share a configured URL or a reachable redirect destination. Review these matches before editing the catalog. An HTTP response alone cannot confirm audio playback.
 
 ### Assisted Station Import
 
@@ -286,11 +288,15 @@ DJ MorseCode treats a requested tune as pending until playback is observed. If t
 
 Resolved or redirected stream URLs do not erase the identity of a station DJ MorseCode explicitly requested.
 
+If a confirmed station drops, the DJ waits through a short idle grace period and tries its remaining endpoints. A recovered stream keeps the same station and listening visit. If the backups run out, a programmed session chooses another eligible station. A manually selected station stops after exhausting its own endpoints. Stop and accepted station changes cancel pending recovery.
+
 Failed tune attempts are not added to listening history.
 
 ## Station Health
 
 Open Station Health with `i`, then `s`. A station appears after five consecutive failed tune attempts. The view shows the failure count and the latest failure time. A confirmed tune clears the warning, and flagged stations remain available to tune. Highlight a station to see its three latest outcomes and press Enter to retry it.
+
+Press `r` on a flagged station to enter a replacement primary URL. Enter checks the HTTP response. Review the result, then press Enter again to save or Esc to discard. The replacement keeps the station ID, favorites, history, and backup endpoints. Retry to confirm playback and clear the warning.
 
 Tune outcomes persist across launches in the same local file as listening history. Each accepted tune that remains idle past the grace period contributes one failure. A paused tune gets a fresh grace period on resume.
 
@@ -316,7 +322,7 @@ Radio track entries include the artist, title, and station and use the time the 
 
 ## Playback Inspector and DJ Notes
 
-Open the live inspector with `i`, then `p`. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state.
+Open the live inspector with `i`, then `p`. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state. Recent endpoint events show the requested URL, which endpoint played, and whether a failure happened during startup, active playback, or recovery.
 
 Now Playing can briefly show a note when a confirmed station was last heard at least seven days ago, or when a track has a confidently matched release and year. Both notes share the same eight-second display and 30-minute cooldown.
 

@@ -32,7 +32,7 @@ func (m model) updateTick(
 	}
 	m.sampleRadioListening(snapshot, resolved.Observed)
 	position := m.playbackPosition()
-	if m.shouldRotateStation(time.Now()) {
+	if !snapshot.Paused && !snapshot.IsIdle && m.shouldRotateStation(now) {
 		return m.nextStation(), tick()
 	}
 

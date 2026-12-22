@@ -14,6 +14,23 @@ func (m model) updateKey(
 ) (tea.Model, tea.Cmd) {
 
 	key := msg.String()
+	if m.HelpOpen {
+		switch key {
+		case "esc", "?":
+			m.HelpOpen = false
+		case "up", "k":
+			m.HelpOffset = max(0, m.HelpOffset-1)
+		case "down", "j":
+			m.HelpOffset = min(m.HelpOffset+1, max(0, len(m.keyHelpRows())-m.infoListRows()))
+		}
+		return m, nil
+	}
+	if key == "?" && m.StationRepair.Catalog == nil && !m.EditingStationSearch &&
+		!m.HistorySearchOpen && !m.LibraryPicker.Searching {
+		m.HelpOpen = true
+		m.HelpOffset = 0
+		return m, nil
+	}
 
 	if m.StationRepair.Catalog != nil {
 		return m.updateStationRepair(msg)
@@ -243,7 +260,7 @@ func (m model) updateKey(
 			m.HistoryDetail = nil
 		case "f":
 			artist, title := m.historyRelatedTrack()
-			m = m.saveTrack(artist, title)
+			m = m.saveTrack(artist, title, m.HistoryDetail.Media)
 		case "l":
 			artist, title := m.historyRelatedTrack()
 			return m.openRelatedTracks(artist, title)
@@ -308,6 +325,12 @@ func (m model) updateKey(
 	}
 
 	if m.LibraryPicker.Open {
+		if m.LibraryPicker.Remote && m.LibraryPicker.Searching && key == "enter" {
+			return m.searchNavidrome()
+		}
+		if !m.LibraryPicker.Remote && !m.LibraryPicker.Searching && key == "r" {
+			return m.scanLocalLibrary()
+		}
 		return m.updateLocalLibrary(msg), nil
 	}
 	if m.MediaQueueOpen {

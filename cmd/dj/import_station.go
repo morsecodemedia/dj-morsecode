@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +22,10 @@ func importStation(rawURL string, input io.Reader, out io.Writer) error {
 }
 
 func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out io.Writer) error {
+	return reviewStationImport(rawURL, rawHomepage, bufio.NewScanner(input), out, nil)
+}
+
+func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out io.Writer, result *directoryStation) error {
 	stream, err := radio.ParseStreamURL(strings.TrimSpace(rawURL))
 	if err != nil {
 		return err
@@ -64,6 +70,16 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 		fmt.Fprintf(out, "Stream description %q\n", description)
 	}
 	evidence := []stationEvidence{{"ICY genre", declaredGenre}, {"ICY description", description}}
+	if result != nil {
+		evidence = append(evidence, stationEvidence{"Radio Browser tags", result.Tags})
+		if declaredName == "" && cleanStationName(result.Name) != "" {
+			proposal.Name = cleanStationName(result.Name)
+		}
+		if u, err := radio.ParseStreamURL(rawHomepage); err != nil || u.User != nil {
+			rawHomepage = ""
+		}
+		fmt.Fprintf(out, "Radio Browser station %q (%q)\n", result.Name, result.ID)
+	}
 	if rawHomepage != "" {
 		homepage, err := radio.ParseStreamURL(rawHomepage)
 		if err != nil {
@@ -105,19 +121,34 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 	if cleanStationName(declaredName) == "" {
 		nameSource = "Stream hostname"
 	}
-	evidenceByField["name"] = []radio.FieldEvidence{{Value: proposal.Name, Source: nameSource, Text: proposal.Name}}
+	if result != nil && cleanStationName(declaredName) == "" && cleanStationName(result.Name) != "" {
+		nameSource = "Radio Browser name"
+	}
+	nameEvidence := proposal.Name
+	if result != nil && nameSource == "Radio Browser name" {
+		nameEvidence += " (" + result.ID + ")"
+	}
+	evidenceByField["name"] = []radio.FieldEvidence{{Value: proposal.Name, Source: nameSource, Text: nameEvidence}}
 
 	if declaredName != "" {
 		fmt.Fprintf(out, "Stream name %q\n", declaredName)
 	} else {
-		fmt.Fprintln(out, "No stream name reported. Using the hostname.")
+		fmt.Fprintf(out, "No stream name reported. Using %q.\n", proposal.Name)
 	}
 	if declaredGenre != "" {
 		fmt.Fprintf(out, "Stream genre %q\n", declaredGenre)
 	}
 	fmt.Fprintf(out, "Stream URL %q\n", proposal.StreamURL)
 
-	scanner := bufio.NewScanner(input)
+	classifier := os.Getenv("DJ_MORSECODE_STATION_CLASSIFIER")
+	if classifier != "" {
+		classifierEvidence := append(evidence, stationEvidence{"Station name", proposal.Name})
+		if err := classifyStation(classifier, &proposal, evidenceByField, classifierEvidence, map[string][]string{
+			"genre": genres, "tags": tags, "moods": moods, "contexts": contexts,
+		}); err != nil {
+			fmt.Fprintf(out, "Classifier unavailable (%q). Review the existing proposals.\n", err.Error())
+		}
+	}
 	fields := []struct {
 		name string
 		get  func() []string
@@ -127,6 +158,12 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 		{"tags", func() []string { return proposal.Tags }},
 		{"moods", func() []string { return proposal.Moods }},
 		{"contexts", func() []string { return proposal.Contexts }},
+		{"energy", func() []string {
+			if proposal.Energy == 0 {
+				return nil
+			}
+			return []string{strconv.Itoa(proposal.Energy)}
+		}},
 	}
 	for {
 		reviewed := make(map[string][]radio.FieldEvidence)
@@ -161,7 +198,7 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 				fmt.Fprintln(out)
 			}
 		}
-		fmt.Fprintln(out, "s save • n name • g genre • a tags • m moods • c contexts • Enter discard")
+		fmt.Fprintln(out, "s save • n name • g genre • a tags • m moods • c contexts • y energy • Enter discard")
 		if !scanner.Scan() {
 			return scanner.Err()
 		}
@@ -176,13 +213,28 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 				Genre:        proposal.Genre,
 				ImportedFrom: proposal.Source.URI,
 				Homepage:     proposal.Homepage, Tags: proposal.Tags, Moods: proposal.Moods,
-				Contexts: proposal.Contexts, ClassificationEvidence: reviewed,
+				Contexts: proposal.Contexts, Energy: proposal.Energy, ClassificationEvidence: reviewed,
 			}
 			if err := catalog.Add([]radio.Station{station}); err != nil {
 				return err
 			}
 			fmt.Fprintf(out, "Saved %q to %s. Launch DJ MorseCode to tune it.\n", station.Name, catalog.Path())
 			return nil
+		case "y":
+			fmt.Fprintln(out, "Energy 1–5 (Enter keeps, - clears)")
+			if !scanner.Scan() {
+				return scanner.Err()
+			}
+			value := strings.TrimSpace(scanner.Text())
+			if value == "-" {
+				proposal.Energy = 0
+			} else if value != "" {
+				if level, err := strconv.Atoi(value); err == nil && level >= 1 && level <= 5 {
+					proposal.Energy = level
+				} else {
+					fmt.Fprintln(out, "Choose an energy from 1 to 5.")
+				}
+			}
 		case "n", "g", "e":
 			choice := strings.ToLower(strings.TrimSpace(scanner.Text()))
 			if choice != "g" {

@@ -57,4 +57,5 @@ const (
 	ActionSuggestedIntent
 	ActionOpenLocalMusic
 	ActionOpenMediaQueue
+	ActionOpenNavidrome
 )

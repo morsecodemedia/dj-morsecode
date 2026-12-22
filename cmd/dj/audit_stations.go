@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"maps"
 	"net/http"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 )
@@ -40,7 +43,7 @@ func probeStationStream(client *http.Client, address string) (stationProbe, erro
 	return result, nil
 }
 
-func auditStationCatalog(id string, out io.Writer) error {
+func auditStationCatalog(id string, out io.Writer, audio bool) error {
 	catalog, err := radio.OpenUserCatalog()
 	if err != nil {
 		return err
@@ -53,10 +56,33 @@ func auditStationCatalog(id string, out io.Writer) error {
 		}
 		stations = stations[index : index+1]
 	}
-	return auditStations(stations, out)
+	if !audio {
+		return auditStations(stations, out)
+	}
+	mpv, err := exec.LookPath("mpv")
+	if err != nil {
+		return err
+	}
+	return auditEndpoints(stations, out, func(address string) bool { return verifyStationAudio(mpv, address) })
+}
+
+func verifyStationAudio(mpv, address string) bool {
+	if _, err := radio.ParseStreamURL(address); err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, mpv, "--no-config", "--no-video", "--no-ytdl",
+		"--ao=null", "--length=1", "--msg-level=all=error,statusline=status", "--term-status-msg=DJ_AUDIO ${=time-pos}",
+		"--", address).Output()
+	return err == nil && strings.Contains(string(output), "DJ_AUDIO 0.")
 }
 
 func auditStations(stations []radio.Station, out io.Writer) error {
+	return auditEndpoints(stations, out, nil)
+}
+
+func auditEndpoints(stations []radio.Station, out io.Writer, audio func(string) bool) error {
 	type endpoint struct{ stationID, address string }
 	var endpoints []endpoint
 	for _, station := range stations {
@@ -87,6 +113,13 @@ func auditStations(stations []radio.Station, out io.Writer) error {
 					line += fmt.Sprintf("  FAILED (%q)", err.Error())
 				} else {
 					line += fmt.Sprintf("  reachable (HTTP %d, %q)", probe.Status, probe.Header.Get("Content-Type"))
+				}
+				if audio != nil {
+					if audio(endpoint.address) {
+						line += "  audio verified"
+					} else {
+						line += "  audio unverified"
+					}
 				}
 				report[index] = line
 			}

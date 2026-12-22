@@ -32,6 +32,9 @@ func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
 	if !item.Valid() || (item.Kind != source.MediaVideo && item.Kind != source.MediaTrack) {
 		return "", fmt.Errorf("choose a playable track or video")
 	}
+	if item.Ref.Source.Kind == source.KindNavidrome {
+		return m.Navidrome.PlaybackURL(item)
+	}
 	if item.Ref.Source.Kind == source.KindLocal {
 		return (library.MediaCatalog{Directory: m.MusicDirectory}).PlaybackPath(item)
 	}

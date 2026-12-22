@@ -133,7 +133,7 @@ Core interactions include:
 
 Pickers support arrow keys and `j` / `k` navigation, `Enter` to select, and `Esc` to return.
 
-The terminal footer displays the controls available in the current context. Press `c`, then `s`, to stop playback and return Home. Finite media returns Home when the current item and its queue finish.
+The terminal footer displays controls for the current context. Press `?` for keyboard help, including in narrow panes where the footer is truncated. Press `c`, then `s`, to stop playback and return Home. Finite media returns Home when the current item and its queue finish.
 
 During a programmed radio session, press `c`, then `x`, for **Take Me Sideways**. The DJ chooses an available station in another genre within one energy point of the current station and keeps the original session intent for the next selection.
 
@@ -231,7 +231,9 @@ Stations can list ordered HTTP(S) alternatives in `backup_urls`. DJ MorseCode tr
 
 Set `DJ_RADIO_CODEC` and/or `DJ_RADIO_BITRATE` (in kbps) at launch to prefer a labeled endpoint. The DJ picks a matching codec and the closest labeled bitrate when configured. Ties use catalog order. After that endpoint, fallback continues in the original order.
 
-Run `go run ./cmd/dj audit-stations [STATION_ID]` to check HTTP reachability for configured primary and backup URLs. It reports redirect destinations, HTTP statuses, and failures. The audit checks response headers and flags station IDs that share a configured URL or a reachable redirect destination. Review these matches before editing the catalog. An HTTP response alone cannot confirm audio playback.
+Run `go run ./cmd/dj audit-stations [STATION_ID]` to check HTTP reachability for configured primary and backup URLs. It reports redirect destinations, HTTP statuses, and failures. The audit checks response headers and flags station IDs that share a configured URL or a reachable redirect destination. Review these matches before editing the catalog. Add `--audio` before a station ID to also check each of that station’s endpoints with a time-limited, silent mpv probe. The report lists HTTP reachability and audio verification separately.
+
+Search [Radio Browser](https://docs.radio-browser.info/) with `go run ./cmd/dj find-station name "KEXP"`. Use `genre` or `country` in place of `name` for other searches. Choose a result to review in Assisted Station Import.
 
 ### Assisted Station Import
 
@@ -243,7 +245,9 @@ go run ./cmd/dj import-station https://example.com/radio
 
 The importer uses the advertised stream name and genre. Add a homepage URL as a second argument to include its title and description. The review shows evidence for each proposed value, including matches to the catalog’s tags, moods, and contexts. The hostname supplies the initial name when the stream gives none.
 
-Edit fields individually with `n` (name), `g` (genre), `a` (tags), `m` (moods), or `c` (contexts). Enter keeps the current value for that field. Clear classification fields with `-`. Press `s` to save or Enter at the main review to discard. The catalog stores the original URL and the evidence for the accepted values.
+Edit fields individually with `n` (name), `g` (genre), `a` (tags), `m` (moods), `c` (contexts), or `y` (energy). Enter keeps the current value for that field. Clear classification fields with `-`. Press `s` to save or Enter at the main review to discard. The catalog stores the original URL and the evidence for the accepted values.
+
+To connect an optional external classifier, set `DJ_MORSECODE_STATION_CLASSIFIER` to an executable. It receives one JSON object on stdin with `Evidence` (an array of `Source` and `Text` pairs), `Taxonomy` (allowed values by field), and `EnergyRange`. It returns JSON keyed by `genre`, `tags`, `moods`, `contexts`, or `energy`. Each field is an array of objects such as `{"Value":"Ambient","Evidence":0}`. `Evidence` is the zero-based index of the supporting input item, and energy is a string from `"1"` to `"5"`. Suggestions still go through the interactive review.
 
 ### Favorite Stations
 
@@ -259,9 +263,11 @@ Press `d` on a highlighted station in the picker, or `c` then `d` while a statio
 
 DJ MorseCode plays local audio and curated YouTube media through mpv. Both appear in listening history and can be replayed from an entry’s details. YouTube playback is audio-only.
 
-Set `DJ_MORSECODE_MUSIC_DIR` to one music folder before launch. Open **Local music** from Home or press `t`, then `l`. The picker lists supported files in that folder and its subfolders. Press `/` to filter by path and Enter to play. Local playback uses embedded artist and title metadata when available and falls back to the filename for the title.
+Set `DJ_MORSECODE_MUSIC_DIR` to one music folder before launch. Open **Local music** from Home or press `t`, then `l`. The picker lists supported files in that folder and its subfolders. Press `/` to search paths, artists, albums, and titles. Tag search uses `ffprobe` when installed. Press `r` to rescan and Enter to play. Press `A` to queue the selected album or `F` to queue the selected file’s folder. Groups use disc and track numbers when available, with path order as the fallback. Local playback uses embedded artist and title metadata when available and falls back to the filename for the title.
 
-Press `a` in the local or YouTube picker to queue the highlighted item. Open **Media queue** from Home or press `t`, then `q`. Press Enter to start the queue, `[` or `]` to move a highlighted item, and `d` to remove it. The next available item plays when finite media ends. Stop returns Home and retains the upcoming queue for the current launch, and radio never starts the queue on its own.
+Press `a` in the local or YouTube picker to queue the highlighted item. Open **Media queue** from Home or press `t`, then `q`. Press Enter to start the queue, `[` or `]` to move a highlighted item, and `d` to remove it. The next available item plays when finite media ends. Stop returns Home and retains the upcoming queue. The queue restores in order on the next launch and starts when you select it and press Enter.
+
+Set `DJ_MORSECODE_NAVIDROME_URL` and `DJ_MORSECODE_NAVIDROME_API_KEY` to connect one [Navidrome server](https://navidrome.org/docs/developers/subsonic-api/#api-keys). Create the key under **Players & API keys** in Navidrome. Use HTTPS for a remote server. Choose **Navidrome** on Home or press `t`, then `n`. Enter a search, then press Enter on a result to play it or `a` to queue it. History and Saved Tracks can replay items while connected to the same server.
 
 ## Autonomous Sessions
 
@@ -324,7 +330,7 @@ Radio track entries include the artist, title, and station and use the time the 
 
 - In history, press `/` to find an artist, track, or station. Use `from:YYYY-MM-DD` and `to:YYYY-MM-DD` for inclusive local dates. Press Enter to apply the search. The existing entry-type filter still applies.
 - Press `i`, then `t`, for Listening Trends. Tab switches between 7 and 30 calendar days. Top stations use confirmed tune counts, top artists use qualified radio listens, and discoveries count stations first confirmed in the selected period.
-- Press `e`, then `b`, in Now Playing or `f` in a track’s history details to save it. Open Saved Tracks from Home or with `i`, then `b`. From that list, press `l` for related tracks or `d` to remove a bookmark.
+- Press `e`, then `b`, in Now Playing or `f` in a track’s history details to save it. Open Saved Tracks from Home or with `i`, then `b`. From that list, press `l` for related tracks or `d` to remove a bookmark. For entries saved with a playable source, press Enter to play or `a` to queue.
 
 ### Why This Station?
 

@@ -6,20 +6,24 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
-func (m model) saveTrack(artist, title string) model {
+func (m model) saveTrack(artist, title string, item source.MediaItem) model {
 	artist, title = strings.TrimSpace(artist), strings.TrimSpace(title)
-	if m.ObservationHistory == nil || artist == "" || title == "" {
+	if item.Valid() && title == "" {
+		title = item.Ref.Name
+	}
+	if m.ObservationHistory == nil || title == "" || (artist == "" && !item.Valid()) {
 		m.PlaybackStatus = "Saving a track requires a known artist, title, and local history."
 		return m
 	}
-	if m.ObservationHistory.IsTrackSaved(artist, title) {
+	if !item.Valid() && m.ObservationHistory.IsTrackSaved(artist, title) {
 		m.PlaybackStatus = "Already saved: " + title
 		return m
 	}
-	if err := m.ObservationHistory.SaveTrack(observation.SavedTrack{Artist: artist, Title: title, SavedAt: time.Now()}); err != nil {
+	if err := m.ObservationHistory.SaveTrack(observation.SavedTrack{Artist: artist, Title: title, SavedAt: time.Now(), Media: item}); err != nil {
 		m.PlaybackStatus = err.Error()
 	} else {
 		m.PlaybackStatus = "Saved " + title + "."
@@ -44,13 +48,30 @@ func (m model) updateSavedTracks(key string) (tea.Model, tea.Cmd) {
 		m.SavedTracksIndex = max(0, index-1)
 	case "down", "j":
 		m.SavedTracksIndex = min(index+1, max(0, len(tracks)-1))
-	case "l", "d":
+	case "l", "d", "enter", "a":
 		if len(tracks) == 0 {
 			break
 		}
 		track := tracks[index]
-		if key == "l" {
+		switch key {
+		case "l":
 			return m.openRelatedTracks(track.Artist, track.Title)
+		case "enter", "a":
+			if !track.Media.Valid() {
+				m.PlaybackStatus = "No playable source saved for this track."
+				break
+			}
+			if key == "a" {
+				return m.enqueueMedia(track.Media), nil
+			}
+			next, started := m.loadSourceMedia(track.Media)
+			if started {
+				next.SavedTracksOpen = false
+			}
+			return next, nil
+		}
+		if key != "d" {
+			break
 		}
 		if err := m.ObservationHistory.RemoveSavedTrack(track); err != nil {
 			m.PlaybackStatus = err.Error()
@@ -69,7 +90,10 @@ func (m model) renderSavedTracks() string {
 	start := min(max(0, selected-count/2), max(0, len(tracks)-count))
 	var rows []string
 	for i, track := range tracks[start:min(len(tracks), start+count)] {
-		label := track.Artist + " — " + track.Title
+		label := track.Title
+		if track.Artist != "" {
+			label = track.Artist + " — " + label
+		}
 		if start+i == selected {
 			label = "▶ " + label
 		}
@@ -81,5 +105,9 @@ func (m model) renderSavedTracks() string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	return ui.RenderInfoList("SAVED TRACKS", rows, m.Width, "↑/↓ select • l related tracks • d remove • esc back")
+	footer := "↑/↓ select • l related • d remove • esc back"
+	if len(tracks) > 0 && tracks[selected].Media.Valid() {
+		footer = "enter play • a queue • " + footer
+	}
+	return ui.RenderInfoList("SAVED TRACKS", rows, m.Width, footer)
 }

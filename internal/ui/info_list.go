@@ -21,7 +21,7 @@ func RenderInfoList(title string, rows []string, width int, footer string) strin
 	if width <= 0 {
 		width = 72
 	}
-	lines := []string{Center(Header.Render(title), width), Divider(width)}
+	lines := []string{Center(Header.Render(ansi.Truncate(title, width, "…")), width), Divider(width)}
 	for _, row := range rows {
 		lines = append(lines, Artist.Render(ansi.Truncate(strings.Join(strings.Fields(PlainLine(row)), " "), width, "…")))
 	}

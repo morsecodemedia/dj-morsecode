@@ -38,7 +38,7 @@ DJ MorseCode currently provides:
 
 Listening history records confirmed station tunes and explicitly played source media across application sessions while preserving revisits chronologically. Radio tracks enter history after 30 seconds of verified audible playback in one airing.
 
-History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks.
+History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks, with replay and queue actions when the bookmark has a playable source.
 
 ## Session Intelligence
 
@@ -90,7 +90,7 @@ From Station Health, test and review a replacement primary URL before saving it 
 
 Inspired by VH1 Pop-Up Video.
 
-Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. A small set of stories comes from firsthand artist interviews. Track Context retains the recording notes and their sources.
+Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Six stories come from firsthand Song Exploder interviews, each matched to a MusicBrainz recording. Track Context retains the recording notes and their sources.
 
 ### Examples:
 
@@ -112,14 +112,14 @@ Current integrations include:
 
 - built-in radio stations
 - M3U station catalogs and proposals
-- curated YouTube media and one configured local music folder
-- a reorderable queue for finite media
+- curated YouTube media and one configured local music folder with tag search and ordered album or folder queueing
+- one configured Navidrome server with track search and replay from history
+- a reorderable, persistent queue for finite media
 - Last.fm related tracks from Now Playing and track history
 
 Possible future playback or catalog adapters include:
 
 - Jellyfin
-- Navidrome
 - Spotify
 - Apple Music
 - YouTube Music
@@ -161,7 +161,7 @@ The lyrics panel should default to hidden while still exposing whether lyrics ar
 
 Saved M3U feeds can be refreshed with a reviewed diff. Stations can use ordered backup endpoints within a single tune attempt.
 
-The catalog audit can check configured endpoints for reachability, redirects, and failures. Stations with labeled endpoints can prefer a codec or bitrate before trying the other endpoints in catalog order. The audit also flags stations that share a configured URL or redirect destination for review.
+The catalog audit can check configured endpoints for reachability, redirects, and failures. Stations with labeled endpoints can prefer a codec or bitrate before trying the other endpoints in catalog order. Selected stations can also be checked for audio playback with a bounded mpv probe. The audit flags stations that share a configured URL or redirect destination for review.
 
 ## Catalog Intelligence
 
@@ -180,14 +180,9 @@ Future classification can use additional evidence:
 - current or sample track metadata
 - existing DJ MorseCode catalog taxonomy
 
-An LLM-backed classifier may use this evidence to propose:
+An opt-in executable classifier can suggest genre, tags, moods, contexts, and energy using the evidence and existing taxonomy. Its suggestions go through the same review. Future classifier work could propose:
 
-- station name
-- genre
-- tags
-- moods
-- contexts
-- energy
+- station names
 - other catalog metadata
 
 Generated classifications must conform to DJ MorseCode's existing taxonomy rather than inventing arbitrary categories.
@@ -196,7 +191,7 @@ Imports should be reviewable before becoming part of the active catalog.
 
 Generated values should retain enough provenance to understand why they were selected.
 
-Future ingestion sources may include:
+Radio Browser search sends selected results into Assisted Station Import. Future ingestion sources may include:
 
 - station homepages
 - M3U playlists
@@ -231,7 +226,7 @@ Station Health on Home is deferred. The Station Health view is available through
 
 The station and Favorites pickers support search by name, genre, or tag. Follow Mode shows live station, track, and transport status in a compact terminal pane.
 
-Additional interface work includes new DJ Notes and broader UI cleanup.
+Context-sensitive keyboard help is available with `?`. Additional interface work includes broader UI cleanup.
 
 It should still feel like another pane in tmux rather than another application.
 
@@ -252,8 +247,7 @@ Every feature should still make someone smile.
 ## MISC TODO
 
 ### TODO: Catalog evolution
-  → taxonomy-constrained LLM classification
-  → review/provenance workflow
+  → additional evidence sources for classifier suggestions
 
 ### TODO: Experience/UI
   → additional DJ Notes

@@ -117,6 +117,8 @@ func Resolve(
 			return ActionOpenYouTube
 		case "l":
 			return ActionOpenLocalMusic
+		case "n":
+			return ActionOpenNavidrome
 		case "q":
 			return ActionOpenMediaQueue
 

@@ -13,6 +13,10 @@ func (m model) updateKey(
 
 	key := msg.String()
 
+	if m.StationRepair.Catalog != nil {
+		return m.updateStationRepair(msg)
+	}
+
 	if m.RelatedTracks.Open {
 		return m.updateRelatedTracks(key), nil
 	}
@@ -174,6 +178,8 @@ func (m model) updateKey(
 			m.StationHealthIndex = min(m.StationHealthIndex+1, m.maxStationHealthIndex())
 		case "enter":
 			m = m.retryUnhealthyStation()
+		case "r":
+			m = m.openStationRepair()
 		}
 		return m, nil
 	}
@@ -244,6 +250,16 @@ func (m model) updateKey(
 	}
 
 	if m.StationPickerOpen {
+		if m.EditingStationSearch {
+			switch key {
+			case "enter", "esc":
+				m.EditingStationSearch = false
+			default:
+				m.StationSearch = editLine(m.StationSearch, msg)
+				m.StationIndex = 0
+			}
+			return m, nil
+		}
 		return m.updateStationPicker(key), nil
 	}
 

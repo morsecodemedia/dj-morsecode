@@ -12,7 +12,7 @@ func RenderStationPicker(
 	favorites *radio.Favorites,
 	selected, width, height int,
 	favoritesOnly, hiddenOnly bool,
-	status string,
+	status string, filtered bool,
 ) string {
 	if width <= 0 {
 		width = 72
@@ -39,10 +39,13 @@ func RenderStationPicker(
 		if favoritesOnly {
 			message = "No favorites yet. In the station picker, press f to add one."
 		}
+		if filtered {
+			message = "No stations match the search."
+		}
 		s.WriteString(Artist.Render(ansi.Truncate(message, width, "…")) + "\n")
 	}
 
-	rows := max(1, height-6)
+	rows := max(1, height-7)
 	start := min(max(0, selected-rows/2), max(0, len(stations)-rows))
 	end := min(len(stations), start+rows)
 	for offset, station := range stations[start:end] {
@@ -75,6 +78,6 @@ func RenderStationPicker(
 	} else {
 		favoriteAction = "esc to return"
 	}
-	s.WriteString(Center(Footer.Render(ansi.Truncate(favoriteAction, width, "…")), width))
+	s.WriteString(Center(Footer.Render(ansi.Truncate("/ search • "+favoriteAction, width, "…")), width))
 	return s.String()
 }

@@ -280,7 +280,7 @@ The IPC client keeps one buffered reader, matches replies to request IDs, and pr
 
 Failed stations are excluded from the current programmed session so recovery cannot immediately select the same failed endpoint again. The durable station outcomes also feed a Station Health projection. Five consecutive failed attempts trigger a warning, and a confirmed tune clears the failure streak. This projection is informational and has no effect on station selection.
 
-Manual station selections are not silently redirected to unrelated stations after failure.
+After confirmation, the application retains the untried endpoints for that station. Several seconds of observed idle playback trigger recovery when the sample belongs to the confirmed entry or mpv has no current entry. The application tries the retained endpoints under the same station ID and continues the original listening visit. The Inspector records endpoint transitions. When no endpoints remain, programmed listening can choose another station that matches the intent. Manual listening stops. Pausing suspends drop detection, and Stop or an accepted load clears the recovery state.
 
 ## Source-Media Playback
 
@@ -1046,7 +1046,7 @@ A resolved or redirected stream URL may differ from the catalog URL.
 
 When DJ MorseCode initiated the tune and mpv becomes active, the pending station identity can confirm that playback without requiring exact URL equality.
 
-Manual station selections are not silently redirected to unrelated stations after failure.
+After confirmation, the application retains the untried endpoints for that station. Several seconds of observed idle playback trigger recovery when the sample belongs to the confirmed entry or mpv has no current entry. The application tries the retained endpoints under the same station ID and continues the original listening visit. The Inspector records endpoint transitions. When no endpoints remain, programmed listening can choose another station that matches the intent. Manual listening stops. Pausing suspends drop detection, and Stop or an accepted load clears the recovery state.
 
 ---
 

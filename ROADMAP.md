@@ -91,7 +91,7 @@ The DJ should learn without turning listening into configuration work.
 
 Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning. Select a flagged station to inspect its latest outcomes and press Enter to retry.
 
-Future work may include review and rehabilitation of persistently unreliable stations. Use the recorded tune outcomes to support those decisions.
+From Station Health, test and review a replacement primary URL before saving it under the same station ID. Confirmed live streams attempt to recover through their remaining endpoints after a drop. Programmed sessions can then continue on another eligible station.
 
 ## DJ Notes
 
@@ -169,7 +169,7 @@ The lyrics panel should default to hidden while still exposing whether lyrics ar
 
 Saved M3U feeds can be refreshed with a reviewed diff. Stations can use ordered backup endpoints within a single tune attempt.
 
-The catalog audit can check configured endpoints for reachability, redirects, and failures. Stations with labeled endpoints can prefer a codec or bitrate before trying the other endpoints in catalog order.
+The catalog audit can check configured endpoints for reachability, redirects, and failures. Stations with labeled endpoints can prefer a codec or bitrate before trying the other endpoints in catalog order. The audit also flags stations that share a configured URL or redirect destination for review.
 
 ## Catalog Intelligence
 
@@ -224,7 +224,7 @@ The live, read-only inspector is available under Info with `p`. It includes:
 - normalized playback metadata
 - source media identity and provenance
 - requested and confirmed playback entries
-- latest station tune outcome
+- latest station tune outcome and recent endpoint events for startup and recovery
 - track identity
 - enrichment status and provider
 - lyric state and lookup duration
@@ -237,7 +237,7 @@ Home offers quick-start listening choices, favorite stations, and up to three re
 
 Station Health on Home is deferred. The Station Health view is available through Info with `i`, then `s`.
 
-Follow Mode shows live station, track, and transport status in a compact terminal pane.
+The station and Favorites pickers support search by name, genre, or tag. Follow Mode shows live station, track, and transport status in a compact terminal pane.
 
 Additional interface work includes new DJ Notes and broader UI cleanup.
 
@@ -260,17 +260,10 @@ Every feature should still make someone smile.
 
 ## MISC TODO
 
-### TODO: Station Health
-  → review and rehabilitation for persistently unreliable stations
-
 ### TODO: Catalog evolution
   → taxonomy-constrained LLM classification
   → review/provenance workflow
 
-### TODO: Session Intelligence
-  → Keep Cookin'
-
 ### TODO: Experience/UI
   → additional DJ Notes
-  → optional Follow Mode
   → broader UI cleanup

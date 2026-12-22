@@ -11,16 +11,16 @@ import (
 )
 
 func (m model) loadStation(station radio.Station) (model, bool) {
-	id, remaining, err := loadStationEndpoint(station.Endpoints(m.StreamPreference), m.Player.Load)
-	if err != nil {
-		m.PlaybackStatus = err.Error()
-		return m, false
+	next, started := m.tryStationEndpoints(station.ID, station.Endpoints(m.StreamPreference), false)
+	if !started {
+		return next, false
 	}
 
-	m = m.clearLoadedPlayback()
-	m.PendingEntryID = id
+	m = next.clearLoadedPlayback()
+	m.PendingEntryID = next.PendingEntryID
 	m.PendingStationID = station.ID
-	m.PendingEndpoints = remaining
+	m.StationEndpoint = next.StationEndpoint
+	m.StationEndpoints = next.StationEndpoints
 	m.PendingSince = time.Now()
 	m.observeStation(observation.StationTuneRequested, station.ID)
 	m.PlaybackStatus = "Tuning " + station.Name + "…"
@@ -57,7 +57,10 @@ func (m model) clearLoadedPlayback() model {
 	m.LastStationConfirmedAt = time.Time{}
 	m.PendingNavigation = nil
 	m.PendingEnergy = 0
-	m.PendingEndpoints = nil
+	m.StationEndpoints = nil
+	m.StationEndpoint = ""
+	m.StationIdleSince = time.Time{}
+	m.RecoveringStation = false
 	m.PendingEntryID = 0
 	m.PendingStationID = ""
 	m.PendingMedia = source.MediaItem{}
@@ -69,6 +72,7 @@ func (m model) clearLoadedPlayback() model {
 func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (model, bool) {
 	if !snapshot.Valid {
 		m.RadioListening.Interrupt()
+		m.StationIdleSince = time.Time{}
 		return m, false
 	}
 	if m.PendingEntryID != 0 {
@@ -77,14 +81,20 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 			m.CurrentStationID = m.PendingStationID
 			m.SourceMedia = m.PendingMedia
 			if m.CurrentStationID != "" {
-				if m.PendingNavigation != nil {
-					m.StationHistory = *m.PendingNavigation
+				m = m.recordEndpoint(m.CurrentStationID, m.StationEndpoint, "playing")
+				if !m.RecoveringStation {
+					if m.PendingNavigation != nil {
+						m.StationHistory = *m.PendingNavigation
+					}
+					m.LastStationConfirmedAt = now
+					m.StationHistory.Add(m.CurrentStationID, now)
+					m.ConfirmedRadioID = m.CurrentStationID
+					m.noteStationReturn(m.CurrentStationID, now)
+					m.observeStation(observation.StationTuneConfirmed, m.CurrentStationID)
+				} else {
+					m.ConfirmedRadioID = m.CurrentStationID
+					m.LastStationConfirmedAt = now
 				}
-				m.LastStationConfirmedAt = now
-				m.StationHistory.Add(m.CurrentStationID, now)
-				m.ConfirmedRadioID = m.CurrentStationID
-				m.noteStationReturn(m.CurrentStationID, now)
-				m.observeStation(observation.StationTuneConfirmed, m.CurrentStationID)
 			} else {
 				if m.ObservationService != nil {
 					m.ObservationService.ResetMedia()
@@ -92,7 +102,7 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 				m.observeMedia(m.SourceMedia)
 			}
 			m.PendingEntryID = 0
-			m.PendingEndpoints = nil
+			m.RecoveringStation = false
 			m.PendingNavigation = nil
 			m.PendingStationID = ""
 			m.PendingMedia = source.MediaItem{}
@@ -108,32 +118,47 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 		} else if snapshot.Paused {
 			m.PendingSince = now
 		} else if now.Sub(m.PendingSince) >= stationTuneGracePeriod {
-			if len(m.PendingEndpoints) > 0 && m.Player != nil {
-				id, remaining, err := loadStationEndpoint(m.PendingEndpoints, m.Player.Load)
-				if err == nil {
-					m.PendingEntryID = id
-					m.PendingEndpoints = remaining
-					m.PendingSince = now
-					m.PlaybackStatus = "Trying backup for " + m.PendingStationID + "…"
-					return m, false
-				}
-			}
 			failed := m.PendingStationID
-			m = m.clearLoadedPlayback()
-			m.PlaybackStatus = "Playback did not start."
 			if failed != "" {
-				m.observeStation(observation.StationTuneFailed, failed)
-				m = m.failStation(failed)
-				if m.ActiveIntent.Active() && m.Player != nil {
-					m = m.nextStation()
+				m = m.recordEndpoint(failed, m.StationEndpoint, m.endpointPhase()+" timeout")
+				if next, started := m.tryStationEndpoints(failed, m.StationEndpoints, m.RecoveringStation); started {
+					next.PendingSince = now
+					next.PlaybackStatus = "Trying backup for " + failed + "…"
+					return next, false
+				} else {
+					m = next
 				}
 			}
-			if m.PendingEntryID == 0 && m.Player != nil {
-				if err := m.Player.Stop(); err != nil {
-					m.PlaybackStatus = "Playback did not start. " + err.Error()
-				}
-			}
+			return m.stationPlaybackFailed(failed, m.RecoveringStation), false
 		}
+	}
+	if m.PlayingEntryID != 0 && m.CurrentStationID != "" && snapshot.IsIdle &&
+		!snapshot.Paused && (snapshot.RootID == 0 || snapshot.RootID == m.PlayingEntryID) {
+		m.RadioListening.Interrupt()
+		if m.StationIdleSince.IsZero() {
+			m.StationIdleSince = now
+		}
+		if now.Sub(m.StationIdleSince) < stationDropGracePeriod {
+			return m, false
+		}
+		id := m.CurrentStationID
+		m = m.recordEndpoint(id, m.StationEndpoint, "interrupted after playback started")
+		endpoints := m.StationEndpoints
+		m = m.clearLoadedPlayback()
+		if next, started := m.tryStationEndpoints(id, endpoints, true); started {
+			next.PendingStationID = id
+			next.PendingSince = now
+			next.RecoveringStation = true
+			next.PlaybackStatus = "Reconnecting to " + id + "…"
+			return next, false
+		} else {
+			return next.stationPlaybackFailed(id, true), false
+		}
+	}
+	m.StationIdleSince = time.Time{}
+	if m.CurrentStationID != "" && snapshot.Paused && snapshot.RootID == 0 {
+		m.RadioListening.Interrupt()
+		return m, false
 	}
 	if m.PlayingEntryID != 0 && snapshot.RootID != m.PlayingEntryID &&
 		(snapshot.RootID != 0 || snapshot.IsIdle) {
@@ -146,14 +171,67 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 	return m, true
 }
 
-func loadStationEndpoint(endpoints []string, load func(string) (int64, error)) (int64, []string, error) {
-	lastErr := fmt.Errorf("no station endpoint available")
-	for i, endpoint := range endpoints {
-		id, err := load(endpoint)
-		if err == nil {
-			return id, endpoints[i+1:], nil
-		}
-		lastErr = err
+const stationDropGracePeriod = 4 * time.Second
+
+func (m model) endpointPhase() string {
+	if m.RecoveringStation {
+		return "recovery"
 	}
-	return 0, nil, lastErr
+	return "startup"
+}
+
+func (m model) tryStationEndpoints(stationID string, endpoints []string, recovering bool) (model, bool) {
+	if m.Player == nil {
+		return m, false
+	}
+	phase := "startup"
+	if recovering {
+		phase = "recovery"
+	}
+	for i, address := range endpoints {
+		id, err := m.Player.Load(address)
+		if err != nil {
+			m = m.recordEndpoint(stationID, address, phase+" load failed: "+err.Error())
+			m.PlaybackStatus = err.Error()
+			continue
+		}
+		m.PendingEntryID = id
+		m.StationEndpoint = address
+		m.StationEndpoints = endpoints[i+1:]
+		m = m.recordEndpoint(stationID, address, phase+" requested")
+		return m, true
+	}
+	return m, false
+}
+
+func (m model) stationPlaybackFailed(stationID string, interrupted bool) model {
+	m = m.clearLoadedPlayback()
+	m.PlaybackStatus = "Playback did not start."
+	if interrupted {
+		m.PlaybackStatus = "Station dropped and recovery ran out of endpoints."
+	}
+	if stationID != "" {
+		if !interrupted {
+			m.observeStation(observation.StationTuneFailed, stationID)
+		}
+		m = m.failStation(stationID)
+		if m.ActiveIntent.Active() && m.Player != nil {
+			m = m.nextStation()
+		}
+	}
+	if m.PendingEntryID == 0 && m.Player != nil {
+		if err := m.Player.Stop(); err != nil {
+			m.PlaybackStatus += " " + err.Error()
+		}
+	}
+	return m
+}
+
+func (m model) recordEndpoint(id, address, status string) model {
+	if address != "" {
+		const limit = 12
+		events := m.EndpointEvents
+		m.EndpointEvents = append([]string{fmt.Sprintf("Endpoint %s  %s  %s", id, status, address)}, events[:min(len(events), limit-1)]...)
+	}
+	return m
 }

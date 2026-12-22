@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
@@ -30,7 +31,7 @@ func (m model) trackDetailsRows() []string {
 		origin += " / " + string(provider)
 	}
 	titleOrigin, artistOrigin := origin, origin
-	if m.SourceMedia.Valid() {
+	if m.SourceMedia.Valid() && m.SourceMedia.Ref.Source.Kind != source.KindLocal {
 		if m.SourceMedia.Title != "" {
 			titleOrigin = string(m.SourceMedia.Ref.Source.Kind) + " catalog"
 		}
@@ -66,6 +67,32 @@ func (m model) trackDetailsRows() []string {
 	if width <= 0 {
 		width = 72
 	}
+	rows = append(rows, m.lyricDetails()...)
+	if artist := m.TrackContext.Artist; artist.Name != "" {
+		rows = append(rows, "Artist profile  "+artist.Name+"  [MusicBrainz]")
+		for _, detail := range []struct{ label, value string }{
+			{"Type", artist.Type}, {"Associated with", artist.Area}, {"Background", artist.Disambiguation},
+		} {
+			if detail.value != "" {
+				text := ui.PlainLine(detail.label + "  " + detail.value)
+				rows = append(rows, strings.Split(ansi.Wrap(text, width, ""), "\n")...)
+			}
+		}
+		if artist.Begin != "" {
+			label := "Begin date"
+			if artist.Type == "Group" {
+				label = "Formed"
+			}
+			value := artist.Begin
+			if artist.BeginArea != "" {
+				value += "  •  " + artist.BeginArea
+			}
+			rows = append(rows, label+"  "+value)
+		} else if artist.BeginArea != "" {
+			rows = append(rows, "Place of origin  "+artist.BeginArea)
+		}
+		rows = append(rows, strings.Split(ansi.Hardwrap(artist.URL, width, true), "\n")...)
+	}
 	for _, note := range m.TrackContext.Notes {
 		text := ui.PlainLine("DJ Note  " + note.Text)
 		rows = append(rows, strings.Split(ansi.Wrap(text, width, ""), "\n")...)
@@ -89,4 +116,25 @@ func (m model) renderTrackDetails() string {
 	count := m.infoListRows()
 	offset := min(m.TrackDetailsOffset, max(0, len(rows)-count))
 	return ui.RenderInfoList("TRACK CONTEXT", rows[offset:min(len(rows), offset+count)], m.Width, "↑/↓ scroll • esc back")
+}
+
+func (m model) lyricDetails() []string {
+	var origin string
+	switch m.LyricsState {
+	case lyricsUser:
+		origin = "User-managed local LRC"
+	case lyricsLocal:
+		origin = "LRCLIB local cache"
+	case lyricsRemote:
+		origin = "LRCLIB provider"
+	case lyricsSearching:
+		return []string{"Lyrics  Searching LRCLIB"}
+	default:
+		return []string{"Lyrics  Unavailable"}
+	}
+	format := "Plain text"
+	if len(m.Song.Timeline) > 0 {
+		format = "Synchronized"
+	}
+	return []string{"Lyrics  " + origin + "  •  " + format}
 }

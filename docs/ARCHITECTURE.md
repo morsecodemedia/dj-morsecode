@@ -342,6 +342,12 @@ Media A
 
 both preserve the second visit to Media A.
 
+### Local files and the media queue
+
+A local item keeps its catalog root and relative path as source identity. Playback resolves that identity against the configured music folder and checks that the item is a regular supported audio file. The same check applies when replaying a local history entry.
+
+The application owns the in-memory queue. mpv still loads a single requested item at a time. A matching `end-file` event advances finite media after the player becomes idle. Stop, station changes, and events for superseded entries leave upcoming items available for a later explicit start.
+
 ## Listening History
 
 Listening history is derived rather than independently mutated.

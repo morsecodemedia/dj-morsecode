@@ -133,6 +133,12 @@ type model struct {
 	VibePickerOpen          bool
 	MoodPickerOpen          bool
 	GenrePickerOpen         bool
+	MusicDirectory          string
+	LibraryPicker           libraryPicker
+	MediaQueue              []source.MediaItem
+	MediaQueueOpen          bool
+	MediaQueueIndex         int
+	MediaIdleSince          time.Time
 	YouTubePickerOpen       bool
 	YouTubeIndex            int
 	MoodIndex               int
@@ -409,7 +415,7 @@ func (m model) footerText() string {
 
 	case controls.ModeTune:
 
-		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube • esc cancel"
+		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • q queue • esc cancel"
 
 	case controls.ModeEnhancements:
 
@@ -511,6 +517,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case repairProbeMsg:
 		return m.updateRepairProbe(msg), nil
+
+	case libraryItemsMsg:
+		return m.updateLibraryItems(msg), nil
 
 	case relatedTracksMsg:
 		if m.RelatedTracks.Open && m.RelatedTracks.RequestID == msg.RequestID {
@@ -622,13 +631,19 @@ func (m model) View() string {
 		return m.renderStationPicker()
 	}
 
+	if m.LibraryPicker.Open {
+		return m.renderLocalLibrary()
+	}
+	if m.MediaQueueOpen {
+		return m.renderMediaQueue()
+	}
 	if m.YouTubePickerOpen {
 
-		return ui.RenderYouTubePicker(
+		return ui.AppendStatus(ui.RenderYouTubePicker(
 			youtubeItems(),
 			m.YouTubeIndex,
 			m.Width,
-		)
+		), m.PlaybackStatus, m.Width)
 
 	}
 
@@ -776,6 +791,7 @@ func runDJ(catalogStatus string) error {
 	contextProviders = append(
 		contextProviders,
 		musicBrainzContextProvider,
+		musicbrainz.NewArtistContextProvider(musicBrainzClient),
 	)
 
 	if lastFMAPIKey != "" {
@@ -847,6 +863,7 @@ func runDJ(catalogStatus string) error {
 		}
 	}
 	p := tea.NewProgram(model{
+		MusicDirectory:      os.Getenv("DJ_MORSECODE_MUSIC_DIR"),
 		PinnedIntents:       pinned,
 		StreamPreference:    streamPreference,
 		Discoverer:          discoverer,

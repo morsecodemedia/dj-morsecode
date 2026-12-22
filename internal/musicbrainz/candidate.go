@@ -33,6 +33,13 @@ func Candidate(
 
 	}
 
+	if len(recording.artistCredits) > 0 && recording.artistCredits[0].Artist.ID != "" {
+		identifiers = append(identifiers, metadata.Identifier{
+			Scheme: metadata.IdentifierMusicBrainzArtist,
+			Value:  recording.artistCredits[0].Artist.ID,
+		})
+	}
+
 	return metadata.EnrichmentCandidate{
 		Artist: recording.Artist,
 		Title:  recording.Title,

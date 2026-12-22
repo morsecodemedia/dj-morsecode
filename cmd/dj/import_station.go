@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,7 +63,7 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 	if description != "" {
 		fmt.Fprintf(out, "Stream description %q\n", description)
 	}
-	evidence := declaredGenre + " " + description
+	evidence := []stationEvidence{{"ICY genre", declaredGenre}, {"ICY description", description}}
 	if rawHomepage != "" {
 		homepage, err := radio.ParseStreamURL(rawHomepage)
 		if err != nil {
@@ -74,20 +75,37 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 			fmt.Fprintf(out, "Homepage metadata unavailable (%q).\n", err.Error())
 		} else if page != "" {
 			fmt.Fprintf(out, "Homepage title and description %q\n", page)
-			evidence += " " + page
+			evidence = append(evidence, stationEvidence{"Homepage title and description", page})
 		}
 	}
-	proposal.Tags = termsInEvidence(evidence, tags)
-	proposal.Moods = termsInEvidence(evidence, moods)
+	var genres, contexts []string
+	for _, station := range stations {
+		genres = append(genres, station.Genre)
+		contexts = append(contexts, station.Contexts...)
+	}
+	proposal.Tags = evidenceTerms(evidence, tags)
+	proposal.Moods = evidenceTerms(evidence, moods)
+	proposal.Contexts = evidenceTerms(evidence, contexts)
 	if proposal.Genre == "" && declaredGenre == "" {
-		var genres []string
-		for _, station := range stations {
-			genres = append(genres, station.Genre)
-		}
-		if matches := termsInEvidence(evidence, genres); len(matches) == 1 {
+		if matches := evidenceTerms(evidence, genres); len(matches) == 1 {
 			proposal.Genre = matches[0]
 		}
 	}
+	genreEvidence := append([]stationEvidence(nil), evidence...)
+	if proposal.Genre != "" && proposedStationGenre(declaredGenre, stations) == proposal.Genre {
+		genreEvidence = []stationEvidence{{"ICY genre", declaredGenre}}
+	}
+	evidenceByField := map[string][]radio.FieldEvidence{
+		"genre":    matchedFieldEvidence([]string{proposal.Genre}, genreEvidence),
+		"tags":     matchedFieldEvidence(proposal.Tags, evidence),
+		"moods":    matchedFieldEvidence(proposal.Moods, evidence),
+		"contexts": matchedFieldEvidence(proposal.Contexts, evidence),
+	}
+	nameSource := "ICY name"
+	if cleanStationName(declaredName) == "" {
+		nameSource = "Stream hostname"
+	}
+	evidenceByField["name"] = []radio.FieldEvidence{{Value: proposal.Name, Source: nameSource, Text: proposal.Name}}
 
 	if declaredName != "" {
 		fmt.Fprintf(out, "Stream name %q\n", declaredName)
@@ -100,16 +118,50 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 	fmt.Fprintf(out, "Stream URL %q\n", proposal.StreamURL)
 
 	scanner := bufio.NewScanner(input)
+	fields := []struct {
+		name string
+		get  func() []string
+	}{
+		{"name", func() []string { return []string{proposal.Name} }},
+		{"genre", func() []string { return []string{proposal.Genre} }},
+		{"tags", func() []string { return proposal.Tags }},
+		{"moods", func() []string { return proposal.Moods }},
+		{"contexts", func() []string { return proposal.Contexts }},
+	}
 	for {
-		genre := proposal.Genre
-		if genre == "" {
-			genre = "unspecified"
+		reviewed := make(map[string][]radio.FieldEvidence)
+		fmt.Fprintf(out, "\nProposed station %q (%s)\n", proposal.Name, nextStationID(proposal.Name, ids))
+		for _, field := range fields {
+			values := field.get()
+			label := strings.ToUpper(field.name[:1]) + field.name[1:]
+			display := cleanStationName(strings.Join(values, ", "))
+			if display == "" {
+				display = "unspecified"
+			}
+			fmt.Fprintf(out, "%s %s\n", label, display)
+			for _, value := range values {
+				if value == "" {
+					continue
+				}
+				before := len(reviewed[field.name])
+				for _, detail := range evidenceByField[field.name] {
+					if detail.Value == value {
+						reviewed[field.name] = append(reviewed[field.name], detail)
+					}
+				}
+				if len(reviewed[field.name]) == before {
+					reviewed[field.name] = append(reviewed[field.name], radio.FieldEvidence{Value: value, Source: "Manual review"})
+				}
+			}
+			for _, entry := range reviewed[field.name] {
+				fmt.Fprintf(out, "  %q from %s", entry.Value, entry.Source)
+				if entry.Text != "" {
+					fmt.Fprintf(out, " (%q)", entry.Text)
+				}
+				fmt.Fprintln(out)
+			}
 		}
-		fmt.Fprintf(out, "\nProposed station %q (%s)\nGenre %s\n", proposal.Name, nextStationID(proposal.Name, ids), genre)
-		if len(proposal.Tags) > 0 || len(proposal.Moods) > 0 {
-			fmt.Fprintf(out, "Tags %q\nMoods %q\n", strings.Join(proposal.Tags, ", "), strings.Join(proposal.Moods, ", "))
-		}
-		fmt.Fprintln(out, "Enter s to save, e to edit name and genre, t to edit tags or moods, or Enter to discard.")
+		fmt.Fprintln(out, "s save • n name • g genre • a tags • m moods • c contexts • Enter discard")
 		if !scanner.Scan() {
 			return scanner.Err()
 		}
@@ -124,47 +176,61 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 				Genre:        proposal.Genre,
 				ImportedFrom: proposal.Source.URI,
 				Homepage:     proposal.Homepage, Tags: proposal.Tags, Moods: proposal.Moods,
+				Contexts: proposal.Contexts, ClassificationEvidence: reviewed,
 			}
 			if err := catalog.Add([]radio.Station{station}); err != nil {
 				return err
 			}
 			fmt.Fprintf(out, "Saved %q to %s. Launch DJ MorseCode to tune it.\n", station.Name, catalog.Path())
 			return nil
-		case "e":
-			fmt.Fprintln(out, "Station name (Enter keeps the current name)")
-			if !scanner.Scan() {
-				return scanner.Err()
-			}
-			if name := cleanStationName(scanner.Text()); name != "" {
-				proposal.Name = name
-			}
-			fmt.Fprintln(out, "Genre (Enter keeps the current genre, - clears it)")
-			if !scanner.Scan() {
-				return scanner.Err()
-			}
-			switch value := cleanStationName(scanner.Text()); value {
-			case "-":
-				proposal.Genre = ""
-			case "":
-			default:
-				proposal.Genre = value
-				if canonical := catalogGenre(value, stations); canonical != "" {
-					proposal.Genre = canonical
+		case "n", "g", "e":
+			choice := strings.ToLower(strings.TrimSpace(scanner.Text()))
+			if choice != "g" {
+				fmt.Fprintln(out, "Station name (Enter keeps the current name)")
+				if !scanner.Scan() {
+					return scanner.Err()
+				}
+				if name := cleanStationName(scanner.Text()); name != "" {
+					proposal.Name = name
 				}
 			}
-		case "t":
-			fmt.Fprintln(out, "Tags (comma-separated, Enter keeps, - clears)")
-			if !scanner.Scan() {
-				return scanner.Err()
+			if choice != "n" {
+				fmt.Fprintln(out, "Genre (Enter keeps the current genre, - clears it)")
+				if !scanner.Scan() {
+					return scanner.Err()
+				}
+				switch value := cleanStationName(scanner.Text()); value {
+				case "-":
+					proposal.Genre = ""
+				case "":
+				default:
+					proposal.Genre = value
+					if canonical := catalogGenre(value, stations); canonical != "" {
+						proposal.Genre = canonical
+					}
+				}
 			}
-			proposal.Tags = editTerms(scanner.Text(), proposal.Tags, tags, out)
-			fmt.Fprintln(out, "Moods (comma-separated, Enter keeps, - clears)")
-			if !scanner.Scan() {
-				return scanner.Err()
+		case "a", "m", "c", "t":
+			choice := strings.ToLower(strings.TrimSpace(scanner.Text()))
+			for _, field := range []struct {
+				key, name  string
+				target     *[]string
+				vocabulary []string
+			}{
+				{"a", "Tags", &proposal.Tags, tags}, {"m", "Moods", &proposal.Moods, moods}, {"c", "Contexts", &proposal.Contexts, contexts},
+			} {
+				if choice != field.key && !(choice == "t" && field.key != "c") {
+					continue
+				}
+				fmt.Fprintf(out, "%s (comma-separated, Enter keeps, - clears)\n", field.name)
+				if !scanner.Scan() {
+					return scanner.Err()
+				}
+				*field.target = editTerms(scanner.Text(), *field.target, field.vocabulary, out)
 			}
-			proposal.Moods = editTerms(scanner.Text(), proposal.Moods, moods, out)
+
 		default:
-			fmt.Fprintln(out, "Choose s, e, t, or Enter.")
+			fmt.Fprintln(out, "Choose a listed field, s, or Enter.")
 		}
 	}
 }
@@ -204,4 +270,31 @@ func catalogGenre(value string, stations []radio.Station) string {
 		}
 	}
 	return ""
+}
+
+type stationEvidence struct{ source, text string }
+
+func evidenceTerms(evidence []stationEvidence, vocabulary []string) []string {
+	var terms []string
+	for _, item := range evidence {
+		for _, term := range termsInEvidence(item.text, vocabulary) {
+			if !slices.Contains(terms, term) {
+				terms = append(terms, term)
+			}
+		}
+	}
+	return terms
+}
+
+func matchedFieldEvidence(values []string, evidence []stationEvidence) []radio.FieldEvidence {
+	var result []radio.FieldEvidence
+	for _, value := range values {
+		for _, item := range evidence {
+			if len(termsInEvidence(item.text, []string{value})) > 0 {
+				text := cleanStationName(item.text)
+				result = append(result, radio.FieldEvidence{Value: value, Source: item.source, Text: text})
+			}
+		}
+	}
+	return result
 }

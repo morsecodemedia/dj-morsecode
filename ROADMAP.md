@@ -9,11 +9,11 @@ The roadmap is organized around product directions rather than promised release 
 DJ MorseCode currently provides:
 
 - live internet-radio playback through mpv
-- audio-only finite network-media playback
+- local and audio-only network-media playback with a finite-media queue
 - direct station tuning
 - mood, genre, and vibe-based station discovery
 - browser-style station back/forward navigation
-- cross-session listening history for confirmed station tunes, qualified radio tracks, and curated media
+- cross-session listening history for confirmed station tunes, qualified radio tracks, and played media
 - persistent station health warnings, recent outcomes, and retry in the Info menu
 - persistent favorite stations and a recent listening preview on Home
 - day-grouped listening history with entry-type filters
@@ -38,7 +38,7 @@ DJ MorseCode currently provides:
 
 Listening history records confirmed station tunes and explicitly played source media across application sessions while preserving revisits chronologically. Radio tracks enter history after 30 seconds of verified audible playback in one airing.
 
-History includes entry details, station retuning, curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks.
+History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks.
 
 ## Session Intelligence
 
@@ -112,12 +112,12 @@ Current integrations include:
 
 - built-in radio stations
 - M3U station catalogs and proposals
-- curated YouTube media
+- curated YouTube media and one configured local music folder
+- a reorderable queue for finite media
 - Last.fm related tracks from Now Playing and track history
 
 Possible future playback or catalog adapters include:
 
-- local libraries
 - Jellyfin
 - Navidrome
 - Spotify
@@ -142,17 +142,16 @@ Reliable lyric acquisition and readable lyric content remain the priority.
 Current enrichment includes:
 
 - MusicBrainz recording identity
-- MusicBrainz release information
+- MusicBrainz release information and lead credited artist profiles
 - Last.fm contextual tags
 - user-managed local LRC files and LRCLIB plain and synchronized lyrics
-- an on-demand view with recording confidence and recording, release, and tag provenance
+- an on-demand view with recording confidence, source links, and plain or synchronized lyric provenance
 
 Potential future enhancements include:
 
 - additional lyric providers
-- richer lyric provenance
 - transcripts for non-music media
-- richer artist context
+- additional artist facts and sources
 
 Lyrics availability and lyrics visibility should remain separate concepts.
 
@@ -170,7 +169,7 @@ DJ MorseCode should make adding and maintaining stations substantially easier th
 
 ### Assisted Station Import
 
-The single-stream importer proposes a name and genre, and uses the stream description and optional homepage title and description to suggest catalog tags and moods. Review the evidence and edit the proposal before saving. The catalog retains the original stream URL as provenance.
+The single-stream importer uses ICY metadata and the optional homepage title and description to suggest catalog genres, tags, moods, and contexts. Review the evidence and edit individual fields before saving. The catalog retains the original stream URL and evidence for the saved values.
 
 Future classification can use additional evidence:
 
@@ -243,7 +242,6 @@ The architecture may eventually support listening contexts beyond live music rad
 - podcasts
 - audiobooks
 - spoken-word streams
-- local media
 
 Those modes should earn their way into the product rather than complicating the radio experience prematurely.
 

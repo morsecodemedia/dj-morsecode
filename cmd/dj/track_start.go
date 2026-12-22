@@ -26,6 +26,8 @@ func (m model) startTrack(
 	}
 
 	m.CurrentCue = 0
+	m.LyricsLookupDuration = 0
+	m.LyricsState = lyricsUnavailable
 
 	m.EnrichmentMatch =
 		metadata.EnrichmentMatch{}
@@ -33,6 +35,11 @@ func (m model) startTrack(
 	m.EnrichmentStatus = metadata.MatchNone
 	m.TrackContext =
 		metadata.TrackContext{}
+
+	if track.Artist == "" || track.Title == "" {
+		m.LastTrack = resolved.TrackID
+		return m, tick()
+	}
 
 	enrichmentDuration :=
 		time.Duration(0)

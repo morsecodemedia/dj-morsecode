@@ -1,10 +1,13 @@
 package main
 
 import (
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 type playbackTrack struct {
@@ -85,6 +88,14 @@ func (m model) resolvePlaybackTrack(
 	m.PlaybackItem =
 		metadata.PlaybackItem{}
 
+	if m.SourceMedia.Ref.Source.Kind == source.KindLocal {
+		result.Track.Artist, result.Track.Title = localTrackInfo(m.SourceMedia, snapshot)
+		result.Track.RawTitle = result.Track.Title
+		result.Track.Valid = result.Track.Title != ""
+		result.TrackID = strconv.FormatInt(snapshot.EntryID, 10) + "\x00local\x00" + m.SourceMedia.Ref.ID
+		return m, result
+	}
+
 	if m.SourceMedia.Valid() {
 
 		if m.SourceMedia.Artist != "" {
@@ -135,4 +146,20 @@ func (m model) resolvePlaybackTrack(
 
 	return m, result
 
+}
+
+func localTrackInfo(item source.MediaItem, snapshot playbackSnapshot) (string, string) {
+	artist := strings.TrimSpace(snapshot.Artist)
+	if artist == "" {
+		artist = item.Artist
+	}
+	title := strings.TrimSpace(snapshot.Title)
+	if title == "" {
+		title = item.Title
+	}
+	if title == "" {
+		name := filepath.Base(filepath.FromSlash(item.Ref.Name))
+		title = strings.TrimSuffix(name, filepath.Ext(name))
+	}
+	return artist, title
 }

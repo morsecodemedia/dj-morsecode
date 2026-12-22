@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
@@ -27,8 +28,24 @@ func (m model) loadStation(station radio.Station) (model, bool) {
 	return m, true
 }
 
+func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
+	if !item.Valid() || (item.Kind != source.MediaVideo && item.Kind != source.MediaTrack) {
+		return "", fmt.Errorf("choose a playable track or video")
+	}
+	if item.Ref.Source.Kind == source.KindLocal {
+		return (library.MediaCatalog{Directory: m.MusicDirectory}).PlaybackPath(item)
+	}
+	_, err := radio.ParseStreamURL(item.Ref.URI)
+	return item.Ref.URI, err
+}
+
 func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
-	id, err := m.Player.Load(item.Ref.URI)
+	address, err := m.mediaPlaybackAddress(item)
+	if err != nil {
+		m.PlaybackStatus = err.Error()
+		return m, false
+	}
+	id, err := m.Player.Load(address)
 	if err != nil {
 		m.PlaybackStatus = err.Error()
 		return m, false
@@ -54,6 +71,7 @@ func (m model) clearLoadedPlayback() model {
 	m.CurrentStationID = ""
 	m.SourceMedia = source.MediaItem{}
 	m.PlayingEntryID = 0
+	m.MediaIdleSince = time.Time{}
 	m.LastStationConfirmedAt = time.Time{}
 	m.PendingNavigation = nil
 	m.PendingEnergy = 0
@@ -76,6 +94,9 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 		m.StationIdleSince = time.Time{}
 		return m, false
 	}
+	if next, ended := m.reconcileMediaEnd(snapshot); ended {
+		return next, false
+	}
 	if m.PendingEntryID != 0 {
 		if snapshot.RootID == m.PendingEntryID && !snapshot.IsIdle && snapshot.Path != "" {
 			m.PlayingEntryID = m.PendingEntryID
@@ -97,10 +118,10 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 					m.LastStationConfirmedAt = now
 				}
 			} else {
-				if m.ObservationService != nil {
-					m.ObservationService.ResetMedia()
+				if m.SourceMedia.Ref.Source.Kind == source.KindLocal {
+					m.SourceMedia.Artist, m.SourceMedia.Title = localTrackInfo(m.SourceMedia, snapshot)
 				}
-				m.observeMedia(m.SourceMedia)
+				m.confirmMedia(m.SourceMedia)
 			}
 			m.PendingEntryID = 0
 			m.RecoveringStation = false
@@ -130,7 +151,11 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 					m = next
 				}
 			}
-			return m.stationPlaybackFailed(failed, m.RecoveringStation), false
+			next := m.stationPlaybackFailed(failed, m.RecoveringStation)
+			if m.PendingMedia.Valid() && len(next.MediaQueue) > 0 {
+				next = next.playNextQueuedMedia()
+			}
+			return next, false
 		}
 	}
 	if m.PlayingEntryID != 0 && m.CurrentStationID != "" && snapshot.IsIdle &&
@@ -161,6 +186,17 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 	if m.CurrentStationID != "" && snapshot.Paused && snapshot.RootID == 0 {
 		m.RadioListening.Interrupt()
 		return m, false
+	}
+	if m.SourceMedia.Valid() && len(m.MediaQueue) > 0 && snapshot.RootID == 0 && snapshot.IsIdle {
+		// An idle property sample may arrive before the matching end-file event.
+		if m.MediaIdleSince.IsZero() {
+			m.MediaIdleSince = now
+		}
+		if now.Sub(m.MediaIdleSince) < stationDropGracePeriod {
+			return m, false
+		}
+	} else {
+		m.MediaIdleSince = time.Time{}
 	}
 	if m.PlayingEntryID != 0 && snapshot.RootID != m.PlayingEntryID &&
 		(snapshot.RootID != 0 || snapshot.IsIdle) {

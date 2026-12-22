@@ -14,7 +14,7 @@ var historyFilters = [...]struct {
 	{"", "All"},
 	{history.KindStation, "Stations"},
 	{history.KindTrack, "Radio tracks"},
-	{history.KindMedia, "Curated media"},
+	{history.KindMedia, "Media"},
 }
 
 func (m model) listeningEntries() []history.Entry {

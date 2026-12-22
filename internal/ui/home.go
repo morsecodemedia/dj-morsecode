@@ -6,6 +6,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/morsecodemedia/dj-morsecode/internal/history"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 const recentListeningLimit = 3
@@ -105,6 +106,12 @@ func ListeningEntryLabel(entry history.Entry) string {
 		return stationName
 
 	case history.KindMedia:
+		if entry.Media.Ref.Source.Kind == source.KindLocal && entry.Media.Title != "" {
+			if entry.Media.Artist != "" {
+				return entry.Media.Artist + " - " + entry.Media.Title
+			}
+			return entry.Media.Title
+		}
 		if entry.Media.Ref.Name != "" {
 			return entry.Media.Ref.Name
 		}

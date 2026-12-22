@@ -666,7 +666,7 @@ func RenderYouTubePicker(
 	s.WriteString("\n\n")
 
 	s.WriteString(Center(
-		Footer.Render("↑/↓ or j/k to navigate • enter to tune • esc to cancel"),
+		Footer.Render("↑/↓ move • enter play • a add to queue • esc back"),
 		width,
 	))
 

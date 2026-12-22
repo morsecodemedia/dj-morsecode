@@ -115,6 +115,10 @@ func Resolve(
 
 		case "y":
 			return ActionOpenYouTube
+		case "l":
+			return ActionOpenLocalMusic
+		case "q":
+			return ActionOpenMediaQueue
 
 		}
 

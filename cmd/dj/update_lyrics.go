@@ -28,18 +28,12 @@ func (m model) updateLyrics(
 		return m, nil
 	}
 
-	_, err := library.Store(
-		m.Song.Artist,
-		m.Song.Title,
-		msg.Content,
-	)
-	if err != nil {
-
-		m.LyricsState =
-			lyricsUnavailable
-
+	if len(msg.Song.Lyrics) == 0 && len(msg.Song.Timeline) == 0 {
+		m.LyricsState = lyricsUnavailable
 		return m, nil
 	}
+	// Lyrics already returned by the provider are usable even if caching fails.
+	_, _ = library.Store(m.Song.Artist, m.Song.Title, msg.Content)
 
 	m.Song.Lyrics = msg.Song.Lyrics
 	m.Song.Timeline = msg.Song.Timeline

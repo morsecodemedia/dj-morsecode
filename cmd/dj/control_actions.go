@@ -109,6 +109,14 @@ func (m model) applyControlAction(
 
 		return m, nil
 
+	case controls.ActionOpenLocalMusic:
+		return m.openLocalLibrary()
+
+	case controls.ActionOpenMediaQueue:
+		m.MediaQueueOpen = true
+		m.MediaQueueIndex = 0
+		return m.leaveCommandMode(), nil
+
 	case controls.ActionOpenYouTube:
 
 		m = m.leaveCommandMode()

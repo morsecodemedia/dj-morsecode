@@ -258,6 +258,10 @@ func (p *Player) CoreIdle() (bool, error) {
 	return p.client.CoreIdle()
 }
 
+func (p *Player) PlaybackEnd() mpv.PlaybackEnd {
+	return p.client.PlaybackEnd()
+}
+
 func (p *Player) Stop() error {
 	return p.client.Stop()
 }

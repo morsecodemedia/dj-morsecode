@@ -55,4 +55,6 @@ const (
 	ActionSaveTrack
 	ActionStationReasons
 	ActionSuggestedIntent
+	ActionOpenLocalMusic
+	ActionOpenMediaQueue
 )

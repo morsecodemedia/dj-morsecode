@@ -106,6 +106,9 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 			fmt.Fprintf(out, " (%q)", result.ID)
 		}
 		fmt.Fprintln(out)
+		if len(result.OtherSources) > 0 {
+			fmt.Fprintf(out, "Also listed by %s\n", strings.Join(result.OtherSources, ", "))
+		}
 		if details := result.details(); details != "" {
 			fmt.Fprintf(out, "Directory details %q\n", details)
 		}

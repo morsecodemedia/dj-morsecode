@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/applemusic"
 )
 
 func doctor(out io.Writer) error {
@@ -62,6 +64,7 @@ func doctor(out io.Writer) error {
 	for _, pair := range []struct{ Name, Config, Credential string }{
 		{"Jellyfin", "DJ_MORSECODE_JELLYFIN_URL", "DJ_MORSECODE_JELLYFIN_USERNAME"},
 		{"Navidrome", "DJ_MORSECODE_NAVIDROME_URL", "DJ_MORSECODE_NAVIDROME_API_KEY"},
+		{"Apple Music", "", applemusic.TokenEnv},
 		{"Last.fm", "", "LASTFM_API_KEY"},
 	} {
 		configured := pair.Config == "" || os.Getenv(pair.Config) != ""

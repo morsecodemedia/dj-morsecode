@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/morsecodemedia/dj-morsecode/internal/applemusic"
 	trackcontext "github.com/morsecodemedia/dj-morsecode/internal/context"
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
 	"github.com/morsecodemedia/dj-morsecode/internal/enrichment"
@@ -146,6 +147,7 @@ type model struct {
 	MusicDirectory          string
 	Navidrome               *navidrome.Client
 	Jellyfin                *jellyfin.Client
+	AppleMusic              *applemusic.Catalog
 	LibraryPicker           libraryPicker
 	MediaQueuePath          string
 	MediaQueue              []source.MediaItem
@@ -546,6 +548,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 
+	case appleMusicOpenedMsg:
+		if m.Discovery.Open && m.Discovery.Request == msg.Request && msg.Err != nil {
+			m.Discovery.Status = "Could not open Apple Music in the browser: " + msg.Err.Error()
+		}
+		return m, nil
+
 	case musicLinkOpenedMsg:
 		if m.MusicLinks.Open && msg.err != nil {
 			m.MusicLinks.Status = "Could not open the browser: " + msg.err.Error()
@@ -886,7 +894,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph] name|genre|country QUERY | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all] name|genre|country QUERY | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
 	os.Exit(2)
 }
 
@@ -1011,8 +1019,9 @@ func runDJ(catalogStatus string) error {
 	if closeRemote != nil {
 		defer closeRemote()
 	}
+	appleCatalog, appleErr := applemusic.New(os.Getenv(applemusic.TokenEnv), os.Getenv(applemusic.StorefrontEnv))
 	streamPreference, streamPreferenceErr := radio.ParseStreamPreference(os.Getenv("DJ_RADIO_CODEC"), os.Getenv("DJ_RADIO_BITRATE"))
-	for _, err := range []error{pinnedErr, sessionErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, remoteErr, jellyfinErr, streamPreferenceErr} {
+	for _, err := range []error{pinnedErr, sessionErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, remoteErr, jellyfinErr, appleErr, streamPreferenceErr} {
 		if err != nil {
 			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
 		}
@@ -1032,6 +1041,7 @@ func runDJ(catalogStatus string) error {
 		MediaPositions:       positions,
 		Navidrome:            remoteLibrary,
 		Jellyfin:             jellyfinLibrary,
+		AppleMusic:           appleCatalog,
 		MediaQueue:           queue.Upcoming,
 		SkippedMedia:         queue.Skipped,
 		MusicDirectory:       os.Getenv("DJ_MORSECODE_MUSIC_DIR"),

@@ -320,7 +320,7 @@ func (m model) renderStationDirectory() string {
 				prefix = "▶ "
 			}
 			row := prefix + ui.PlainLine(result.Name)
-			if details := result.details(); details != "" {
+			if details := result.resultDetails(); details != "" {
 				row += " • " + details
 			}
 			rows = append(rows, row)

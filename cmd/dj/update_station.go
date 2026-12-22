@@ -11,7 +11,7 @@ import (
 )
 
 func (m model) loadStation(station radio.Station) (model, bool) {
-	id, err := m.Player.Load(station.StreamURL)
+	id, remaining, err := loadStationEndpoint(append([]string{station.StreamURL}, station.BackupURLs...), m.Player.Load)
 	if err != nil {
 		m.PlaybackStatus = err.Error()
 		return m, false
@@ -20,6 +20,7 @@ func (m model) loadStation(station radio.Station) (model, bool) {
 	m = m.clearLoadedPlayback()
 	m.PendingEntryID = id
 	m.PendingStationID = station.ID
+	m.PendingEndpoints = remaining
 	m.PendingSince = time.Now()
 	m.observeStation(observation.StationTuneRequested, station.ID)
 	m.PlaybackStatus = "Tuning " + station.Name + "…"
@@ -56,6 +57,7 @@ func (m model) clearLoadedPlayback() model {
 	m.LastStationConfirmedAt = time.Time{}
 	m.PendingNavigation = nil
 	m.PendingEnergy = 0
+	m.PendingEndpoints = nil
 	m.PendingEntryID = 0
 	m.PendingStationID = ""
 	m.PendingMedia = source.MediaItem{}
@@ -90,6 +92,7 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 				m.observeMedia(m.SourceMedia)
 			}
 			m.PendingEntryID = 0
+			m.PendingEndpoints = nil
 			m.PendingNavigation = nil
 			m.PendingStationID = ""
 			m.PendingMedia = source.MediaItem{}
@@ -104,6 +107,16 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 		} else if snapshot.Paused {
 			m.PendingSince = now
 		} else if now.Sub(m.PendingSince) >= stationTuneGracePeriod {
+			if len(m.PendingEndpoints) > 0 && m.Player != nil {
+				id, remaining, err := loadStationEndpoint(m.PendingEndpoints, m.Player.Load)
+				if err == nil {
+					m.PendingEntryID = id
+					m.PendingEndpoints = remaining
+					m.PendingSince = now
+					m.PlaybackStatus = "Trying backup for " + m.PendingStationID + "…"
+					return m, false
+				}
+			}
 			failed := m.PendingStationID
 			m = m.clearLoadedPlayback()
 			m.PlaybackStatus = "Playback did not start."
@@ -130,4 +143,16 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 		return m, false
 	}
 	return m, true
+}
+
+func loadStationEndpoint(endpoints []string, load func(string) (int64, error)) (int64, []string, error) {
+	lastErr := fmt.Errorf("no station endpoint available")
+	for i, endpoint := range endpoints {
+		id, err := load(endpoint)
+		if err == nil {
+			return id, endpoints[i+1:], nil
+		}
+		lastErr = err
+	}
+	return 0, nil, lastErr
 }

@@ -30,6 +30,7 @@ func Derive(
 			entries,
 			Entry{
 				Kind:      KindStation,
+				SessionID: observed.SessionID,
 				StationID: observed.StationID,
 				PlayedAt:  observed.ObservedAt,
 			},
@@ -46,9 +47,10 @@ func Derive(
 		entries = append(
 			entries,
 			Entry{
-				Kind:     KindMedia,
-				Media:    observed.Item,
-				PlayedAt: observed.ObservedAt,
+				Kind:      KindMedia,
+				SessionID: observed.SessionID,
+				Media:     observed.Item,
+				PlayedAt:  observed.ObservedAt,
 			},
 		)
 
@@ -60,6 +62,7 @@ func Derive(
 		}
 		entries = append(entries, Entry{
 			Kind:      KindTrack,
+			SessionID: track.SessionID,
 			StationID: track.StationID,
 			Artist:    track.Artist,
 			Title:     track.Title,

@@ -38,12 +38,10 @@ DJ MorseCode currently provides:
 
 Listening history records confirmed station tunes and explicitly played source media across application sessions while preserving revisits chronologically. Radio tracks enter history after 30 seconds of verified audible playback in one airing.
 
-Listening history is intentionally separate from browser-style station navigation and from raw observation history.
+History includes entry details, station retuning, curated media replay, and per-launch session summaries.
 
 Future work includes:
 
-- source and provenance display
-- session summaries
 - listening intelligence
 
 ## Session Intelligence
@@ -54,11 +52,11 @@ Continue the current vibe.
 
 ### Surprise Me
 
-Take an unexpected turn without breaking the mood.
+Favor less recently heard stations that fit the current programming criteria and energy for a one-station detour.
 
 ### Go Deeper
 
-Move toward less obvious selections, deep cuts, and musical neighborhoods outside the usual path.
+Favor less-heard stations in the same genre or connected by catalog tags.
 
 ### Take Me Sideways
 
@@ -74,15 +72,14 @@ Move to the nearest available higher energy level and use it for subsequent prog
 
 ### Encore
 
-Stay in the current musical neighborhood without simply replaying what just happened.
+Choose a related station in the same genre at nearby energy, preferring shared tags and avoiding recent stations when possible.
 
 ## Personalization
 
-Favorite stations can be marked in the station picker and opened from Home. Favorites persist across launches.
+Favorites and hidden stations persist across launches. Hidden stations are excluded from automatic selection and can be restored from the hidden-stations picker.
 
 Potential directions include:
 
-- disliked stations
 - personalization from qualified radio listens
 - preference learning
 - session memory
@@ -155,12 +152,11 @@ Current enrichment includes:
 - MusicBrainz recording identity
 - MusicBrainz release information
 - Last.fm contextual tags
-- LRCLIB plain and synchronized lyrics
+- user-managed local LRC files and LRCLIB plain and synchronized lyrics
 
 Potential future enhancements include:
 
 - additional lyric providers
-- user-managed local LRC discovery
 - richer lyric provenance
 - transcripts for non-music media
 - richer track and artist context
@@ -172,12 +168,11 @@ The lyrics panel should default to hidden while still exposing whether lyrics ar
 
 ## Catalogs
 
+Saved M3U feeds can be refreshed with a reviewed diff. Stations can use ordered backup endpoints within a single tune attempt.
+
 Potential station-catalog improvements include:
 
-- refreshing configured M3U feeds
-- multiple endpoints per station
 - preferred codec/quality selection
-- endpoint failover
 - catalog health tooling
 
 ## Catalog Intelligence
@@ -186,7 +181,7 @@ DJ MorseCode should make adding and maintaining stations substantially easier th
 
 ### Assisted Station Import
 
-The single-stream importer proposes a station name and catalog genre from advertised stream metadata. Review and edit the proposal before saving. The catalog retains the original stream URL as provenance.
+The single-stream importer proposes a name and genre, and uses the stream description and optional homepage title and description to suggest catalog tags and moods. Review the evidence and edit the proposal before saving. The catalog retains the original stream URL as provenance.
 
 Future classification can use additional evidence:
 
@@ -275,16 +270,11 @@ Every feature should still make someone smile.
   → review and rehabilitation for persistently unreliable stations
 
 ### TODO: Catalog evolution
-  → refreshed M3U feeds
-  → homepage evidence for assisted station import
   → taxonomy-constrained LLM classification
   → review/provenance workflow
 
 ### TODO: Session Intelligence
   → Keep Cookin'
-  → Surprise Me
-  → Go Deeper
-  → Encore
 
 ### TODO: Experience/UI
   → additional DJ Notes

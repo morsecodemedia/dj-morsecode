@@ -55,7 +55,7 @@ func (m model) updateKey(
 					AllowCurrent: m.CurrentStationID == "",
 					RecentLimit:  3,
 					Chooser:      radio.RandomCandidate,
-					ExcludeIDs:   m.FailedStationIDs,
+					ExcludeIDs:   m.automaticExclusions(),
 				},
 			)
 			if !ok {
@@ -123,7 +123,7 @@ func (m model) updateKey(
 					AllowCurrent: m.CurrentStationID == "",
 					RecentLimit:  3,
 					Chooser:      radio.RandomCandidate,
-					ExcludeIDs:   m.FailedStationIDs,
+					ExcludeIDs:   m.automaticExclusions(),
 				},
 			)
 			if !ok {
@@ -189,7 +189,7 @@ func (m model) updateKey(
 					AllowCurrent: m.CurrentStationID == "",
 					RecentLimit:  3,
 					Chooser:      radio.RandomCandidate,
-					ExcludeIDs:   m.FailedStationIDs,
+					ExcludeIDs:   m.automaticExclusions(),
 				},
 			)
 			if !ok {
@@ -253,12 +253,40 @@ func (m model) updateKey(
 		return m, nil
 	}
 
+	if m.SessionSummariesOpen {
+		switch key {
+		case "esc", "u":
+			m.SessionSummariesOpen = false
+		case "up", "k":
+			m.SessionSummariesOffset = max(0, m.SessionSummariesOffset-1)
+		case "down", "j":
+			m.SessionSummariesOffset = min(m.SessionSummariesOffset+1, max(0, len(m.sessionSummaries())-1))
+		}
+		return m, nil
+	}
+	if m.HistoryDetail != nil {
+		switch key {
+		case "esc", "h":
+			m.HistoryDetail = nil
+		case "r":
+			m = m.playHistoryDetail()
+		}
+		return m, nil
+	}
+
 	if m.ListeningHistoryOpen {
 
 		switch key {
 
 		case "esc", "h":
 			m.ListeningHistoryOpen = false
+
+		case "enter":
+			entries := m.filteredListeningEntries()
+			if len(entries) > 0 {
+				entry := entries[len(entries)-1-min(m.ListeningHistoryOffset, len(entries)-1)]
+				m.HistoryDetail = &entry
+			}
 
 		case "tab":
 			m.ListeningHistoryFilter = (m.ListeningHistoryFilter + 1) % len(historyFilters)

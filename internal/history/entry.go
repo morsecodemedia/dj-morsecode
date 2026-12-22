@@ -15,7 +15,8 @@ const (
 )
 
 type Entry struct {
-	Kind Kind
+	SessionID string
+	Kind      Kind
 
 	StationID string
 	Media     source.MediaItem

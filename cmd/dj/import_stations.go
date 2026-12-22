@@ -2,19 +2,14 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
 
-	"github.com/morsecodemedia/dj-morsecode/internal/m3u"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
-	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 var nonStationID = regexp.MustCompile(`[^a-z0-9]+`)
@@ -24,29 +19,7 @@ func importStations(path string, input io.Reader, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("open station catalog: %w", err)
 	}
-	file, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	origin, err := filepath.Abs(path)
-	if err != nil {
-		return err
-	}
-	const maxPlaylistSize = 4 << 20
-	data, err := io.ReadAll(io.LimitReader(file, maxPlaylistSize+1))
-	if err != nil {
-		return err
-	}
-	if len(data) > maxPlaylistSize {
-		return fmt.Errorf("playlist exceeds %d MiB", maxPlaylistSize>>20)
-	}
-	for line := range bytes.SplitSeq(data, []byte{'\n'}) {
-		if bytes.HasPrefix(bytes.TrimSpace(line), []byte("#EXT-X-")) {
-			return fmt.Errorf("HLS manifest contains stream segments; add its URL as one station")
-		}
-	}
-	entries, err := m3u.Parse(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))), source.Source{Kind: source.KindM3U, URI: origin})
+	feed, err := readStationFeed(path)
 	if err != nil {
 		return err
 	}
@@ -59,7 +32,7 @@ func importStations(path string, input io.Reader, out io.Writer) error {
 		}
 	}
 	var choices []radio.Station
-	for _, proposal := range m3u.StationProposals(entries) {
+	for _, proposal := range feed.proposals {
 		stream, err := radio.ParseStreamURL(proposal.StreamURL)
 		if err != nil {
 			fmt.Fprintf(out, "Skipped invalid stream %q\n", proposal.StreamURL)
@@ -78,7 +51,7 @@ func importStations(path string, input io.Reader, out io.Writer) error {
 		id := nextStationID(name, ids)
 		ids[id] = true
 		choices = append(choices, radio.Station{
-			ID: id, Name: name, StreamURL: address, ImportedFrom: origin,
+			ID: id, Name: name, StreamURL: address, ImportedFrom: feed.origin, FeedItemID: proposal.Source.ID,
 		})
 		fmt.Fprintf(out, "%d. %s [%s] %q\n", len(choices), name, id, address)
 	}

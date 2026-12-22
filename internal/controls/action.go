@@ -37,5 +37,11 @@ const (
 	ActionTakeMeSideways
 	ActionOpenFavoriteStations
 	ActionCoolItDown
+	ActionOpenHiddenStations
+	ActionHideCurrentStation
+	ActionEncore
+	ActionSurpriseMe
+	ActionGoDeeper
+	ActionSessionSummaries
 	ActionGoHarder
 )

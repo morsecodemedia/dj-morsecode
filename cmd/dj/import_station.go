@@ -15,6 +15,10 @@ import (
 const stationProbeTimeout = 5 * time.Second
 
 func importStation(rawURL string, input io.Reader, out io.Writer) error {
+	return importStationWithHomepage(rawURL, "", input, out)
+}
+
+func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out io.Writer) error {
 	stream, err := radio.ParseStreamURL(strings.TrimSpace(rawURL))
 	if err != nil {
 		return err
@@ -53,6 +57,38 @@ func importStation(rawURL string, input io.Reader, out io.Writer) error {
 		},
 	}
 
+	tags, moods := stationVocabulary(stations)
+	description := headers.Get("Icy-Description")
+	if description != "" {
+		fmt.Fprintf(out, "Stream description %q\n", description)
+	}
+	evidence := declaredGenre + " " + description
+	if rawHomepage != "" {
+		homepage, err := radio.ParseStreamURL(rawHomepage)
+		if err != nil {
+			return fmt.Errorf("homepage: %w", err)
+		}
+		proposal.Homepage = homepage.String()
+		page, err := inspectStationHomepage(proposal.Homepage)
+		if err != nil {
+			fmt.Fprintf(out, "Homepage metadata unavailable (%q).\n", err.Error())
+		} else if page != "" {
+			fmt.Fprintf(out, "Homepage title and description %q\n", page)
+			evidence += " " + page
+		}
+	}
+	proposal.Tags = termsInEvidence(evidence, tags)
+	proposal.Moods = termsInEvidence(evidence, moods)
+	if proposal.Genre == "" && declaredGenre == "" {
+		var genres []string
+		for _, station := range stations {
+			genres = append(genres, station.Genre)
+		}
+		if matches := termsInEvidence(evidence, genres); len(matches) == 1 {
+			proposal.Genre = matches[0]
+		}
+	}
+
 	if declaredName != "" {
 		fmt.Fprintf(out, "Stream name %q\n", declaredName)
 	} else {
@@ -70,7 +106,10 @@ func importStation(rawURL string, input io.Reader, out io.Writer) error {
 			genre = "unspecified"
 		}
 		fmt.Fprintf(out, "\nProposed station %q (%s)\nGenre %s\n", proposal.Name, nextStationID(proposal.Name, ids), genre)
-		fmt.Fprintln(out, "Enter s to save, e to edit, or press Enter to discard.")
+		if len(proposal.Tags) > 0 || len(proposal.Moods) > 0 {
+			fmt.Fprintf(out, "Tags %q\nMoods %q\n", strings.Join(proposal.Tags, ", "), strings.Join(proposal.Moods, ", "))
+		}
+		fmt.Fprintln(out, "Enter s to save, e to edit name and genre, t to edit tags or moods, or Enter to discard.")
 		if !scanner.Scan() {
 			return scanner.Err()
 		}
@@ -84,6 +123,7 @@ func importStation(rawURL string, input io.Reader, out io.Writer) error {
 				StreamURL:    proposal.StreamURL,
 				Genre:        proposal.Genre,
 				ImportedFrom: proposal.Source.URI,
+				Homepage:     proposal.Homepage, Tags: proposal.Tags, Moods: proposal.Moods,
 			}
 			if err := catalog.Add([]radio.Station{station}); err != nil {
 				return err
@@ -112,8 +152,19 @@ func importStation(rawURL string, input io.Reader, out io.Writer) error {
 					proposal.Genre = canonical
 				}
 			}
+		case "t":
+			fmt.Fprintln(out, "Tags (comma-separated, Enter keeps, - clears)")
+			if !scanner.Scan() {
+				return scanner.Err()
+			}
+			proposal.Tags = editTerms(scanner.Text(), proposal.Tags, tags, out)
+			fmt.Fprintln(out, "Moods (comma-separated, Enter keeps, - clears)")
+			if !scanner.Scan() {
+				return scanner.Err()
+			}
+			proposal.Moods = editTerms(scanner.Text(), proposal.Moods, moods, out)
 		default:
-			fmt.Fprintln(out, "Choose s, e, or Enter.")
+			fmt.Fprintln(out, "Choose s, e, t, or Enter.")
 		}
 	}
 }

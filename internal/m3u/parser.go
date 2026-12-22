@@ -3,6 +3,7 @@ package m3u
 import (
 	"bufio"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -25,7 +26,7 @@ func Parse(
 	)
 
 	var entries []Entry
-	var pendingName string
+	var pendingName, pendingID string
 	var pendingDuration int
 
 	for scanner.Scan() {
@@ -44,7 +45,7 @@ func Parse(
 		) {
 
 			pendingDuration,
-				pendingName =
+				pendingName, pendingID =
 				parseEXTINF(line)
 
 			continue
@@ -63,6 +64,7 @@ func Parse(
 			Entry{
 				Ref: source.ItemRef{
 					Source: origin,
+					ID:     pendingID,
 					URI:    line,
 					Name:   pendingName,
 				},
@@ -70,7 +72,7 @@ func Parse(
 			},
 		)
 
-		pendingName = ""
+		pendingName, pendingID = "", ""
 		pendingDuration = 0
 
 	}
@@ -83,38 +85,28 @@ func Parse(
 
 }
 
-func parseEXTINF(
-	line string,
-) (int, string) {
+var feedEntryID = regexp.MustCompile(`(?i)(?:^|\s)tvg-id="([^"]+)"`)
 
-	value := strings.TrimPrefix(
-		line,
-		"#EXTINF:",
-	)
-
-	parts := strings.SplitN(
-		value,
-		",",
-		2,
-	)
-
-	duration, err := strconv.Atoi(
-		strings.TrimSpace(
-			parts[0],
-		),
-	)
-	if err != nil {
-		duration = 0
+func parseEXTINF(line string) (int, string, string) {
+	value := strings.TrimPrefix(line, "#EXTINF:")
+	inQuotes := false
+	meta, name := value, ""
+	for i, char := range value {
+		if char == '"' {
+			inQuotes = !inQuotes
+		}
+		if char == ',' && !inQuotes {
+			meta, name = value[:i], strings.TrimSpace(value[i+1:])
+			break
+		}
 	}
-
-	name := ""
-
-	if len(parts) == 2 {
-		name = strings.TrimSpace(
-			parts[1],
-		)
+	duration := 0
+	if fields := strings.Fields(meta); len(fields) > 0 {
+		duration, _ = strconv.Atoi(fields[0])
 	}
-
-	return duration, name
-
+	id := ""
+	if match := feedEntryID.FindStringSubmatch(meta); match != nil {
+		id = strings.TrimSpace(match[1])
+	}
+	return duration, name, id
 }

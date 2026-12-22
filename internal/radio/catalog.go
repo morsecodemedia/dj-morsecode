@@ -107,6 +107,11 @@ func validateStation(station Station) error {
 	if _, err := ParseStreamURL(station.StreamURL); err != nil {
 		return fmt.Errorf("station %q: %w", station.ID, err)
 	}
+	for _, backup := range station.BackupURLs {
+		if _, err := ParseStreamURL(backup); err != nil {
+			return fmt.Errorf("station %q backup: %w", station.ID, err)
+		}
+	}
 	if station.Energy < 0 || station.Energy > 5 {
 		return fmt.Errorf("station %q: energy must be between 0 and 5", station.ID)
 	}
@@ -143,6 +148,64 @@ func (c *Catalog) Add(stations []Station) error {
 		records = append(records, data)
 	}
 
+	if err := c.saveRecords(records); err != nil {
+		return err
+	}
+	c.stations = append(c.stations, stations...)
+	return nil
+}
+
+// RefreshFeed replaces only catalog stations associated with the reviewed feed.
+func (c *Catalog) RefreshFeed(origin string, upserts []Station, removals []string) error {
+	changes := make(map[string]Station, len(upserts))
+	removed := make(map[string]bool, len(removals))
+	for _, id := range removals {
+		removed[id] = true
+	}
+	for _, station := range upserts {
+		if err := validateStation(station); err != nil {
+			return err
+		}
+		changes[station.ID] = station
+	}
+	for _, station := range c.stations {
+		_, update := changes[station.ID]
+		if (update || removed[station.ID]) && station.ImportedFrom != origin {
+			return fmt.Errorf("station %q does not belong to this feed", station.ID)
+		}
+	}
+
+	var records []json.RawMessage
+	for _, raw := range c.overrides {
+		var record struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return err
+		}
+		if _, replacing := changes[record.ID]; !replacing && !removed[record.ID] {
+			records = append(records, raw)
+		}
+	}
+	for _, station := range upserts {
+		data, err := json.Marshal(station)
+		if err != nil {
+			return err
+		}
+		records = append(records, data)
+	}
+	if err := c.saveRecords(records); err != nil {
+		return err
+	}
+	c.stations = slices.DeleteFunc(c.stations, func(station Station) bool {
+		_, replacing := changes[station.ID]
+		return replacing || removed[station.ID]
+	})
+	c.stations = append(c.stations, upserts...)
+	return nil
+}
+
+func (c *Catalog) saveRecords(records []json.RawMessage) error {
 	current, err := os.ReadFile(c.path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -176,6 +239,5 @@ func (c *Catalog) Add(stations []Station) error {
 	}
 	c.original = data
 	c.overrides = records
-	c.stations = append(c.stations, stations...)
 	return nil
 }

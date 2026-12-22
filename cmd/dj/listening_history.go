@@ -65,14 +65,18 @@ func (m model) renderListeningHistory() string {
 
 	lines := []string{"Filter  " + historyFilters[m.ListeningHistoryFilter].label}
 	previousDay := ""
-	for _, entry := range entries[start:end] {
+	for index, entry := range entries[start:end] {
 		played := entry.PlayedAt.Local()
 		day := played.Format("2006-01-02")
 		if previousDay != day {
 			lines = append(lines, day)
 			previousDay = day
 		}
-		lines = append(lines, played.Format("15:04:05")+"  "+ui.ListeningEntryLabel(entry))
+		prefix := ""
+		if start+index == end-1 {
+			prefix = "▶ "
+		}
+		lines = append(lines, prefix+played.Format("15:04:05")+"  "+ui.ListeningEntryLabel(entry))
 	}
 	if start == end {
 		lines = append(lines, "No listening entries in this filter.")
@@ -80,5 +84,5 @@ func (m model) renderListeningHistory() string {
 	if m.ObservationHistory != nil && m.ObservationHistory.Err() != nil {
 		lines = append(lines, "History storage error: "+m.ObservationHistory.Err().Error())
 	}
-	return ui.RenderInfoList("HISTORY", lines, m.Width, "↑/↓ scroll • tab filter • h or esc to return")
+	return ui.RenderInfoList("HISTORY", lines, m.Width, "↑/↓ select • enter details • tab filter • h/esc back")
 }

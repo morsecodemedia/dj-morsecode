@@ -73,11 +73,12 @@ func (m model) applyControlAction(
 
 		return m, nil
 
-	case controls.ActionOpenStations, controls.ActionOpenFavoriteStations:
+	case controls.ActionOpenStations, controls.ActionOpenFavoriteStations, controls.ActionOpenHiddenStations:
 
 		m = m.leaveCommandMode()
 		m.StationPickerOpen = true
 		m.FavoriteStationsOnly = action == controls.ActionOpenFavoriteStations
+		m.HiddenStationsOnly = action == controls.ActionOpenHiddenStations
 		m.StationIndex = 0
 
 		return m, nil
@@ -128,6 +129,12 @@ func (m model) applyControlAction(
 		m.ListeningHistoryFilter = 0
 		m.ListeningHistoryOffset = 0
 
+		return m, nil
+
+	case controls.ActionSessionSummaries:
+		m = m.leaveCommandMode()
+		m.SessionSummariesOpen = true
+		m.SessionSummariesOffset = 0
 		return m, nil
 
 	case controls.ActionPlaybackInspector:
@@ -196,6 +203,18 @@ func (m model) applyControlAction(
 
 		return m, nil
 
+	case controls.ActionHideCurrentStation:
+		m = m.leaveCommandMode()
+		if station, ok := m.CurrentStation(); ok {
+			m = m.toggleHiddenStation(*station)
+		} else {
+			m.PlaybackStatus = "Tune a station to hide it."
+		}
+		return m, nil
+
+	case controls.ActionEncore, controls.ActionSurpriseMe, controls.ActionGoDeeper:
+		return m.exploreStation(action), nil
+
 	case controls.ActionTakeMeSideways:
 		m = m.leaveCommandMode()
 		current, found := m.CurrentStation()
@@ -204,7 +223,7 @@ func (m model) applyControlAction(
 			return m, nil
 		}
 		station, ok := radio.ChooseSideways(*current, m.StationHistory, radio.ChooseOptions{
-			RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: m.FailedStationIDs,
+			RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: m.automaticExclusions(),
 		})
 		if !ok {
 			m.PlaybackStatus = "No available station in a different genre at similar energy."
@@ -231,7 +250,7 @@ func (m model) applyControlAction(
 			return m, nil
 		}
 		station, ok := radio.ChooseIntensity(*current, m.ActiveIntent.Criteria, direction, m.StationHistory, radio.ChooseOptions{
-			RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: m.FailedStationIDs,
+			RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: m.automaticExclusions(),
 		})
 		if !ok {
 			m.PlaybackStatus = unavailable

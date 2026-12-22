@@ -139,6 +139,8 @@ During a programmed radio session, press `c`, then `x`, for **Take Me Sideways**
 
 Press `c`, then `[`, for **Cool It Down**, or `c`, then `]`, for **Go Harder**. The DJ picks the nearest available lower or higher energy level while keeping the other session criteria. Subsequent programmed selections use the new level once the station starts. If no station fits, playback continues at the current level.
 
+During a programmed session, press `c`, then `e`, for **Encore** to find a similar station in the same genre. Press `c`, then `r`, for **Surprise Me** to favor less recently heard stations that fit the session. Press `c`, then `g`, for **Go Deeper** to favor less-heard stations in the same genre or with overlapping tags. The next programmed choice returns to the original intent.
+
 ## Listening Modes
 
 ### Vibes
@@ -206,7 +208,11 @@ Review a local radio playlist with:
 go run ./cmd/dj import-m3u ./stations.m3u
 ```
 
-The importer skips invalid and duplicate streams, shows the proposed stations, and saves only the numbers you approve. Enter `all` to approve the whole list or press Enter to cancel. An HLS manifest belongs in the catalog as a single stream URL.
+The importer skips invalid and duplicate streams, shows proposed stations, and saves only the numbers you approve. Enter `all` to approve the whole list or press Enter to cancel. An HLS manifest belongs in the catalog as a single stream URL.
+
+Run `go run ./cmd/dj refresh-m3u FILE_OR_URL` to compare a local or remote feed with the stations previously imported from that location. The preview reports additions, changes, and missing entries. Matching uses the stream URL, a unique feed ID, or a unique station name to preserve catalog IDs. Save with `s` to keep missing stations or `p` to remove them as part of the refresh.
+
+Stations can list ordered HTTP(S) alternatives in `backup_urls`. DJ MorseCode tries them when an endpoint fails to start. Station Health counts one failed tune if the attempt exhausts the endpoints.
 
 ### Assisted Station Import
 
@@ -218,13 +224,17 @@ go run ./cmd/dj import-station https://example.com/radio
 
 The importer uses the name and genre advertised by the stream and proposes a genre from the existing catalog when the match is clear. Mood and energy stay unspecified. If stream metadata is unavailable, the hostname becomes the starting name and you can enter the details manually.
 
-Press `e` to edit the name and genre, `s` to save the reviewed proposal, or Enter to discard it. Approved stations keep the original stream URL and appear in the catalog when you launch the app.
+Supply a homepage URL as a second argument to include its title and description. The preview shows the reported evidence and suggests existing catalog tags and moods when it finds those terms. Press `e` to edit the name and genre, `t` to edit the suggested tags and moods, `s` to save, or Enter to discard. Approved stations keep the original stream URL and appear in the catalog on launch.
 
 ### Favorite Stations
 
 Choose **Tune a station** from Home, or press `t` then `s`. Highlight a station and press `f` to toggle its star without tuning it.
 
 Choose **Favorite stations** from Home, or press `t` then `f`, to open your saved list. Press `Enter` to tune or `f` to remove the highlighted favorite. Favorites are stored by station ID in the local user config directory and survive a restart.
+
+### Hidden Stations
+
+Press `d` on a highlighted station in the picker, or `c` then `d` while a station is playing, to toggle whether it is hidden. Hidden stations stay out of the regular picker, favorites list, and automatic selection. Open the hidden list with `t`, then `d`, and press `d` to unhide a station.
 
 ### Source Media
 
@@ -269,7 +279,9 @@ Tune outcomes persist across launches in the same local file as listening histor
 
 ## Listening History
 
-DJ MorseCode keeps chronological listening history across launches. Home shows up to three recent entries, newest first. Press `h` there to open the full history, or use `i`, then `h` while listening. The view opens at the newest entries and groups them by local day. Scroll with the arrow keys or `j` / `k`. Press Tab to cycle through all entries, stations, radio tracks, and curated media.
+DJ MorseCode keeps chronological listening history across launches. Home shows up to three recent entries, newest first. Press `h` there to open the full history, or use `i`, then `h` while listening. The view opens at the newest entries and groups them by local day. Scroll with the arrow keys or `j` / `k`. Press Tab to cycle through all entries, stations, radio tracks, and curated media. Press Enter on an entry to see its source and available provenance. Press `r` there to retune the originating station or replay curated media when a playable link is available.
+
+Open Listening Sessions with `i`, then `u`, to see station visits, qualified radio tracks, and curated media plays by app launch. Session summaries use records created after this feature was added.
 
 Listening history is derived from successful playback evidence rather than navigation state:
 
@@ -292,6 +304,8 @@ Open the live inspector with `i`, then `p`. It shows the requested and confirmed
 Now Playing can briefly show a note when a confirmed station was last heard at least seven days ago. Notes last eight seconds, with at least 30 minutes between notes in the same session.
 
 ## Lyrics
+
+For user-managed lyrics, put `Artist - Title.lrc` files in the `dj-morsecode/lyrics` directory under your user config directory, or point `DJ_MORSECODE_LRC_DIR` at another directory. Matching local files take priority over the cache and LRCLIB, and playback identifies them as `LOCAL LRC`.
 
 DJ MorseCode supports plain and synchronized lyrics when lyrics are available.
 

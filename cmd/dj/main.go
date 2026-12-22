@@ -11,6 +11,7 @@ import (
 	trackcontext "github.com/morsecodemedia/dj-morsecode/internal/context"
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
 	"github.com/morsecodemedia/dj-morsecode/internal/enrichment"
+	"github.com/morsecodemedia/dj-morsecode/internal/history"
 	"github.com/morsecodemedia/dj-morsecode/internal/lastfm"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
@@ -32,6 +33,7 @@ const stationTuneGracePeriod = 15 * time.Second
 const (
 	lyricsUnavailable lyricsState = iota
 	lyricsLocal
+	lyricsUser
 	lyricsSearching
 	lyricsRemote
 )
@@ -42,6 +44,8 @@ func (s lyricsState) String() string {
 
 	case lyricsLocal:
 		return "LOCAL"
+	case lyricsUser:
+		return "LOCAL LRC"
 
 	case lyricsSearching:
 		return "SEARCHING"
@@ -81,12 +85,18 @@ type model struct {
 	CommandMode             controls.Mode
 	HomeIndex               int
 	StationPickerOpen       bool
+	HiddenStationsOnly      bool
+	HiddenStations          *radio.StationMarks
+	HiddenStationsError     error
 	FavoriteStationsOnly    bool
 	Favorites               *radio.Favorites
 	FavoritesError          error
 	PlaybackInspectorOpen   bool
 	PlaybackInspectorOffset int
 	ListeningHistoryFilter  int
+	HistoryDetail           *history.Entry
+	SessionSummariesOpen    bool
+	SessionSummariesOffset  int
 	ListeningHistoryOpen    bool
 	ListeningHistoryOffset  int
 	ObservationHistoryOpen  bool
@@ -110,6 +120,7 @@ type model struct {
 	PlaybackStatus          string
 	PlayingEntryID          int64
 	PendingNavigation       *radio.History
+	PendingEndpoints        []string
 	PendingEnergy           int
 	LastStationConfirmedAt  time.Time
 	PendingEntryID          int64
@@ -243,7 +254,7 @@ func (m model) nextStation() model {
 				AllowCurrent: m.CurrentStationID == "",
 				RecentLimit:  3,
 				Chooser:      radio.RandomCandidate,
-				ExcludeIDs:   m.FailedStationIDs,
+				ExcludeIDs:   m.automaticExclusions(),
 			},
 		)
 		if !ok {
@@ -262,9 +273,7 @@ func (m model) nextStation() model {
 		return m
 	}
 
-	station, ok := radio.Next(
-		current.ID,
-	)
+	station, ok := m.adjacentVisibleStation(current.ID, radio.Next)
 	if !ok {
 		return m
 	}
@@ -288,9 +297,7 @@ func (m model) previousStation() model {
 		return m
 	}
 
-	station, ok := radio.Previous(
-		current.ID,
-	)
+	station, ok := m.adjacentVisibleStation(current.ID, radio.Previous)
 	if !ok {
 		return m
 	}
@@ -359,7 +366,7 @@ func (m model) footerText() string {
 	case controls.ModeControls:
 
 		return fmt.Sprintf(
-			"CONTROLS • b previous • n next • s stop • %s • %s • %s\nx sideways • [ cool it down • ] go harder • esc cancel",
+			"CONTROLS • b previous • n next • s stop • %s • %s • %s\nx sideways • [ cool it down • ] go harder\ne encore • r surprise me • g go deeper • d hide station • esc cancel",
 			m.pauseControlLabel(),
 			m.muteControlLabel(),
 			m.volumeControlLabel(),
@@ -378,7 +385,7 @@ func (m model) footerText() string {
 
 	case controls.ModeTune:
 
-		return "TUNE • s stations • f favorites • g genres • m moods • v vibes • y youtube • esc cancel"
+		return "TUNE • s stations • f favorites • d hidden • g genres • m moods • v vibes • y youtube • esc cancel"
 
 	case controls.ModeEnhancements:
 
@@ -386,7 +393,7 @@ func (m model) footerText() string {
 
 	case controls.ModeInfo:
 
-		return "INFO • o observations • h history • s station health • p playback • esc cancel"
+		return "INFO • o observations • h history • s station health • p playback • u sessions • esc cancel"
 
 	default:
 
@@ -541,6 +548,12 @@ func (m model) View() string {
 		return m.renderPlaybackInspector()
 	}
 
+	if m.SessionSummariesOpen {
+		return m.renderSessionSummaries()
+	}
+	if m.HistoryDetail != nil {
+		return m.renderHistoryDetail()
+	}
 	if m.ListeningHistoryOpen {
 		return m.renderListeningHistory()
 	}
@@ -619,7 +632,7 @@ func (m model) View() string {
 
 func main() {
 	if len(os.Args) > 1 {
-		if len(os.Args) != 3 {
+		if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[1] == "import-station") {
 			stationImportUsage()
 		}
 		var err error
@@ -627,7 +640,13 @@ func main() {
 		case "import-m3u":
 			err = importStations(os.Args[2], os.Stdin, os.Stdout)
 		case "import-station":
-			err = importStation(os.Args[2], os.Stdin, os.Stdout)
+			if len(os.Args) == 4 {
+				err = importStationWithHomepage(os.Args[2], os.Args[3], os.Stdin, os.Stdout)
+			} else {
+				err = importStation(os.Args[2], os.Stdin, os.Stdout)
+			}
+		case "refresh-m3u":
+			err = refreshStations(os.Args[2], os.Stdin, os.Stdout)
 		default:
 			stationImportUsage()
 		}
@@ -652,7 +671,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [import-m3u FILE | import-station URL]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE]]")
 	os.Exit(2)
 }
 
@@ -719,6 +738,7 @@ func runDJ(catalogStatus string) error {
 
 	observationSink :=
 		observation.OpenUserListeningSink()
+	observationSink.SessionID = time.Now().UTC().Format(time.RFC3339Nano)
 
 	observationRecorder :=
 		observation.NewRecorder()
@@ -751,16 +771,19 @@ func runDJ(catalogStatus string) error {
 
 	defer playback.Close()
 	favorites, favoritesErr := radio.OpenUserFavorites()
+	hidden, hiddenErr := radio.OpenUserHiddenStations()
 	p := tea.NewProgram(model{
-		Player:             playback,
-		EnrichmentService:  enrichmentService,
-		ContextService:     contextService,
-		ObservationService: observationService,
-		ObservationHistory: observationSink,
-		LyricsVisible:      false,
-		Favorites:          favorites,
-		FavoritesError:     favoritesErr,
-		PlaybackStatus:     catalogStatus,
+		Player:              playback,
+		EnrichmentService:   enrichmentService,
+		ContextService:      contextService,
+		ObservationService:  observationService,
+		ObservationHistory:  observationSink,
+		LyricsVisible:       false,
+		Favorites:           favorites,
+		FavoritesError:      favoritesErr,
+		HiddenStations:      hidden,
+		HiddenStationsError: hiddenErr,
+		PlaybackStatus:      catalogStatus,
 	})
 
 	_, err = p.Run()

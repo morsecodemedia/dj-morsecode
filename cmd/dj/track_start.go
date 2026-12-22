@@ -64,21 +64,16 @@ func (m model) startTrack(
 		enrichmentItem,
 	)
 
-	song, ok := library.Load(
-		track.Artist,
-		track.Title,
-	)
-
+	song, ok := library.LoadUserLyrics(track.Artist, track.Title)
+	state := lyricsUser
+	if !ok {
+		song, ok = library.Load(track.Artist, track.Title)
+		state = lyricsLocal
+	}
 	if ok {
-
-		m.Song.Lyrics =
-			song.Lyrics
-
-		m.Song.Timeline =
-			song.Timeline
-
-		m.LyricsState =
-			lyricsLocal
+		m.Song.Lyrics = song.Lyrics
+		m.Song.Timeline = song.Timeline
+		m.LyricsState = state
 
 		m.LastTrack =
 			resolved.TrackID

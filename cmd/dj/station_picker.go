@@ -6,12 +6,10 @@ import (
 )
 
 func (m model) stationPickerItems() []radio.Station {
-	if !m.FavoriteStationsOnly {
-		return radio.Stations
-	}
 	var stations []radio.Station
 	for _, station := range radio.Stations {
-		if m.Favorites.Contains(station.ID) {
+		if m.HiddenStations.Contains(station.ID) == m.HiddenStationsOnly &&
+			(!m.FavoriteStationsOnly || m.Favorites.Contains(station.ID)) {
 			stations = append(stations, station)
 		}
 	}
@@ -20,12 +18,15 @@ func (m model) stationPickerItems() []radio.Station {
 
 func (m model) renderStationPicker() string {
 	status := m.PlaybackStatus
+	if m.HiddenStationsError != nil {
+		status = m.HiddenStationsError.Error()
+	}
 	if m.FavoritesError != nil {
 		status = m.FavoritesError.Error()
 	}
 	return ui.RenderStationPicker(
 		m.stationPickerItems(), m.Favorites, m.StationIndex,
-		m.Width, m.Height, m.FavoriteStationsOnly, status,
+		m.Width, m.Height, m.FavoriteStationsOnly, m.HiddenStationsOnly, status,
 	)
 }
 
@@ -45,6 +46,11 @@ func (m model) updateStationPicker(key string) model {
 			if m.FavoriteStationsOnly && m.FavoritesError == nil {
 				m.StationIndex = min(m.StationIndex, max(0, len(stations)-2))
 			}
+		}
+	case "d":
+		if m.StationIndex < len(stations) {
+			m = m.toggleHiddenStation(stations[m.StationIndex])
+			m.StationIndex = min(m.StationIndex, max(0, len(m.stationPickerItems())-1))
 		}
 	case "enter":
 		if m.StationIndex >= len(stations) {

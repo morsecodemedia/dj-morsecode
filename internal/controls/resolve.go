@@ -46,6 +46,14 @@ func Resolve(
 
 		case "x":
 			return ActionTakeMeSideways
+		case "d":
+			return ActionHideCurrentStation
+		case "e":
+			return ActionEncore
+		case "r":
+			return ActionSurpriseMe
+		case "g":
+			return ActionGoDeeper
 
 		case "[":
 			return ActionCoolItDown
@@ -91,6 +99,8 @@ func Resolve(
 
 		case "f":
 			return ActionOpenFavoriteStations
+		case "d":
+			return ActionOpenHiddenStations
 
 		case "g":
 			return ActionOpenGenres
@@ -121,6 +131,8 @@ func Resolve(
 
 		case "p":
 			return ActionPlaybackInspector
+		case "u":
+			return ActionSessionSummaries
 
 		case "o":
 			return ActionOpenObservations

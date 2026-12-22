@@ -16,7 +16,8 @@ const (
 )
 
 type StationObservation struct {
-	Kind StationKind
+	SessionID string `json:",omitempty"`
+	Kind      StationKind
 
 	StationID  string
 	ObservedAt time.Time
@@ -32,7 +33,8 @@ type PlaybackObservation struct {
 }
 
 type MediaObservation struct {
-	Item source.MediaItem
+	SessionID string `json:",omitempty"`
+	Item      source.MediaItem
 
 	ObservedAt time.Time
 }

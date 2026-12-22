@@ -7,9 +7,12 @@ import (
 	"path/filepath"
 )
 
-type Favorites struct {
-	dir string
-	ids map[string]bool
+type Favorites = StationMarks
+
+type StationMarks struct {
+	label string
+	dir   string
+	ids   map[string]bool
 }
 
 func OpenUserFavorites() (*Favorites, error) {
@@ -21,13 +24,25 @@ func OpenUserFavorites() (*Favorites, error) {
 }
 
 func openFavorites(dir string) (*Favorites, error) {
-	favorites := &Favorites{dir: dir, ids: make(map[string]bool)}
+	return openStationMarks(dir, "favorite")
+}
+
+func OpenUserHiddenStations() (*StationMarks, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	return openStationMarks(filepath.Join(dir, "dj-morsecode", "hidden-stations"), "hidden station")
+}
+
+func openStationMarks(dir, label string) (*StationMarks, error) {
+	favorites := &StationMarks{label: label, dir: dir, ids: make(map[string]bool)}
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return favorites, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read favorites: %w", err)
+		return nil, fmt.Errorf("read %s list: %w", label, err)
 	}
 	for _, entry := range entries {
 		if entry.Type().IsRegular() {
@@ -37,18 +52,18 @@ func openFavorites(dir string) (*Favorites, error) {
 	return favorites, nil
 }
 
-func (f *Favorites) Contains(stationID string) bool {
+func (f *StationMarks) Contains(stationID string) bool {
 	return f != nil && f.ids[stationID]
 }
 
-func (f *Favorites) Toggle(stationID string) error {
+func (f *StationMarks) Toggle(stationID string) error {
 	if !filepath.IsLocal(stationID) || filepath.Base(stationID) != stationID || stationID == "." {
-		return fmt.Errorf("invalid favorite station ID %q", stationID)
+		return fmt.Errorf("invalid station ID %q", stationID)
 	}
 	path := filepath.Join(f.dir, stationID)
 	if f.Contains(stationID) {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove favorite: %w", err)
+			return fmt.Errorf("remove %s: %w", f.label, err)
 		}
 		delete(f.ids, stationID)
 		return nil
@@ -56,22 +71,33 @@ func (f *Favorites) Toggle(stationID string) error {
 
 	// One marker per station lets changes to different stations save independently.
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
-		return fmt.Errorf("create favorites directory: %w", err)
+		return fmt.Errorf("create %s directory: %w", f.label, err)
 	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if errors.Is(err, os.ErrExist) {
 		info, statErr := os.Lstat(path)
 		if statErr != nil {
-			return fmt.Errorf("read existing favorite: %w", statErr)
+			return fmt.Errorf("read existing %s: %w", f.label, statErr)
 		}
 		if !info.Mode().IsRegular() {
-			return fmt.Errorf("favorite path for %q is not a regular file", stationID)
+			return fmt.Errorf("%s path for %q is not a regular file", f.label, stationID)
 		}
 	} else if err != nil {
-		return fmt.Errorf("save favorite: %w", err)
+		return fmt.Errorf("save %s: %w", f.label, err)
 	} else if err := file.Close(); err != nil {
-		return fmt.Errorf("close favorite: %w", err)
+		return fmt.Errorf("close %s: %w", f.label, err)
 	}
 	f.ids[stationID] = true
 	return nil
+}
+
+func (f *StationMarks) IDs() []string {
+	if f == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(f.ids))
+	for id := range f.ids {
+		ids = append(ids, id)
+	}
+	return ids
 }

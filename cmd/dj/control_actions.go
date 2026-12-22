@@ -213,6 +213,36 @@ func (m model) applyControlAction(
 		m, _ = m.loadStation(station)
 		return m, nil
 
+	case controls.ActionCoolItDown, controls.ActionGoHarder:
+		m = m.leaveCommandMode()
+		direction := radio.LowerEnergy
+		unavailable := "No lower-energy station fits this session."
+		if action == controls.ActionGoHarder {
+			direction = radio.HigherEnergy
+			unavailable = "No higher-energy station fits this session."
+		}
+		current, found := m.CurrentStation()
+		if !found || !m.ActiveIntent.Active() {
+			m.PlaybackStatus = "Start a vibe, mood, or genre to change session intensity."
+			return m, nil
+		}
+		if current.Energy == 0 {
+			m.PlaybackStatus = "The current station has no energy rating."
+			return m, nil
+		}
+		station, ok := radio.ChooseIntensity(*current, m.ActiveIntent.Criteria, direction, m.StationHistory, radio.ChooseOptions{
+			RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: m.FailedStationIDs,
+		})
+		if !ok {
+			m.PlaybackStatus = unavailable
+			return m, nil
+		}
+		next, loaded := m.loadStation(station)
+		if loaded {
+			next.PendingEnergy = station.Energy
+		}
+		return next, nil
+
 	case controls.ActionStopPlayback:
 		m = m.leaveCommandMode()
 		if err := m.Player.Stop(); err != nil {

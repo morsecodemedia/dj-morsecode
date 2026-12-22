@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
@@ -54,6 +55,7 @@ func (m model) clearLoadedPlayback() model {
 	m.PlayingEntryID = 0
 	m.LastStationConfirmedAt = time.Time{}
 	m.PendingNavigation = nil
+	m.PendingEnergy = 0
 	m.PendingEntryID = 0
 	m.PendingStationID = ""
 	m.PendingMedia = source.MediaItem{}
@@ -93,6 +95,12 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 			m.PendingMedia = source.MediaItem{}
 			m.PendingSince = time.Time{}
 			m.PlaybackStatus = ""
+			if energy := m.PendingEnergy; energy > 0 {
+				m.ActiveIntent.Criteria.MinEnergy = energy
+				m.ActiveIntent.Criteria.MaxEnergy = energy
+				m.PlaybackStatus = fmt.Sprintf("Session intensity set to %d/5.", energy)
+				m.PendingEnergy = 0
+			}
 		} else if snapshot.Paused {
 			m.PendingSince = now
 		} else if now.Sub(m.PendingSince) >= stationTuneGracePeriod {

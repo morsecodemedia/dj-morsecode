@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
@@ -57,5 +58,29 @@ func TestSupersededStationCannotConfirmOrAdvanceNavigation(t *testing.T) {
 	if !playing || current.StationID != "second" || !m.StationHistory.CanForward() ||
 		len(sink.Stations()) != 1 || sink.Stations()[0].Kind != observation.StationTuneConfirmed {
 		t.Fatal("confirmation did not commit the navigation cursor and station outcome")
+	}
+}
+
+func TestSessionIntensityChangesOnlyAfterPlaybackStarts(t *testing.T) {
+	now := time.Now()
+	original := radio.GenreIntent("Jazz")
+	original.Criteria.MinEnergy = 2
+	original.Criteria.MaxEnergy = 4
+	m := model{
+		ActiveIntent: original, PendingEntryID: 3, PendingStationID: "quiet",
+		PendingSince: now, PendingEnergy: 1,
+	}
+	waiting, _ := m.reconcilePlayback(playbackSnapshot{Valid: true, RootID: 2, Path: "previous-station"}, now)
+	if waiting.ActiveIntent.Criteria.MinEnergy != 2 || waiting.PendingEnergy != 1 {
+		t.Fatal("a sample from the previous station changed the session intensity")
+	}
+	failed, _ := waiting.reconcilePlayback(playbackSnapshot{Valid: true, IsIdle: true}, now.Add(stationTuneGracePeriod))
+	if failed.ActiveIntent.Criteria.MinEnergy != 2 || failed.ActiveIntent.Criteria.MaxEnergy != 4 || failed.PendingEnergy != 0 {
+		t.Fatal("a failed tune changed the session intensity")
+	}
+	confirmed, _ := waiting.reconcilePlayback(playbackSnapshot{Valid: true, RootID: 3, Path: "quiet-station"}, now)
+	if confirmed.ActiveIntent.Criteria.MinEnergy != 1 || confirmed.ActiveIntent.Criteria.MaxEnergy != 1 ||
+		confirmed.ActiveIntent.Name != "Jazz" || confirmed.PendingEnergy != 0 {
+		t.Fatal("the confirmed tune did not adjust intensity while preserving the intent")
 	}
 }

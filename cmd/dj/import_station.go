@@ -30,6 +30,7 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 type stationImportDraft struct {
 	Proposal       radio.StationProposal
 	NameSuggestion *radio.FieldEvidence
+	Metadata       stationMetadataSuggestions
 	Evidence       map[string][]radio.FieldEvidence
 	Vocabulary     map[string][]string
 }
@@ -205,7 +206,7 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 			fmt.Fprintf(out, "Classifier unavailable (%q). Review the existing proposals.\n", err.Error())
 		}
 	}
-	return stationImportDraft{Proposal: proposal, NameSuggestion: nameSuggestion, Evidence: evidenceByField, Vocabulary: map[string][]string{"tags": tags, "moods": moods, "contexts": contexts, "genre": genres}}, nil
+	return stationImportDraft{Proposal: proposal, NameSuggestion: nameSuggestion, Metadata: suggestStationMetadata(proposal.Homepage, headers, result), Evidence: evidenceByField, Vocabulary: map[string][]string{"tags": tags, "moods": moods, "contexts": contexts, "genre": genres}}, nil
 }
 
 func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out io.Writer, result *directoryStation) error {
@@ -277,6 +278,10 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 		if suggested := draft.NameSuggestion; suggested != nil && suggested.Value != proposal.Name {
 			fmt.Fprintf(out, "Current name %q • suggested name %q (%s) • u use suggestion\n", proposal.Name, suggested.Value, suggested.Source)
 		}
+		draft.Proposal = proposal
+		for _, row := range draft.metadataRows() {
+			fmt.Fprintln(out, row)
+		}
 		fmt.Fprintln(out, "s save • n name • g genre • a tags • m moods • c contexts • y energy • Enter discard")
 		if !scanner.Scan() {
 			return scanner.Err()
@@ -291,12 +296,16 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 				draft.NameSuggestion = nil
 			}
 		case "s":
+			draft.metadataEvidence(reviewed)
 			station, path, err := saveStationProposal(proposal, reviewed)
 			if err != nil {
 				return err
 			}
 			fmt.Fprintf(out, "Saved %q to %s. Launch DJ MorseCode to tune it.\n", station.Name, path)
 			return nil
+		case "h", "l", "i", "b":
+			draft.toggleMetadata(strings.ToLower(strings.TrimSpace(scanner.Text())))
+			proposal = draft.Proposal
 		case "y":
 			fmt.Fprintln(out, "Energy 1–5 (Enter keeps, - clears)")
 			if !scanner.Scan() {
@@ -444,6 +453,7 @@ func saveStationProposal(proposal radio.StationProposal, reviewed map[string][]r
 		ID: nextStationID(proposal.Name, ids), Name: proposal.Name, StreamURL: proposal.StreamURL,
 		Genre: proposal.Genre, ImportedFrom: proposal.Source.Source.URI, Homepage: proposal.Homepage,
 		Tags: proposal.Tags, Moods: proposal.Moods, Contexts: proposal.Contexts, Energy: proposal.Energy, ClassificationEvidence: reviewed,
+		BackupURLs: proposal.BackupURLs, EndpointMetadata: proposal.EndpointMetadata,
 	}
 	return station, catalog.Path(), catalog.Add([]radio.Station{station})
 }

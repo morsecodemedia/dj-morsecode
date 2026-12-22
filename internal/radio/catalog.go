@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -61,6 +63,12 @@ func LoadCatalog(path string, builtins []Station) (*Catalog, error) {
 		var station Station
 		if index >= 0 {
 			station = c.stations[index]
+			station.Tags = slices.Clone(station.Tags)
+			station.Moods = slices.Clone(station.Moods)
+			station.Contexts = slices.Clone(station.Contexts)
+			station.BackupURLs = slices.Clone(station.BackupURLs)
+			station.EndpointMetadata = maps.Clone(station.EndpointMetadata)
+			station.ClassificationEvidence = maps.Clone(station.ClassificationEvidence)
 		}
 		decoder := json.NewDecoder(bytes.NewReader(record))
 		decoder.DisallowUnknownFields()
@@ -181,21 +189,7 @@ func (c *Catalog) replaceStationStream(id, address string, promote bool) error {
 	if index < 0 {
 		return fmt.Errorf("unknown station ID %q", id)
 	}
-	records := slices.Clone(c.overrides)
-	fields := make(map[string]json.RawMessage)
-	idField, _ := json.Marshal(id)
-	recordIndex := len(records)
-	for i, raw := range records {
-		var record map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &record); err != nil {
-			return err
-		}
-		var existingID string
-		if err := json.Unmarshal(record["id"], &existingID); err == nil && existingID == id {
-			recordIndex, fields = i, record
-			break
-		}
-	}
+	fields := map[string]any{"stream_url": parsed.String()}
 	var backups []string
 	if promote {
 		station := c.stations[index]
@@ -208,10 +202,89 @@ func (c *Catalog) replaceStationStream(id, address string, promote bool) error {
 				backups = append(backups, backup)
 			}
 		}
-		fields["backup_urls"], _ = json.Marshal(backups)
+		fields["backup_urls"] = backups
 	}
-	fields["id"] = idField
-	fields["stream_url"], _ = json.Marshal(parsed.String())
+	if err := c.patchStationRecord(id, fields); err != nil {
+		return err
+	}
+	c.stations[index].StreamURL = parsed.String()
+	if promote {
+		c.stations[index].BackupURLs = backups
+	}
+	return nil
+}
+
+// EditStation preserves the station ID and only patches fields changed in review.
+func (c *Catalog) EditStation(before, after Station) error {
+	index := slices.IndexFunc(c.stations, func(station Station) bool { return station.ID == before.ID })
+	if index < 0 || before.ID != after.ID || !reflect.DeepEqual(c.stations[index], before) {
+		return errors.New("station changed during review; reopen the editor")
+	}
+	if err := validateStation(after); err != nil {
+		return err
+	}
+	fields := map[string]any{}
+	for _, field := range []struct {
+		key       string
+		old, next any
+	}{
+		{"name", before.Name, after.Name}, {"homepage", before.Homepage, after.Homepage},
+		{"tags", before.Tags, after.Tags}, {"stream_url", before.StreamURL, after.StreamURL},
+		{"backup_urls", before.BackupURLs, after.BackupURLs},
+		{"endpoint_metadata", before.EndpointMetadata, after.EndpointMetadata},
+	} {
+		if !reflect.DeepEqual(field.old, field.next) {
+			fields[field.key] = field.next
+		}
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	// Decode the reviewed fields over the existing station so this method
+	// cannot silently save unrelated edits.
+	patch, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	updated := before
+	updated.Tags = slices.Clone(before.Tags)
+	updated.BackupURLs = slices.Clone(before.BackupURLs)
+	if _, changed := fields["endpoint_metadata"]; changed {
+		updated.EndpointMetadata = nil
+	}
+	if err := json.Unmarshal(patch, &updated); err != nil {
+		return err
+	}
+	if err := c.patchStationRecord(before.ID, fields); err != nil {
+		return err
+	}
+	c.stations[index] = updated
+	return nil
+}
+
+func (c *Catalog) patchStationRecord(id string, updates map[string]any) error {
+	records := slices.Clone(c.overrides)
+	fields := make(map[string]json.RawMessage)
+	recordIndex := len(records)
+	for i, raw := range records {
+		var record map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &record); err != nil {
+			return err
+		}
+		var existingID string
+		if err := json.Unmarshal(record["id"], &existingID); err == nil && existingID == id {
+			recordIndex, fields = i, record
+			break
+		}
+	}
+	fields["id"], _ = json.Marshal(id)
+	for key, value := range updates {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		fields[key] = encoded
+	}
 	data, err := json.Marshal(fields)
 	if err != nil {
 		return err
@@ -221,14 +294,7 @@ func (c *Catalog) replaceStationStream(id, address string, promote bool) error {
 	} else {
 		records[recordIndex] = data
 	}
-	if err := c.saveRecords(records); err != nil {
-		return err
-	}
-	c.stations[index].StreamURL = parsed.String()
-	if promote {
-		c.stations[index].BackupURLs = backups
-	}
-	return nil
+	return c.saveRecords(records)
 }
 
 // RefreshFeed replaces only catalog stations associated with the reviewed feed.

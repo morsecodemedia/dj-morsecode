@@ -155,11 +155,12 @@ func (m model) updateDirectoryKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			d.Searching = true
 			return m, nil
 		}
-		selected := d.Results[d.Index]
+		selected, results := d.Results[d.Index], d.Results
 		d.Request++
 		request := d.Request
 		d.Loading, d.Status = true, "Collecting station evidence…"
 		return m, func() tea.Msg {
+			selected := withDirectoryBackup(selected, results)
 			var output bytes.Buffer
 			draft, err := prepareStationImport(selected.URL, selected.Homepage, &output, &selected)
 			if err != nil {
@@ -211,6 +212,7 @@ func (d stationImportDraft) reviewedFields() map[string][]radio.FieldEvidence {
 			}
 		}
 	}
+	d.metadataEvidence(fields)
 	return fields
 }
 
@@ -270,6 +272,9 @@ func (m model) updateDirectoryReview(key tea.KeyMsg) model {
 		return m
 	}
 	switch key.String() {
+	case "h", "l", "i", "b":
+		draft.toggleMetadata(key.String())
+		d.Draft = &draft
 	case "u":
 		if draft.NameSuggestion != nil {
 			draft.Proposal.Name = draft.NameSuggestion.Value
@@ -307,6 +312,7 @@ func (d stationDirectory) reviewRows() []string {
 		rows = append(rows, "Current name  "+d.Draft.Proposal.Name, "Suggested name  "+suggested.Value+" • "+suggested.Source, "u use suggested name")
 	}
 	rows = append(rows, d.Evidence...)
+	rows = append(rows, d.Draft.metadataRows()...)
 	reviewed := d.Draft.reviewedFields()
 	for _, field := range importFields {
 		rows = append(rows, field+"  "+strings.Join(d.Draft.values(field), ", "))

@@ -1,12 +1,15 @@
 package lrclib
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 )
 
 const baseURL = "https://lrclib.net"
@@ -107,6 +110,12 @@ func NewClient() *Client {
 }
 
 func (c *Client) Search(artist, title string) ([]Result, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	return c.SearchContext(ctx, artist, title)
+}
+
+func (c *Client) SearchContext(ctx context.Context, artist, title string) ([]Result, error) {
 
 	endpoint, err := url.Parse(c.BaseURL + "/api/search")
 	if err != nil {
@@ -122,7 +131,7 @@ func (c *Client) Search(artist, title string) ([]Result, error) {
 
 	endpoint.RawQuery = query.Encode()
 
-	request, err := http.NewRequest(
+	request, err := http.NewRequestWithContext(ctx,
 		http.MethodGet,
 		endpoint.String(),
 		nil,
@@ -151,7 +160,11 @@ func (c *Client) Search(artist, title string) ([]Result, error) {
 
 	var results []Result
 
-	if err := json.NewDecoder(response.Body).Decode(&results); err != nil {
+	data, err := remote.ReadLimit(response.Body, 2<<20)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &results); err != nil {
 		return nil, fmt.Errorf("decode LRCLIB response: %w", err)
 	}
 

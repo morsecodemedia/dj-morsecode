@@ -61,19 +61,26 @@ func (m model) renderStationHealth() string {
 		return m.renderEndpointHealth()
 	}
 	warnings := m.stationHealthWarnings()
-	rows := max(1, m.infoListRows()-3)
-	selected := min(m.StationHealthIndex, max(0, len(warnings)-1))
-	start := min(max(0, selected-rows/2), max(0, len(warnings)-rows))
-	end := min(len(warnings), start+rows)
-
-	var recent []observation.StationObservation
-	if len(warnings) > 0 {
-		recent = m.recentStationOutcomes(warnings[selected].StationID)
-	}
 	status := m.PlaybackStatus
 	if m.ObservationHistory != nil && m.ObservationHistory.Err() != nil {
 		status = "History storage error: " + m.ObservationHistory.Err().Error()
 	}
+	reserved := 0
+	if status != "" {
+		reserved++
+	}
+	budget := m.visibleListRows(ui.StationHealthControls, reserved)
+	selected := min(m.StationHealthIndex, max(0, len(warnings)-1))
+	var recent []observation.StationObservation
+	if len(warnings) > 0 && budget > 2 {
+		recent = m.recentStationOutcomes(warnings[selected].StationID)
+		recent = recent[:min(len(recent), budget-2)]
+		if len(recent) > 0 {
+			budget -= len(recent) + 1
+		}
+	}
+	start := min(max(0, selected-budget/2), max(0, len(warnings)-budget))
+	end := min(len(warnings), start+budget)
 	return ui.RenderStationHealth(warnings[start:end], selected-start, recent, m.Width, status)
 }
 
@@ -100,12 +107,18 @@ func (m model) selectedHealthStation() string {
 }
 
 func (m model) renderEndpointHealth() string {
+	const footer = "e compare • enter retry • p promote backup • r repair • tab warnings • esc back"
 	ids := m.endpointHealthStations()
 	if len(ids) == 0 {
 		return ui.RenderInfoList("ENDPOINT HEALTH", []string{"No observed station endpoints."}, m.Width, "tab warnings • esc back")
 	}
 	selected := m.selectedHealthStation()
-	count := max(1, m.infoListRows()/2)
+	reserved := 0
+	if m.PlaybackStatus != "" {
+		reserved++
+	}
+	budget := m.visibleListRows(footer, reserved)
+	count := max(1, budget/2)
 	index := min(m.StationHealthIndex, len(ids)-1)
 	start := min(max(0, index-count/2), max(0, len(ids)-count))
 	var rows []string
@@ -124,7 +137,7 @@ func (m model) renderEndpointHealth() string {
 	if station, ok := radio.Find(selected); ok {
 		addresses = station.Endpoints(radio.StreamPreference{})
 	}
-	for _, address := range addresses {
+	for _, address := range addresses[:min(len(addresses), budget-len(rows))] {
 		label := "untested"
 		if event, ok := outcomes[address]; ok {
 			label = fmt.Sprintf("%s %s", event.At.Local().Format("01-02 15:04"), event.Status)
@@ -134,5 +147,5 @@ func (m model) renderEndpointHealth() string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	return ui.RenderInfoList("ENDPOINT HEALTH", rows, m.Width, "enter retry • p promote backup • r repair • tab warnings • esc back")
+	return ui.RenderWrappedControls("ENDPOINT HEALTH", rows, m.Width, footer)
 }

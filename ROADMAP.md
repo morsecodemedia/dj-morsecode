@@ -72,7 +72,7 @@ Choose a related station in the same genre at nearby energy, preferring shared t
 
 ### DJ Set
 
-Start a timed set from Home with a preview of three energy stages. It follows the vibe’s range and inherits programmed station selection and recovery.
+Start a timed set from Home with a preview of three energy stages. It follows the vibe’s range and inherits programmed station selection and recovery. Named sets retain the selected vibe, duration, and stage energies for later use.
 
 ## Personalization
 
@@ -82,13 +82,13 @@ Home can resume the last confirmed programmed session at its saved intensity. Fa
 
 Qualified listens on other stations can boost stations with a shared genre or tag, including unheard stations. Why This Station shows the criteria, recency policy, and preference signals behind normal programmed choices. Home can suggest a vibe or mood based on repeated explicit choices in the same part of the day.
 
-The DJ should learn without turning listening into configuration work.
+Listeners can give reversible Less like this feedback from the station picker or Why This Station. It reduces a station’s programmed selection weight.
 
 ## Station Health
 
 Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning. For 30 minutes after a flagged station’s latest failure, programmed selection favors other eligible stations. Select a flagged station to inspect its latest outcomes and press Enter to retry.
 
-From Station Health, review durable endpoint outcomes, test a replacement primary URL, or verify and promote a configured backup under the same station ID. Confirmed live streams attempt to recover through their remaining endpoints after a drop. Programmed sessions can then continue on another eligible station.
+From Station Health, review durable endpoint outcomes, test a replacement primary URL, or verify and promote a configured backup under the same station ID. The endpoint comparison view previews each endpoint and shows its latest recorded outcome before reviewing a new order. Confirmed live streams attempt to recover through their remaining endpoints after a drop. Programmed sessions can then continue on another eligible station.
 
 ## DJ Notes
 
@@ -151,7 +151,8 @@ Current enrichment includes:
 - Last.fm contextual tags
 - user-managed local LRC files and LRCLIB plain and synchronized lyrics
 - an on-demand view with recording confidence, source links, and plain or synchronized lyric provenance
-- album- and duration-aware LRCLIB matching with persistent version-specific rejection
+- album- and duration-aware LRCLIB matching with alternate selection and reversible version-specific rejection
+- a collaborator browser with recording roles, artist profiles, and MusicBrainz links
 
 Potential future enhancements include:
 
@@ -194,9 +195,7 @@ Imports should be reviewable before becoming part of the active catalog.
 
 Generated values should retain enough provenance to understand why they were selected.
 
-Radio Browser, Icecast / Xiph, and OpenStations are searchable from the Tune menu and CLI. Combined search groups duplicate stream URLs and displays every matching directory. Results go through Assisted Station Import before saving. Future ingestion sources may include:
-
-- station homepages
+Radio Browser, Icecast / Xiph, and OpenStations are searchable from the Tune menu and CLI. A homepage lookup finds audio and playlist links published in the page. The station editor reviews changes under the original station ID. Combined search groups duplicate stream URLs and displays every matching directory. Results go through Assisted Station Import before saving. Future ingestion sources may include:
 - M3U playlists
 - external radio catalogs
 - user-maintained catalog files
@@ -235,7 +234,7 @@ Station Health on Home is deferred. The Station Health view is available through
 
 The station and Favorites pickers support search by name, genre, or tag. Follow Mode shows live station, track, and transport status in a compact terminal pane.
 
-Search sources with `/` and revisit recent discoveries through Home’s Discovery Recap. Context-sensitive keyboard help is available with `?`. Home, unified search, and station import adapt their controls for narrow panes. Additional interface work includes broader UI cleanup.
+Search sources with `/` and revisit recent discoveries through Home’s Discovery Recap. Context-sensitive keyboard help is available with `?`. Home, scoped unified search, station import, media queue, listening history, Station Health, and the transcript reader adapt their controls for narrow panes. Additional interface work includes broader UI cleanup.
 
 It should still feel like another pane in tmux rather than another application.
 

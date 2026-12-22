@@ -30,6 +30,24 @@ func (v LyricVersion) Store(content string) {
 	_, _ = Store(v.Artist, v.keyTitle(), content)
 }
 
+func (v LyricVersion) Restore() error {
+	path, err := v.rejectionPath()
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func (v LyricVersion) Choose(content string) error {
+	if _, err := Store(v.Artist, v.keyTitle(), content); err != nil {
+		return err
+	}
+	return v.Restore()
+}
+
 func (v LyricVersion) rejectionPath() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {

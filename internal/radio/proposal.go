@@ -3,9 +3,11 @@ package radio
 import "github.com/morsecodemedia/dj-morsecode/internal/source"
 
 type StationProposal struct {
-	Name      string
-	StreamURL string
-	Homepage  string
+	Name             string
+	StreamURL        string
+	Homepage         string
+	BackupURLs       []string
+	EndpointMetadata map[string]EndpointMetadata
 
 	Genre    string
 	Tags     []string

@@ -14,11 +14,17 @@ func (m model) updateKey(
 ) (tea.Model, tea.Cmd) {
 
 	key := msg.String()
+	if m.Editor.Catalog != nil {
+		if m.Editor.Compare {
+			return m.updateEndpointComparison(key)
+		}
+		return m.updateStationEditor(msg), nil
+	}
 	if m.MusicLinks.Open {
 		return m.updateMusicLinks(msg)
 	}
 	if m.DJSet.Open {
-		return m.updateDJSetKey(key), nil
+		return m.updateDJSetView(msg), nil
 	}
 	if m.Directory.Open {
 		return m.updateDirectoryKey(msg)
@@ -61,7 +67,7 @@ func (m model) updateKey(
 		return m.updateDiscoveryKey(msg)
 	}
 	if m.TrackDetailsOpen {
-		return m.updateTrackDetails(key), nil
+		return m.updateTrackContextKey(key)
 	}
 	if m.FollowMode && m.CommandMode == controls.ModeNone && key == "esc" {
 		m.FollowMode = false
@@ -226,6 +232,8 @@ func (m model) updateKey(
 			m = m.openStationRepair()
 		case "p":
 			return m.openBackupPromotion()
+		case "e":
+			m = m.openEndpointComparison()
 		}
 		return m, nil
 	}
@@ -263,6 +271,8 @@ func (m model) updateKey(
 	}
 	if m.StationReasonsOpen {
 		switch key {
+		case "l":
+			m = m.toggleStationFeedback(m.CurrentStationID)
 		case "esc":
 			m.StationReasonsOpen = false
 		case "up", "k":

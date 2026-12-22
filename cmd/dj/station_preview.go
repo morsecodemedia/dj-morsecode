@@ -19,6 +19,10 @@ type stationPreviewMsg struct {
 }
 
 func (m model) toggleStationPreview() (tea.Model, tea.Cmd) {
+	return m.toggleStationPreviewURL(m.Directory.Draft.Proposal.StreamURL)
+}
+
+func (m model) toggleStationPreviewURL(address string) (tea.Model, tea.Cmd) {
 	d := &m.Directory
 	if d.StopPreview != nil {
 		m.stopStationPreview()
@@ -49,7 +53,7 @@ func (m model) toggleStationPreview() (tea.Model, tea.Cmd) {
 	d.PreviewStatus = "Starting station preview…"
 	events := make(chan stationPreviewMsg, 4)
 	d.PreviewEvents = events
-	id, address := d.PreviewID, d.Draft.Proposal.StreamURL
+	id := d.PreviewID
 	return m, func() tea.Msg {
 		go runStationPreview(ctx, events, id, address, volume)
 		return nextStationPreview(events, id)

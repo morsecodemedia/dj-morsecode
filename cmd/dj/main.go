@@ -105,6 +105,11 @@ type model struct {
 	CommandMode             controls.Mode
 	HomeIndex               int
 	StationPickerOpen       bool
+	Editor                  stationEditor
+	LyricPicker             lyricPicker
+	ArtistCredits           artistCreditsView
+	ArtistProfiles          *musicbrainz.ArtistContextProvider
+	ReducedStations         *radio.StationMarks
 	StationSearch           string
 	EditingStationSearch    bool
 	HiddenStationsOnly      bool
@@ -553,6 +558,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 
+	case artistCreditMsg:
+		return m.updateArtistCredit(msg), nil
+
+	case lyricAlternativesMsg:
+		return m.updateLyricAlternatives(msg), nil
+
 	case stationPreviewMsg:
 		return m.updateStationPreview(msg)
 
@@ -636,6 +647,9 @@ func (m model) View() string {
 }
 
 func (m model) renderView() string {
+	if m.Editor.Catalog != nil {
+		return m.renderStationEditor()
+	}
 	if m.MusicLinks.Open {
 		return m.renderMusicLinks()
 	}
@@ -904,7 +918,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all] name|genre|country QUERY | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage] name|genre|country|url QUERY | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
 	os.Exit(2)
 }
 
@@ -942,11 +956,12 @@ func runDJ(catalogStatus string) error {
 
 	var discoverer source.Discoverer
 	var contextProviders []trackcontext.Provider
+	artistProfiles := musicbrainz.NewArtistContextProvider(musicBrainzClient)
 
 	contextProviders = append(
 		contextProviders,
 		musicBrainzContextProvider,
-		musicbrainz.NewArtistContextProvider(musicBrainzClient),
+		artistProfiles,
 	)
 
 	if lastFMAPIKey != "" {
@@ -1036,7 +1051,13 @@ func runDJ(catalogStatus string) error {
 			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
 		}
 	}
+	reduced, feedbackErr := radio.OpenUserReducedStations()
+	if feedbackErr != nil {
+		catalogStatus = appendPlaybackStatus(catalogStatus, feedbackErr.Error())
+	}
 	p := tea.NewProgram(model{
+		ArtistProfiles:       artistProfiles,
+		ReducedStations:      reduced,
 		MediaQueuePath:       queuePath,
 		MediaProgressPath:    progressPath,
 		PodcastPath:          podcastPath,

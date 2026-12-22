@@ -8,6 +8,8 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 )
 
+const StationHealthControls = "e compare • ↑/↓ select • enter retry • r repair • p promote • tab endpoints • esc back"
+
 func RenderStationHealth(
 	warnings []radio.StationHealthWarning,
 	selected int,
@@ -49,5 +51,5 @@ func RenderStationHealth(
 	if status != "" {
 		rows = append(rows, status)
 	}
-	return RenderInfoList("STATION HEALTH", rows, width, "↑/↓ select • enter retry • r repair • p promote • tab endpoints • esc back")
+	return RenderWrappedControls("STATION HEALTH", rows, width, StationHealthControls)
 }

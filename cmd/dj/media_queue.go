@@ -170,6 +170,7 @@ func (m model) renderMediaQueue() string {
 		return m.renderSkippedQueue()
 	}
 	var rows []string
+	const footer = "enter play • [/] reorder • d remove • tab skipped • esc back"
 	current := m.SourceMedia
 	if m.PendingMedia.Valid() {
 		current = m.PendingMedia
@@ -177,14 +178,18 @@ func (m model) renderMediaQueue() string {
 	if current.Valid() {
 		rows = append(rows, "Current  "+current.Ref.Name)
 	}
-	rows = append(rows, mediaRows(m.MediaQueue, m.MediaQueueIndex, max(1, m.infoListRows()-2), true)...)
+	reserved := len(rows)
+	if m.PlaybackStatus != "" {
+		reserved++
+	}
+	rows = append(rows, mediaRows(m.MediaQueue, m.MediaQueueIndex, m.visibleListRows(footer, reserved), true)...)
 	if len(m.MediaQueue) == 0 {
 		rows = append(rows, "Queue empty. Press a in a media picker to add an item.")
 	}
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	return ui.RenderInfoList("MEDIA QUEUE", rows, m.Width, "enter play • [/] reorder • d remove • tab skipped • esc back")
+	return ui.RenderWrappedControls("MEDIA QUEUE", rows, m.Width, footer)
 }
 
 func mediaRows(items []source.MediaItem, selected, count int, numbered bool) []string {
@@ -294,8 +299,13 @@ func (m model) updateSkippedQueue(key string) model {
 }
 
 func (m model) renderSkippedQueue() string {
+	const footer = "r return to queue • d remove • tab queue • esc back"
 	index := min(m.MediaQueueIndex, max(0, len(m.SkippedMedia)-1))
-	count := max(1, m.infoListRows()-2)
+	reserved := 1
+	if m.PlaybackStatus != "" {
+		reserved++
+	}
+	count := m.visibleListRows(footer, reserved)
 	start := min(max(0, index-count/2), max(0, len(m.SkippedMedia)-count))
 	var rows []string
 	for i, skipped := range m.SkippedMedia[start:min(len(m.SkippedMedia), start+count)] {
@@ -313,5 +323,5 @@ func (m model) renderSkippedQueue() string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	return ui.RenderInfoList("SKIPPED MEDIA", rows, m.Width, "r return to queue • d remove • tab queue • esc back")
+	return ui.RenderWrappedControls("SKIPPED MEDIA", rows, m.Width, footer)
 }

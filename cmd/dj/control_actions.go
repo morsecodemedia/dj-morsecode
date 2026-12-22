@@ -79,7 +79,7 @@ func (m model) applyControlAction(
 
 		return m, nil
 
-	case controls.ActionOpenStations, controls.ActionOpenFavoriteStations, controls.ActionOpenHiddenStations:
+	case controls.ActionOpenStations, controls.ActionOpenFavoriteStations, controls.ActionOpenHiddenStations, controls.ActionOpenSpokenStations:
 
 		m = m.leaveCommandMode()
 		m.StationPickerOpen = true
@@ -87,6 +87,7 @@ func (m model) applyControlAction(
 		m.EditingStationSearch = false
 		m.FavoriteStationsOnly = action == controls.ActionOpenFavoriteStations
 		m.HiddenStationsOnly = action == controls.ActionOpenHiddenStations
+		m.SpokenStationsOnly = action == controls.ActionOpenSpokenStations
 		m.StationIndex = 0
 
 		return m, nil

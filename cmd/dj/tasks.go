@@ -124,6 +124,7 @@ func loadLRCLIBSong(
 	trackID string,
 	artist string,
 	title string,
+	album string,
 	duration time.Duration,
 ) tea.Cmd {
 
@@ -144,8 +145,11 @@ func loadLRCLIBSong(
 			}
 		}
 
-		result, ok := lrclib.BestMatch(
+		result, ok := lrclib.BestVersionMatch(
 			results,
+			artist,
+			title,
+			album,
 			duration,
 		)
 

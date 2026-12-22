@@ -354,6 +354,9 @@ func (m model) renderDiscovery() string {
 		start := min(max(0, v.Index-count/2), max(0, len(v.Rows)-count))
 		for i, row := range v.Rows[start:min(len(v.Rows), start+count)] {
 			label := row.Group + "  " + row.Label
+			if m.Width > 0 && m.Width < 48 {
+				label = row.Label + " · " + row.Group
+			}
 			if i+start == v.Index {
 				label = "▶ " + label
 			}
@@ -372,5 +375,5 @@ func (m model) renderDiscovery() string {
 	if v.Status != "" {
 		rows = append(rows, v.Status)
 	}
-	return ui.RenderInfoList(title, rows, m.Width, footer)
+	return ui.RenderWrappedControls(title, rows, m.Width, footer)
 }

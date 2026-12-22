@@ -28,9 +28,10 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 }
 
 type stationImportDraft struct {
-	Proposal   radio.StationProposal
-	Evidence   map[string][]radio.FieldEvidence
-	Vocabulary map[string][]string
+	Proposal       radio.StationProposal
+	NameSuggestion *radio.FieldEvidence
+	Evidence       map[string][]radio.FieldEvidence
+	Vocabulary     map[string][]string
 }
 
 func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *directoryStation) (stationImportDraft, error) {
@@ -132,9 +133,15 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 		}
 	}
 	if os.Getenv("DJ_MORSECODE_SAMPLE_STATION") == "1" {
-		for _, title := range sampleStationTitles(address, trust) {
-			fmt.Fprintf(out, "Observed stream title %q\n", title)
-			evidence = append(evidence, stationEvidence{"Observed stream title", title})
+		samples := sampleStationTracks(address, trust)
+		for _, sample := range samples {
+			fmt.Fprintf(out, "Observed ICY track %q by %q\n", sample.Title, sample.Artist)
+			if len(samples) >= 2 {
+				evidence = append(evidence, stationEvidence{"Observed ICY track", sample.Artist + " - " + sample.Title})
+			}
+		}
+		if len(samples) < 2 {
+			fmt.Fprintln(out, "ICY sample too sparse for classification. At least two distinct artist–title pairs are needed.")
 		}
 	}
 	var genres, contexts []string
@@ -183,16 +190,22 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 	}
 	fmt.Fprintf(out, "Stream URL %q\n", proposal.StreamURL)
 
+	var nameSuggestion *radio.FieldEvidence
 	classifier := os.Getenv("DJ_MORSECODE_STATION_CLASSIFIER")
 	if classifier != "" {
 		classifierEvidence := append(evidence, stationEvidence{"Station name", proposal.Name})
-		if err := classifyStation(classifier, &proposal, evidenceByField, classifierEvidence, map[string][]string{
+		classifierEvidence = append(classifierEvidence, stationEvidence{"ICY name", declaredName})
+		if result != nil {
+			classifierEvidence = append(classifierEvidence, stationEvidence{result.Source + " name", result.Name})
+		}
+		nameSuggestion, err = classifyStation(classifier, &proposal, evidenceByField, classifierEvidence, map[string][]string{
 			"genre": genres, "tags": tags, "moods": moods, "contexts": contexts,
-		}); err != nil {
+		})
+		if err != nil {
 			fmt.Fprintf(out, "Classifier unavailable (%q). Review the existing proposals.\n", err.Error())
 		}
 	}
-	return stationImportDraft{Proposal: proposal, Evidence: evidenceByField, Vocabulary: map[string][]string{"tags": tags, "moods": moods, "contexts": contexts, "genre": genres}}, nil
+	return stationImportDraft{Proposal: proposal, NameSuggestion: nameSuggestion, Evidence: evidenceByField, Vocabulary: map[string][]string{"tags": tags, "moods": moods, "contexts": contexts, "genre": genres}}, nil
 }
 
 func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out io.Writer, result *directoryStation) error {
@@ -261,6 +274,9 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 				fmt.Fprintln(out)
 			}
 		}
+		if suggested := draft.NameSuggestion; suggested != nil && suggested.Value != proposal.Name {
+			fmt.Fprintf(out, "Current name %q • suggested name %q (%s) • u use suggestion\n", proposal.Name, suggested.Value, suggested.Source)
+		}
 		fmt.Fprintln(out, "s save • n name • g genre • a tags • m moods • c contexts • y energy • Enter discard")
 		if !scanner.Scan() {
 			return scanner.Err()
@@ -268,6 +284,12 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 		switch strings.ToLower(strings.TrimSpace(scanner.Text())) {
 		case "":
 			return nil
+		case "u":
+			if suggested := draft.NameSuggestion; suggested != nil {
+				proposal.Name = suggested.Value
+				evidenceByField["name"] = append(evidenceByField["name"], *suggested)
+				draft.NameSuggestion = nil
+			}
 		case "s":
 			station, path, err := saveStationProposal(proposal, reviewed)
 			if err != nil {

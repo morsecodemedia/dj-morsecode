@@ -49,6 +49,7 @@ func (m model) homeActive() bool {
 
 func (m model) availableHomeItems() []homeItem {
 	items := append([]homeItem(nil), homeItems...)
+	items = append(items, homeItem{Label: "Live news & talk", Action: controls.ActionOpenSpokenStations})
 	if m.SavedSession.Intent.Active() {
 		items = append([]homeItem{{Label: "Resume Last Session", Action: controls.ActionResumeSession}}, items...)
 	}

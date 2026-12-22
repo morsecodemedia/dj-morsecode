@@ -28,12 +28,23 @@ func BestMatch(
 	results []Result,
 	duration time.Duration,
 ) (Result, bool) {
+	return BestVersionMatch(results, "", "", "", duration)
+}
+
+func BestVersionMatch(results []Result, artist, title, album string, duration time.Duration) (Result, bool) {
 
 	var best Result
 	var bestDelta time.Duration
 	found := false
+	bestAlbum := false
 
 	for _, result := range results {
+		matches := func(want, present string) bool {
+			return want == "" || strings.EqualFold(strings.Join(strings.Fields(want), " "), strings.Join(strings.Fields(present), " "))
+		}
+		if !matches(artist, result.ArtistName) || !matches(title, result.TrackName) {
+			continue
+		}
 
 		if strings.TrimSpace(
 			result.SyncedLyrics,
@@ -55,14 +66,22 @@ func BestMatch(
 			delta = -delta
 		}
 
-		if delta > durationTolerance {
+		if duration > 0 && delta > durationTolerance {
 			continue
 		}
 
-		if !found || delta < bestDelta {
+		albumMatch := album != "" && matches(album, result.AlbumName)
+		if album != "" && strings.TrimSpace(result.AlbumName) != "" && !albumMatch {
+			continue
+		}
+		if duration <= 0 && !albumMatch {
+			continue
+		}
+		if !found || albumMatch && !bestAlbum || albumMatch == bestAlbum && delta < bestDelta {
 
 			best = result
 			bestDelta = delta
+			bestAlbum = albumMatch
 			found = true
 
 		}

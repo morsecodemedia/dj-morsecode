@@ -13,7 +13,8 @@ func (m model) stationPickerItems() []radio.Station {
 	var stations []radio.Station
 	for _, station := range radio.Stations {
 		if m.HiddenStations.Contains(station.ID) == m.HiddenStationsOnly &&
-			(!m.FavoriteStationsOnly || m.Favorites.Contains(station.ID)) && m.matchesStationSearch(station) {
+			(!m.FavoriteStationsOnly || m.Favorites.Contains(station.ID)) &&
+			(!m.SpokenStationsOnly || station.SpokenWord()) && m.matchesStationSearch(station) {
 			stations = append(stations, station)
 		}
 	}
@@ -36,7 +37,7 @@ func (m model) renderStationPicker() string {
 	}
 	return ui.RenderStationPicker(
 		m.stationPickerItems(), m.Favorites, m.StationIndex,
-		m.Width, m.Height, m.FavoriteStationsOnly, m.HiddenStationsOnly, status, m.StationSearch != "",
+		m.Width, m.Height, m.FavoriteStationsOnly, m.HiddenStationsOnly, m.SpokenStationsOnly, status, m.StationSearch != "",
 	)
 }
 

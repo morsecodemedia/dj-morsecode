@@ -30,6 +30,47 @@ type recordingRelationship struct {
 	} `json:"work"`
 }
 
+func recordingCredits(recording Recording) []metadata.RecordingCredit {
+	var result []metadata.RecordingCredit
+	add := func(name, id, role string) {
+		name = strings.TrimSpace(name)
+		if name == "" || id == "" {
+			return
+		}
+		credit := metadata.RecordingCredit{Name: name, Role: role, URL: "https://musicbrainz.org/artist/" + url.PathEscape(id)}
+		if !slices.Contains(result, credit) {
+			result = append(result, credit)
+		}
+	}
+	for i := 1; i < len(recording.artistCredits); i++ {
+		credit := recording.artistCredits[i]
+		name := credit.Name
+		if name == "" {
+			name = credit.Artist.Name
+		}
+		role := "Credited artist"
+		if strings.Contains(strings.ToLower(recording.artistCredits[i-1].JoinPhrase), "feat") {
+			role = "Featured artist"
+		}
+		add(name, credit.Artist.ID, role)
+	}
+	roles := map[string]string{
+		"producer": "Producer", "vocal": "Vocals", "instrument": "Instrument",
+		"performer": "Performer", "engineer": "Engineer", "mix": "Mixing", "remixer": "Remixer",
+	}
+	for _, relation := range recording.relationships {
+		role := roles[relation.Type]
+		if relation.Direction != "backward" || role == "" {
+			continue
+		}
+		if len(relation.Attributes) > 0 {
+			role += " (" + strings.Join(relation.Attributes, ", ") + ")"
+		}
+		add(relation.Artist.Name, relation.Artist.ID, role)
+	}
+	return result
+}
+
 func recordingNotes(recording Recording) []metadata.TrackNote {
 	if recording.ID == "" {
 		return nil

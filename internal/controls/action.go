@@ -22,6 +22,7 @@ const (
 	ActionVolumeDown
 
 	ActionOpenStations
+	ActionOpenSpokenStations
 	ActionOpenGenres
 	ActionOpenMoods
 	ActionOpenVibes

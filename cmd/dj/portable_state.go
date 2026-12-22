@@ -36,6 +36,7 @@ type portableState struct {
 	Saved             []observation.SavedTrack
 	Upcoming          []source.MediaItem
 	Positions         []portablePosition
+	MusicLinks        []musicLink `json:",omitempty"`
 }
 
 func stateFile(path string) (*os.File, error) {
@@ -65,6 +66,14 @@ func exportState(path string) error {
 		return err
 	}
 	state := portableState{Version: 1, Favorites: favorites.IDs(), Pinned: pinned.IDs()}
+	dir, err := musicLinksDir()
+	if err != nil {
+		return err
+	}
+	state.MusicLinks, err = readMusicLinks(dir)
+	if err != nil {
+		return err
+	}
 	slices.Sort(state.Favorites)
 	slices.Sort(state.Pinned)
 	seen := make(map[string]bool)
@@ -225,6 +234,18 @@ func importState(path string, input io.Reader, out io.Writer) error {
 		}
 	}
 	skipped := 0
+	var linksDir string
+	var links []musicLink
+	if len(state.MusicLinks) > 0 {
+		linksDir, err = musicLinksDir()
+		if err != nil {
+			return err
+		}
+		links, skipped, err = planMusicLinkImport(linksDir, state.MusicLinks)
+		if err != nil {
+			return err
+		}
+	}
 	for index, track := range state.Saved {
 		state.Saved[index].Media = restorePortableItem(track.Media, root)
 	}
@@ -263,8 +284,8 @@ func importState(path string, input io.Reader, out io.Writer) error {
 			positionCount++
 		}
 	}
-	fmt.Fprintf(out, "Review %d favorites, %d pinned intents, %d bookmarks, %d additional queue items, and %d saved positions. %d unavailable or invalid items skipped.\n",
-		len(state.Favorites), len(state.Pinned), len(state.Saved), len(upcoming), positionCount, skipped)
+	fmt.Fprintf(out, "Review %d favorites, %d pinned intents, %d bookmarks, %d additional queue items, %d saved positions, and %d new music links. %d unavailable or invalid items skipped.\n",
+		len(state.Favorites), len(state.Pinned), len(state.Saved), len(upcoming), positionCount, len(links), skipped)
 	if approved, err := confirmTransfer(input, out); err != nil || !approved {
 		return err
 	}
@@ -320,6 +341,12 @@ func importState(path string, input io.Reader, out io.Writer) error {
 	}
 	if positionCount > 0 {
 		if err := saveStateJSON(progressPath, positions); err != nil {
+			return err
+		}
+	}
+	for _, link := range links {
+		err := writeStateJSON(filepath.Join(linksDir, link.filename()), link, false)
+		if err != nil && !os.IsExist(err) {
 			return err
 		}
 	}

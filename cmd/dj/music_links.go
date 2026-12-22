@@ -153,14 +153,48 @@ type musicLinksView struct {
 func (m model) openMusicLinks() model {
 	m = m.leaveCommandMode()
 	m.MusicLinks = musicLinksView{Open: true}
-	dir, err := os.UserConfigDir()
+	dir, err := musicLinksDir()
 	if err != nil {
 		m.MusicLinks.Status = fmt.Sprintf("Find music link folder: %v", err)
 		return m
 	}
-	m.MusicLinks.Dir = filepath.Join(dir, "dj-morsecode", "music-links")
+	m.MusicLinks.Dir = dir
 	m.MusicLinks.refresh()
 	return m
+}
+
+func musicLinksDir() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "dj-morsecode", "music-links"), nil
+}
+
+func planMusicLinkImport(dir string, incoming []musicLink) ([]musicLink, int, error) {
+	existing, err := readMusicLinks(dir)
+	if err != nil {
+		return nil, 0, err
+	}
+	seen := make(map[string]bool, len(existing))
+	for _, link := range existing {
+		seen[link.URL] = true
+	}
+	var additions []musicLink
+	skipped := 0
+	for _, candidate := range incoming {
+		link, err := parseMusicLink(candidate.URL)
+		if err != nil || utf8.RuneCountInString(candidate.Label) > musicLinkLabelLimit {
+			skipped++
+			continue
+		}
+		if !seen[link.URL] {
+			link.Label = strings.TrimSpace(ui.PlainLine(candidate.Label))
+			additions = append(additions, link)
+			seen[link.URL] = true
+		}
+	}
+	return additions, skipped, nil
 }
 
 func (v *musicLinksView) refresh() {

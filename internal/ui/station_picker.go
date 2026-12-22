@@ -11,7 +11,7 @@ func RenderStationPicker(
 	stations []radio.Station,
 	favorites *radio.Favorites,
 	selected, width, height int,
-	favoritesOnly, hiddenOnly bool,
+	favoritesOnly, hiddenOnly, spokenOnly bool,
 	status string, filtered bool,
 ) string {
 	if width <= 0 {
@@ -27,6 +27,8 @@ func RenderStationPicker(
 		title = "FAVORITE STATIONS"
 	} else if hiddenOnly {
 		title = "HIDDEN STATIONS"
+	} else if spokenOnly {
+		title = "LIVE NEWS & TALK"
 	}
 	s.WriteString(Center(Header.Render(ansi.Truncate(title, width, "…")), width) + "\n")
 	s.WriteString(Divider(width) + "\n\n")

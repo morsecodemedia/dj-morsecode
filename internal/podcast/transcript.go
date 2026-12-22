@@ -27,8 +27,10 @@ type Transcript struct {
 func transcriptPriority(kind string) int {
 	switch kind {
 	case "text/vtt", "application/x-subrip", "application/srt":
-		return 3
+		return 4
 	case "application/json":
+		return 3
+	case "text/html":
 		return 2
 	case "text/plain":
 		return 1
@@ -59,7 +61,13 @@ func ReadTranscript(ctx context.Context, item source.MediaItem) (Transcript, err
 func parseTranscript(data, kind string) (Transcript, error) {
 	content := strings.ReplaceAll(strings.TrimPrefix(data, "\ufeff"), "\r\n", "\n")
 	result := Transcript{Timed: kind != "text/plain"}
-	if kind == "application/json" {
+	if kind == "text/html" {
+		var err error
+		result, err = parseHTMLTranscript(content)
+		if err != nil {
+			return Transcript{}, err
+		}
+	} else if kind == "application/json" {
 		var doc struct {
 			Segments []struct {
 				StartTime float64

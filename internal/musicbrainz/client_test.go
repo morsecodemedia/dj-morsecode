@@ -378,7 +378,7 @@ func TestLookupRecording(t *testing.T) {
 
 				if got := r.URL.Query().Get(
 					"inc",
-				); got != "artist-credits+isrcs+releases+release-groups" {
+				); got != "artist-credits+isrcs+releases+release-groups+artist-rels+place-rels+recording-rels+work-rels" {
 
 					t.Errorf(
 						"unexpected inc %q",

@@ -119,7 +119,8 @@ type recordingResponse struct {
 
 	Disambiguation string `json:"disambiguation"`
 
-	Releases []releaseResponse `json:"releases"`
+	Releases  []releaseResponse       `json:"releases"`
+	Relations []recordingRelationship `json:"relations"`
 }
 
 type artistCreditResponse struct {
@@ -127,6 +128,7 @@ type artistCreditResponse struct {
 	JoinPhrase string `json:"joinphrase"`
 
 	Artist struct {
+		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"artist"`
 }
@@ -337,6 +339,8 @@ func recordingFromResponse(
 
 		Disambiguation: response.Disambiguation,
 		Releases:       releases,
+		artistCredits:  response.ArtistCredit,
+		relationships:  response.Relations,
 	}
 
 }
@@ -357,7 +361,7 @@ func (c *Client) LookupRecording(
 	values.Set("fmt", "json")
 	values.Set(
 		"inc",
-		"artist-credits+isrcs+releases+release-groups",
+		"artist-credits+isrcs+releases+release-groups+artist-rels+place-rels+recording-rels+work-rels",
 	)
 
 	endpoint.RawQuery = values.Encode()

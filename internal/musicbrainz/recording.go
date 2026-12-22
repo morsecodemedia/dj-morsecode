@@ -15,6 +15,9 @@ type Recording struct {
 
 	Disambiguation string
 	Releases       []Release
+
+	artistCredits []artistCreditResponse
+	relationships []recordingRelationship
 }
 
 type Release struct {

@@ -190,7 +190,7 @@ func (m model) failStation(
 
 func (m model) clearTrackState() model {
 
-	m = m.clearReleaseNote()
+	m = m.clearTrackNote()
 	m.NowPlaying = ""
 	m.LastTrack = ""
 
@@ -660,10 +660,7 @@ func (m model) View() string {
 	)
 
 	view = ui.AppendStatus(view, m.PlaybackStatus, m.Width)
-	if m.DJNote != "" {
-		view = ui.AppendStatus(view, m.DJNote, m.Width)
-	}
-	return view
+	return m.appendDJNote(view)
 
 }
 

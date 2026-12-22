@@ -57,20 +57,9 @@ func (p *ContextProvider) Contextualize(
 		recording,
 	)
 
-	release, ok := metadata.SelectReleaseContext(
-		evidence,
-	)
-	if !ok {
-
-		return metadata.TrackContext{},
-			false,
-			nil
-
-	}
-
-	return metadata.TrackContext{
-		Release: release,
-	}, true, nil
+	release, hasRelease := metadata.SelectReleaseContext(evidence)
+	notes := recordingNotes(recording)
+	return metadata.TrackContext{Release: release, Notes: notes}, hasRelease || len(notes) > 0, nil
 
 }
 

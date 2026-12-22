@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
@@ -60,6 +61,16 @@ func (m model) trackDetailsRows() []string {
 	release := m.TrackContext.Release
 	if release.Title != "" || release.Date != "" {
 		rows = append(rows, fmt.Sprintf("Release  %s  %s  [%s]", release.Title, release.Date, release.Provider))
+	}
+	width := m.Width
+	if width <= 0 {
+		width = 72
+	}
+	for _, note := range m.TrackContext.Notes {
+		text := ui.PlainLine("DJ Note  " + note.Text)
+		rows = append(rows, strings.Split(ansi.Wrap(text, width, ""), "\n")...)
+		rows = append(rows, "Source  "+note.Source)
+		rows = append(rows, strings.Split(ansi.Hardwrap(note.URL, width, true), "\n")...)
 	}
 	for _, tag := range m.TrackContext.Tags {
 		scope := "track"

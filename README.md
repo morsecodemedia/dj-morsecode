@@ -324,7 +324,7 @@ Radio track entries include the artist, title, and station and use the time the 
 
 Open the live inspector with `i`, then `p`. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state. Recent endpoint events show the requested URL, which endpoint played, and whether a failure happened during startup, active playback, or recovery.
 
-Now Playing can briefly show a note when a confirmed station was last heard at least seven days ago, or when a track has a confidently matched release and year. Both notes share the same eight-second display and 30-minute cooldown.
+Now Playing can briefly show a note about a station you last heard at least seven days ago or a confidently matched recording. Track notes can feature a sourced story, a MusicBrainz guest credit, a recording location, a sample or cover, or a matched release and year. Notes share an eight-second display and a 30-minute cooldown. Open Track Context with `e`, then `t`, to read the track notes and see their sources.
 
 ## Lyrics
 

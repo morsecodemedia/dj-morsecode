@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
+	"github.com/morsecodemedia/dj-morsecode/internal/player/mpv"
 )
 
 type playbackSnapshot struct {
@@ -30,6 +31,7 @@ type playbackSnapshot struct {
 	Error   string
 
 	Metadata map[string]string
+	MediaEnd mpv.PlaybackEnd
 }
 
 func snapshotPlayback(playback *player.Player) playbackSnapshot {
@@ -50,6 +52,7 @@ func snapshotPlayback(playback *player.Player) playbackSnapshot {
 		Muted: playback.Muted(), Volume: playback.Volume(),
 	}
 	if entry == 0 {
+		snapshot.MediaEnd = playback.PlaybackEnd()
 		return snapshot
 	}
 
@@ -68,5 +71,6 @@ func snapshotPlayback(playback *player.Player) playbackSnapshot {
 	if err != nil || active != entry {
 		return playbackSnapshot{Error: "playback changed while sampling"}
 	}
+	snapshot.MediaEnd = playback.PlaybackEnd()
 	return snapshot
 }

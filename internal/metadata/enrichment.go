@@ -8,8 +8,9 @@ type Identifier struct {
 }
 
 const (
-	IdentifierISRC        = "isrc"
-	IdentifierMusicBrainz = "musicbrainz-recording"
+	IdentifierISRC              = "isrc"
+	IdentifierMusicBrainz       = "musicbrainz-recording"
+	IdentifierMusicBrainzArtist = "musicbrainz-artist"
 )
 
 type CanonicalTrack struct {

@@ -22,6 +22,9 @@ type Client struct {
 	timeout     time.Duration
 	redirects   map[int64]int64
 	loadRoot    int64
+	activeEntry int64
+	entryPlayed bool
+	playbackEnd PlaybackEnd
 	retryAfter  time.Time
 	lastTimeout error
 }
@@ -119,19 +122,39 @@ func (c *Client) ioError(command any, err error) error {
 	return result
 }
 
+type PlaybackEnd struct {
+	RootID int64
+	Reason string
+	Played bool
+}
+
+func (c *Client) PlaybackEnd() PlaybackEnd {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.playbackEnd
+}
+
 func (c *Client) observeEvent(event message) {
-	if event.Event != "end-file" || event.Reason != "redirect" || event.InsertID <= 0 {
-		return
-	}
-	root := event.EntryID
-	if parent := c.redirects[root]; parent != 0 {
-		root = parent
-	}
-	if root != c.loadRoot {
-		return
-	}
-	for offset := int64(0); offset < event.InsertCount; offset++ {
-		c.redirects[event.InsertID+offset] = root
+	switch event.Event {
+	case "start-file":
+		c.activeEntry, c.entryPlayed = event.EntryID, false
+	case "playback-restart":
+		c.entryPlayed = true
+	case "end-file":
+		root := event.EntryID
+		if parent := c.redirects[root]; parent != 0 {
+			root = parent
+		}
+		if event.Reason != "redirect" {
+			c.playbackEnd = PlaybackEnd{RootID: root, Reason: event.Reason, Played: c.activeEntry == event.EntryID && c.entryPlayed}
+			return
+		}
+		if event.InsertID <= 0 || root != c.loadRoot {
+			return
+		}
+		for offset := int64(0); offset < event.InsertCount; offset++ {
+			c.redirects[event.InsertID+offset] = root
+		}
 	}
 }
 

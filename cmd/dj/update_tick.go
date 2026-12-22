@@ -6,6 +6,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 func (m model) updateTick(
@@ -57,6 +58,11 @@ func (m model) updateTick(
 			m.NowPlaying =
 				m.PlaybackItem.DisplayTitle()
 
+		} else if m.SourceMedia.Ref.Source.Kind == source.KindLocal {
+			m.NowPlaying = track.Title
+			if track.Artist != "" {
+				m.NowPlaying = track.Artist + " - " + track.Title
+			}
 		} else if m.SourceMedia.Valid() &&
 			m.SourceMedia.Ref.Name != "" {
 

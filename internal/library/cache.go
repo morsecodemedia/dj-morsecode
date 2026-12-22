@@ -129,7 +129,7 @@ func LoadCachedAt(
 		return music.Song{}, false
 	}
 
-	return song, true
+	return song, len(song.Lyrics) > 0 || len(song.Timeline) > 0
 
 }
 

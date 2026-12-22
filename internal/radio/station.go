@@ -3,19 +3,26 @@ package radio
 import "slices"
 
 type Station struct {
-	ID               string                      `json:"id"`
-	Name             string                      `json:"name"`
-	EndpointMetadata map[string]EndpointMetadata `json:"endpoint_metadata,omitempty"`
-	BackupURLs       []string                    `json:"backup_urls,omitempty"`
-	StreamURL        string                      `json:"stream_url"`
-	Homepage         string                      `json:"homepage,omitempty"`
-	Genre            string                      `json:"genre,omitempty"`
-	Tags             []string                    `json:"tags,omitempty"`
-	Moods            []string                    `json:"moods,omitempty"`
-	Contexts         []string                    `json:"contexts,omitempty"`
-	Energy           int                         `json:"energy,omitempty"`
-	FeedItemID       string                      `json:"feed_item_id,omitempty"`
-	ImportedFrom     string                      `json:"imported_from,omitempty"`
+	ID                     string                      `json:"id"`
+	Name                   string                      `json:"name"`
+	EndpointMetadata       map[string]EndpointMetadata `json:"endpoint_metadata,omitempty"`
+	BackupURLs             []string                    `json:"backup_urls,omitempty"`
+	StreamURL              string                      `json:"stream_url"`
+	Homepage               string                      `json:"homepage,omitempty"`
+	Genre                  string                      `json:"genre,omitempty"`
+	Tags                   []string                    `json:"tags,omitempty"`
+	Moods                  []string                    `json:"moods,omitempty"`
+	Contexts               []string                    `json:"contexts,omitempty"`
+	Energy                 int                         `json:"energy,omitempty"`
+	FeedItemID             string                      `json:"feed_item_id,omitempty"`
+	ImportedFrom           string                      `json:"imported_from,omitempty"`
+	ClassificationEvidence map[string][]FieldEvidence  `json:"classification_evidence,omitempty"`
+}
+
+type FieldEvidence struct {
+	Value  string `json:"value"`
+	Source string `json:"source"`
+	Text   string `json:"text,omitempty"`
 }
 
 /**

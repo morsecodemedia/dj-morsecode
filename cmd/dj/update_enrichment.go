@@ -43,7 +43,7 @@ func (m model) updateEnrichment(
 		return m, contextCmd
 	}
 
-	if m.LyricsState == lyricsLocal ||
+	if m.LyricsState == lyricsUser || m.LyricsState == lyricsLocal ||
 		m.LyricsState == lyricsRemote {
 
 		return m, contextCmd

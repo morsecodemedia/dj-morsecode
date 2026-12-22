@@ -5,6 +5,7 @@ import (
 
 	"github.com/morsecodemedia/dj-morsecode/internal/history"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
@@ -17,8 +18,8 @@ func (m model) renderHistoryDetail() string {
 		if entry.Media.Ref.Source.URI != "" && entry.Media.Ref.Source.URI != entry.Media.Ref.URI {
 			rows = append(rows, "Provenance  "+entry.Media.Ref.Source.URI)
 		}
-		if _, err := radio.ParseStreamURL(entry.Media.Ref.URI); err == nil {
-			footer = "r replay media • " + footer
+		if _, err := radio.ParseStreamURL(entry.Media.Ref.URI); entry.Media.Ref.Source.Kind == source.KindLocal || err == nil {
+			footer = "r replay media • a queue • " + footer
 		}
 	} else if station, ok := radio.Find(entry.StationID); ok {
 		rows = append(rows, "Station  "+station.Name, "Current endpoint  "+station.StreamURL)
@@ -43,9 +44,6 @@ func (m model) playHistoryDetail() model {
 	var next model
 	var loaded bool
 	if entry.Kind == history.KindMedia {
-		if _, err := radio.ParseStreamURL(entry.Media.Ref.URI); err != nil {
-			return m
-		}
 		next, loaded = m.loadSourceMedia(entry.Media)
 	} else {
 		station, ok := radio.Find(entry.StationID)

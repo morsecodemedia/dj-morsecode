@@ -5,8 +5,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
+	"github.com/morsecodemedia/dj-morsecode/internal/history"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
-	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 func (m model) updateKey(
@@ -247,6 +247,10 @@ func (m model) updateKey(
 		case "l":
 			artist, title := m.historyRelatedTrack()
 			return m.openRelatedTracks(artist, title)
+		case "a":
+			if m.HistoryDetail.Kind == history.KindMedia {
+				m = m.enqueueMedia(m.HistoryDetail.Media)
+			}
 		case "r":
 			m = m.playHistoryDetail()
 		}
@@ -303,6 +307,13 @@ func (m model) updateKey(
 		return m.updateStationPicker(key), nil
 	}
 
+	if m.LibraryPicker.Open {
+		return m.updateLocalLibrary(msg), nil
+	}
+	if m.MediaQueueOpen {
+		return m.updateMediaQueue(key), nil
+	}
+
 	if m.YouTubePickerOpen {
 
 		items := youtubeItems()
@@ -332,7 +343,7 @@ func (m model) updateKey(
 
 			return m, nil
 
-		case "enter":
+		case "a", "enter":
 
 			if len(items) == 0 {
 				return m, nil
@@ -341,12 +352,8 @@ func (m model) updateKey(
 			item :=
 				items[m.YouTubeIndex]
 
-			// Playlists are catalog references,
-			// not directly supported here yet.
-			if item.Kind !=
-				source.MediaVideo {
-
-				return m, nil
+			if key == "a" {
+				return m.enqueueMedia(item), nil
 			}
 
 			var loaded bool

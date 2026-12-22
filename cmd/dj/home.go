@@ -58,6 +58,12 @@ func (m model) availableHomeItems() []homeItem {
 	if m.ObservationHistory != nil && m.ObservationHistory.HasSavedTracks() {
 		items = append(items, homeItem{Label: "Saved tracks", Action: controls.ActionOpenSavedTracks})
 	}
+	if m.MusicDirectory != "" {
+		items = append(items, homeItem{Label: "Local music", Action: controls.ActionOpenLocalMusic})
+	}
+	if len(m.MediaQueue) > 0 {
+		items = append(items, homeItem{Label: "Media queue", Action: controls.ActionOpenMediaQueue})
+	}
 	if intent := m.suggestedIntent(time.Now()); intent.Active() {
 		items = append(items, homeItem{Label: "Suggested now · " + intent.Name, Action: controls.ActionSuggestedIntent, Intent: intent})
 	}

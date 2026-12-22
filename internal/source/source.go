@@ -4,6 +4,7 @@ type Kind string
 
 const (
 	KindBuiltin Kind = "builtin"
+	KindLocal   Kind = "local"
 	KindManual  Kind = "manual"
 	KindM3U     Kind = "m3u"
 	KindYouTube Kind = "youtube"

@@ -133,7 +133,7 @@ Core interactions include:
 
 Pickers support arrow keys and `j` / `k` navigation, `Enter` to select, and `Esc` to return.
 
-The terminal footer displays the controls available in the current context. Press `c`, then `s`, to stop playback and return Home. Curated media also returns Home when it finishes.
+The terminal footer displays the controls available in the current context. Press `c`, then `s`, to stop playback and return Home. Finite media returns Home when the current item and its queue finish.
 
 During a programmed radio session, press `c`, then `x`, for **Take Me Sideways**. The DJ chooses an available station in another genre within one energy point of the current station and keeps the original session intent for the next selection.
 
@@ -241,9 +241,9 @@ Preview a station from a single HTTP(S) stream URL:
 go run ./cmd/dj import-station https://example.com/radio
 ```
 
-The importer uses the name and genre advertised by the stream and proposes a genre from the existing catalog when the match is clear. Mood and energy stay unspecified. If stream metadata is unavailable, the hostname becomes the starting name and you can enter the details manually.
+The importer uses the advertised stream name and genre. Add a homepage URL as a second argument to include its title and description. The review shows evidence for each proposed value, including matches to the catalog’s tags, moods, and contexts. The hostname supplies the initial name when the stream gives none.
 
-Supply a homepage URL as a second argument to include its title and description. The preview shows the reported evidence and suggests existing catalog tags and moods when it finds those terms. Press `e` to edit the name and genre, `t` to edit the suggested tags and moods, `s` to save, or Enter to discard. Approved stations keep the original stream URL and appear in the catalog on launch.
+Edit fields individually with `n` (name), `g` (genre), `a` (tags), `m` (moods), or `c` (contexts). Enter keeps the current value for that field. Clear classification fields with `-`. Press `s` to save or Enter at the main review to discard. The catalog stores the original URL and the evidence for the accepted values.
 
 ### Favorite Stations
 
@@ -257,11 +257,11 @@ Press `d` on a highlighted station in the picker, or `c` then `d` while a statio
 
 ### Source Media
 
-DJ MorseCode can play finite network media without treating it as live radio.
+DJ MorseCode plays local audio and curated YouTube media through mpv. Both appear in listening history and can be replayed from an entry’s details. YouTube playback is audio-only.
 
-The current implementation includes a manually curated YouTube catalog. YouTube playback is audio-only and participates in the same track enrichment, lyric lookup, observation, and listening-history pipelines used elsewhere in the application.
+Set `DJ_MORSECODE_MUSIC_DIR` to one music folder before launch. Open **Local music** from Home or press `t`, then `l`. The picker lists supported files in that folder and its subfolders. Press `/` to filter by path and Enter to play. Local playback uses embedded artist and title metadata when available and falls back to the filename for the title.
 
-The source architecture distinguishes media identity and provenance from playback transport, providing a foundation for additional catalogs and providers without coupling the terminal UI to a specific service.
+Press `a` in the local or YouTube picker to queue the highlighted item. Open **Media queue** from Home or press `t`, then `q`. Press Enter to start the queue, `[` or `]` to move a highlighted item, and `d` to remove it. The next available item plays when finite media ends. Stop returns Home and retains the upcoming queue for the current launch, and radio never starts the queue on its own.
 
 ## Autonomous Sessions
 
@@ -302,9 +302,9 @@ Tune outcomes persist across launches in the same local file as listening histor
 
 ## Listening History
 
-DJ MorseCode keeps chronological listening history across launches. Home shows up to three recent entries, newest first. Press `h` there to open the full history, or use `i`, then `h` while listening. The view opens at the newest entries and groups them by local day. Scroll with the arrow keys or `j` / `k`. Press Tab to cycle through all entries, stations, radio tracks, and curated media. Press Enter on an entry to see its source and available provenance. Press `r` there to retune the originating station or replay curated media when a playable link is available.
+DJ MorseCode keeps chronological listening history across launches. Home shows up to three recent entries, newest first. Press `h` there to open the full history, or use `i`, then `h` while listening. The view opens at the newest entries and groups them by local day. Scroll with the arrow keys or `j` / `k`. Press Tab to cycle through all entries, stations, radio tracks, and media. Press Enter on an entry to see its source and available provenance. Press `r` there to retune the originating station or replay available local and curated media.
 
-Open Listening Sessions with `i`, then `u`, to see station visits, qualified radio tracks, and curated media plays by app launch. Session summaries use records created after this feature was added.
+Open Listening Sessions with `i`, then `u`, to see station visits, qualified radio tracks, and finite-media plays by app launch. Session summaries use records created after this feature was added.
 
 Listening history is derived from successful playback evidence rather than navigation state:
 
@@ -342,7 +342,7 @@ Now Playing can briefly show a note about a station you last heard at least seve
 
 For user-managed lyrics, put `Artist - Title.lrc` files in the `dj-morsecode/lyrics` directory under your user config directory, or point `DJ_MORSECODE_LRC_DIR` at another directory. Matching local files take priority over the cache and LRCLIB, and playback identifies them as `LOCAL LRC`.
 
-DJ MorseCode supports plain and synchronized lyrics when lyrics are available.
+DJ MorseCode supports plain and synchronized lyrics. Track Context shows the format and whether the lyrics came from a user-managed LRC file, the local LRCLIB cache, or a live LRCLIB lookup.
 
 The current lyric path includes:
 
@@ -365,7 +365,7 @@ Current enrichment and context sources include:
 - Last.fm contextual tags
 - LRCLIB lyrics
 
-Press `e`, then `t`, for **Track Context**, including recording match status, release details, and track and artist tags with their providers.
+Press `e`, then `t`, for **Track Context**, including recording match status, release details, and track and artist tags with their providers. A profile for the lead credited artist can show MusicBrainz’s disambiguation, associated area, and available dates. A verified group formation year can also appear as a DJ Note.
 
 With `LASTFM_API_KEY` set, press `e`, then `r`, in Now Playing or `l` in a track’s history details for **Related Tracks**. The view lists titles, artists, and Last.fm URLs when available.
 

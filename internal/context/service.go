@@ -75,7 +75,7 @@ func (r Result) HasContext() bool {
 	return r.Context.Release.Title != "" ||
 		r.Context.Release.Date != "" ||
 		len(r.Context.Tags) > 0 ||
-		len(r.Context.Genres) > 0 || len(r.Context.Notes) > 0
+		len(r.Context.Genres) > 0 || len(r.Context.Notes) > 0 || r.Context.Artist.Name != ""
 
 }
 

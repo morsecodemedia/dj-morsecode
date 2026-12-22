@@ -41,6 +41,7 @@ func Open(address, key string) (*Client, func(), error) {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 10 * time.Second
+	transport.Proxy = nil
 	client := &Client{
 		base: strings.TrimRight(parsed.String(), "/"), key: key, route: "/" + rand.Text() + "/",
 		upstream: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},

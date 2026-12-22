@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
@@ -35,6 +36,9 @@ type playbackSnapshot struct {
 }
 
 func snapshotPlayback(playback *player.Player) playbackSnapshot {
+	if playback == nil {
+		return playbackSnapshot{Error: "mpv is unavailable"}
+	}
 	entry, root, err := playback.PlayingEntry()
 	if err != nil {
 		return playbackSnapshot{Error: err.Error()}
@@ -47,9 +51,10 @@ func snapshotPlayback(playback *player.Player) playbackSnapshot {
 	if err != nil {
 		return playbackSnapshot{Error: err.Error()}
 	}
+	muted, volume, audioAvailable := playback.AudioState()
 	snapshot := playbackSnapshot{
 		EntryID: entry, RootID: root, IsIdle: idle, Paused: paused, Valid: true,
-		Muted: playback.Muted(), Volume: playback.Volume(),
+		Muted: muted, Volume: volume,
 	}
 	if entry == 0 {
 		snapshot.MediaEnd = playback.PlaybackEnd()
@@ -60,12 +65,19 @@ func snapshotPlayback(playback *player.Player) playbackSnapshot {
 	snapshot.Duration = playback.Duration()
 	snapshot.Position = playback.Position()
 	snapshot.RawTitle = playback.Title()
-	snapshot.Artist = playback.Artist()
-	snapshot.Title = playback.TrackTitle()
-	snapshot.Album = playback.Album()
 	snapshot.TrackID = fmt.Sprintf("%d\x00%s", entry, snapshot.RawTitle)
 	snapshot.Metadata = playback.Metadata()
-	snapshot.Audible = !idle && !paused && playback.Audible()
+	for key, value := range snapshot.Metadata {
+		switch strings.ToLower(key) {
+		case "artist":
+			snapshot.Artist = value
+		case "title":
+			snapshot.Title = value
+		case "album":
+			snapshot.Album = value
+		}
+	}
+	snapshot.Audible = !idle && !paused && audioAvailable && !muted && volume > 0
 
 	active, _, err := playback.PlayingEntry()
 	if err != nil || active != entry {

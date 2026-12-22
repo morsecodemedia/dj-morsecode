@@ -14,7 +14,8 @@ import (
 // ListeningSink keeps raw session observations in memory and saves the
 // observations used by listening history and station health to an append-only file.
 type ListeningSink struct {
-	SessionID string
+	SessionID       string
+	HistoryRevision uint64
 	*MemorySink
 
 	path          string
@@ -112,6 +113,7 @@ func isTuneOutcome(kind StationKind) bool {
 }
 
 func (s *ListeningSink) RecordRadioListen(event RadioTrackListen) error {
+	s.HistoryRevision++
 	event.SessionID = s.SessionID
 	s.tracks = append(s.tracks, event)
 	return s.save(listeningRecord{Track: &event})
@@ -122,6 +124,9 @@ func (s *ListeningSink) Err() error {
 }
 
 func (s *ListeningSink) RecordStation(event StationObservation) error {
+	if event.Kind == StationTuneConfirmed {
+		s.HistoryRevision++
+	}
 	event.SessionID = s.SessionID
 	s.MemorySink.RecordStation(event)
 	if !isTuneOutcome(event.Kind) {
@@ -131,6 +136,7 @@ func (s *ListeningSink) RecordStation(event StationObservation) error {
 }
 
 func (s *ListeningSink) RecordMedia(event MediaObservation) error {
+	s.HistoryRevision++
 	event.SessionID = s.SessionID
 	s.MemorySink.RecordMedia(event)
 	return s.save(listeningRecord{Media: &event})

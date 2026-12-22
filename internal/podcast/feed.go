@@ -5,7 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"io"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -19,23 +19,25 @@ type Feed struct {
 	URL      string
 	Title    string
 	Episodes []source.MediaItem
+	ETag     string `json:",omitempty"`
+	Modified string `json:",omitempty"`
 }
 
 const namespace = "https://podcastindex.org/namespace/1.0"
 
 func WebURL(value string, base *url.URL) (*url.URL, error) {
-	address, err := url.Parse(strings.TrimSpace(value))
-	if err == nil && base != nil {
-		address = base.ResolveReference(address)
-	}
-	if err != nil || address.Hostname() == "" || address.User != nil || (address.Scheme != "http" && address.Scheme != "https") || strings.TrimSpace(value) == "" {
-		return nil, errors.New("enter a valid HTTP or HTTPS URL")
-	}
-	address.Fragment = ""
-	return address, nil
+	return remote.URL(value, base)
 }
 
-func get(ctx context.Context, address string, limit int64) ([]byte, *url.URL, error) {
+func get(ctx context.Context, address, origin string, limit int64) ([]byte, *url.URL, error) {
+	data, response, err := fetchPublisher(ctx, address, origin, limit, Feed{})
+	if err != nil {
+		return nil, nil, err
+	}
+	return data, response.Request.URL, nil
+}
+
+func fetchPublisher(ctx context.Context, address, origin string, limit int64, cached Feed) ([]byte, *http.Response, error) {
 	parsed, err := WebURL(address, nil)
 	if err != nil {
 		return nil, nil, err
@@ -45,31 +47,50 @@ func get(ctx context.Context, address string, limit int64) ([]byte, *url.URL, er
 		return nil, nil, err
 	}
 	req.Header.Set("User-Agent", "DJ-MorseCode/1.0")
-	client := &http.Client{Timeout: 12 * time.Second}
+	if cached.ETag != "" {
+		req.Header.Set("If-None-Match", cached.ETag)
+	}
+	if cached.Modified != "" {
+		req.Header.Set("If-Modified-Since", cached.Modified)
+	}
+	client := remote.Client(12*time.Second, origin)
+	defer client.CloseIdleConnections()
 	response, err := client.Do(req)
 	if err != nil {
 		return nil, nil, errors.New("could not reach the publisher")
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotModified && cached.URL != "" {
+		return nil, response, nil
+	}
 	if response.StatusCode != http.StatusOK {
 		return nil, nil, fmt.Errorf("publisher returned HTTP %d", response.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
-	if err == nil && int64(len(data)) > limit {
-		err = errors.New("publisher response is too large")
-	}
-	return data, response.Request.URL, err
+	data, err := remote.ReadLimit(response.Body, limit)
+	return data, response, err
 }
 
 func ReadFeed(ctx context.Context, address string) (Feed, error) {
+	return RefreshFeed(ctx, address, Feed{})
+}
+
+func RefreshFeed(ctx context.Context, address string, cached Feed) (Feed, error) {
 	parsed, err := WebURL(address, nil)
 	if err != nil {
 		return Feed{}, err
 	}
-	data, base, err := get(ctx, parsed.String(), 8<<20)
+	if cached.URL != parsed.String() {
+		cached = Feed{}
+	}
+	data, response, err := fetchPublisher(ctx, parsed.String(), parsed.String(), 8<<20, cached)
 	if err != nil {
 		return Feed{}, err
 	}
+	if response.StatusCode == http.StatusNotModified {
+		return cached, nil
+	}
+	base := response.Request.URL
+
 	var doc struct {
 		XMLName xml.Name `xml:"rss"`
 		Channel struct {
@@ -98,7 +119,7 @@ func ReadFeed(ctx context.Context, address string) (Feed, error) {
 	if err = xml.Unmarshal(data, &doc); err != nil || strings.TrimSpace(doc.Channel.Title) == "" {
 		return Feed{}, errors.New("publisher did not return a valid RSS podcast feed")
 	}
-	feed := Feed{URL: parsed.String(), Title: strings.TrimSpace(doc.Channel.Title)}
+	feed := Feed{URL: parsed.String(), Title: strings.TrimSpace(doc.Channel.Title), ETag: response.Header.Get("ETag"), Modified: response.Header.Get("Last-Modified")}
 	seen := make(map[string]bool)
 	for _, entry := range doc.Channel.Items {
 		title := strings.TrimSpace(entry.Title)

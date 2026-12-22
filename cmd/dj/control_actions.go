@@ -117,6 +117,14 @@ func (m model) applyControlAction(
 	case controls.ActionResumeEpisode:
 		next, _ := m.resumeMedia(m.unfinishedEpisode())
 		return next, nil
+	case controls.ActionDJSet:
+		m = m.leaveCommandMode()
+		m.DJSet.Open = true
+		return m, nil
+	case controls.ActionSearchSources:
+		return m.openDiscovery(), nil
+	case controls.ActionDiscoveryRecap:
+		return m.openDiscoveryRecap(time.Now()), nil
 	case controls.ActionStationDirectory:
 		return m.openStationDirectory(), nil
 	case controls.ActionOpenPodcasts:
@@ -363,6 +371,7 @@ func (m model) applyControlAction(
 		return m, nil
 
 	case controls.ActionTogglePause:
+		m.PlaybackGeneration++
 
 		paused := m.Player.Paused()
 
@@ -377,6 +386,7 @@ func (m model) applyControlAction(
 		return m, nil
 
 	case controls.ActionToggleMute:
+		m.PlaybackGeneration++
 
 		muted := m.Player.Muted()
 
@@ -391,6 +401,7 @@ func (m model) applyControlAction(
 		return m, nil
 
 	case controls.ActionVolumeUp:
+		m.PlaybackGeneration++
 
 		previousVolume := m.Player.Volume()
 		volume := previousVolume + 5
@@ -412,6 +423,7 @@ func (m model) applyControlAction(
 		return m, nil
 
 	case controls.ActionVolumeDown:
+		m.PlaybackGeneration++
 
 		volume :=
 			m.Player.Volume() - 5

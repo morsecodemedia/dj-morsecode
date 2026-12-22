@@ -101,6 +101,7 @@ func (m model) seekMedia(delta time.Duration) model {
 	if !m.SourceMedia.Valid() || !m.LastPlayback.Valid || m.LastPlayback.RootID != m.PlayingEntryID || m.LastPlayback.Duration <= 0 || m.Player == nil {
 		return m
 	}
+	m.PlaybackGeneration++
 	if err := m.Player.Seek(delta, false); err != nil {
 		m.PlaybackStatus = err.Error()
 	}

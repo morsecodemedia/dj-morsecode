@@ -2,9 +2,9 @@ package main
 
 import (
 	"fmt"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"html"
 	"io"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,8 +19,9 @@ var (
 	pageAttr  = regexp.MustCompile(`(?i)([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
 )
 
-func inspectStationHomepage(address string) (string, error) {
-	client := &http.Client{Timeout: stationProbeTimeout}
+func inspectStationHomepage(address, origin string) (string, error) {
+	client := remote.Client(stationProbeTimeout, origin)
+	defer client.CloseIdleConnections()
 	response, err := client.Get(address)
 	if err != nil {
 		return "", err
@@ -29,7 +30,7 @@ func inspectStationHomepage(address string) (string, error) {
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return "", fmt.Errorf("HTTP %d", response.StatusCode)
 	}
-	content, err := io.ReadAll(io.LimitReader(response.Body, 256<<10))
+	content, err := remote.ReadLimit(response.Body, 256<<10)
 	if err != nil {
 		return "", err
 	}

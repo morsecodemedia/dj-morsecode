@@ -52,7 +52,7 @@ func TestConfirmedStationDropTriesBackupAndPreservesIntent(t *testing.T) {
 		t.Fatal("backup did not preserve station and intent with a single tune outcome")
 	}
 	events := strings.Join(m.playbackInspectorRows(), "\n")
-	for _, want := range []string{"interrupted after playback started", "playing  " + station.BackupURLs[0]} {
+	for _, want := range []string{"interrupted after playback started", "playing  [remote URL]"} {
 		if !strings.Contains(events, want) {
 			t.Fatalf("missing %q in endpoint diagnostics", want)
 		}

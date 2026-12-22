@@ -13,11 +13,12 @@ const meaningfulRadioListen = 30 * time.Second
 const maxRadioSampleGap = 2 * time.Second
 
 type RadioTrackListen struct {
-	SessionID string `json:",omitempty"`
-	StationID string
-	Artist    string
-	Title     string
-	PlayedAt  time.Time
+	RecordingID string `json:",omitempty"`
+	SessionID   string `json:",omitempty"`
+	StationID   string
+	Artist      string
+	Title       string
+	PlayedAt    time.Time
 }
 
 type RadioListening struct {

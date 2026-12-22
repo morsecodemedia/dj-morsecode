@@ -15,8 +15,8 @@ type Chapter struct {
 	Start time.Duration
 }
 
-func ReadChapters(ctx context.Context, address string) ([]Chapter, error) {
-	data, _, err := get(ctx, address, 2<<20)
+func ReadChapters(ctx context.Context, address, origin string) ([]Chapter, error) {
+	data, _, err := get(ctx, address, origin, 2<<20)
 	if err != nil {
 		return nil, err
 	}

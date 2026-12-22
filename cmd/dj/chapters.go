@@ -54,7 +54,7 @@ func (m model) openChapters() (tea.Model, tea.Cmd) {
 		m.Chapters.Index = max(0, m.activeChapter())
 		return m, nil
 	}
-	address := m.SourceMedia.ChaptersURL
+	address, origin := m.SourceMedia.ChaptersURL, m.SourceMedia.Ref.Source.URI
 	if address == "" {
 		m.Chapters.Status = "No publisher chapter list is available for this item."
 		return m, nil
@@ -63,7 +63,7 @@ func (m model) openChapters() (tea.Model, tea.Cmd) {
 	m.Chapters.Cancel = cancel
 	m.Chapters.Status = "Loading publisher chapters…"
 	return m, func() tea.Msg {
-		chapters, err := podcast.ReadChapters(ctx, address)
+		chapters, err := podcast.ReadChapters(ctx, address, origin)
 		return chaptersMsg{Request: request, Root: root, Chapters: chapters, Err: err}
 	}
 }

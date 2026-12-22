@@ -66,4 +66,7 @@ const (
 	ActionOpenTranscript
 	ActionOpenChapters
 	ActionSpokenSpeed
+	ActionSearchSources
+	ActionDiscoveryRecap
+	ActionDJSet
 )

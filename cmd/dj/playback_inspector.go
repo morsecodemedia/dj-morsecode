@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
@@ -56,7 +57,15 @@ func (m model) playbackInspectorRows() []string {
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(snapshot.Metadata)) {
-		rows = append(rows, "Raw "+key+"  "+snapshot.Metadata[key])
+		name := strings.ToLower(key)
+		if strings.Contains(name, "token") || strings.Contains(name, "password") || strings.Contains(name, "key") || strings.Contains(name, "authorization") || strings.Contains(name, "cookie") {
+			rows = append(rows, "Raw "+key+"  [redacted]")
+		} else {
+			rows = append(rows, "Raw "+key+"  "+snapshot.Metadata[key])
+		}
+	}
+	for i, row := range rows {
+		rows[i] = safeDiagnostic(row)
 	}
 	return rows
 }
@@ -66,5 +75,5 @@ func (m model) renderPlaybackInspector() string {
 	rows := m.infoListRows()
 	start := min(m.PlaybackInspectorOffset, max(0, len(lines)-rows))
 	end := min(len(lines), start+rows)
-	return ui.RenderInfoList("PLAYBACK INSPECTOR", lines[start:end], m.Width, "↑/↓ scroll • p or esc to return")
+	return ui.RenderInfoList("PLAYBACK INSPECTOR", lines[start:end], m.Width, "↑/↓ scroll • x export report • p or esc to return")
 }

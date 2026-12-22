@@ -1,0 +1,127 @@
+package main
+
+import (
+	"encoding/binary"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/library"
+	"github.com/morsecodemedia/dj-morsecode/internal/player"
+	"github.com/morsecodemedia/dj-morsecode/internal/player/mpv"
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+)
+
+func smokeWAV() []byte {
+	const dataSize = 16000
+	data := make([]byte, 44+dataSize)
+	copy(data, "RIFF")
+	binary.LittleEndian.PutUint32(data[4:], uint32(len(data)-8))
+	copy(data[8:], "WAVEfmt ")
+	binary.LittleEndian.PutUint32(data[16:], 16)
+	binary.LittleEndian.PutUint16(data[20:], 1)
+	binary.LittleEndian.PutUint16(data[22:], 1)
+	binary.LittleEndian.PutUint32(data[24:], 8000)
+	binary.LittleEndian.PutUint32(data[28:], 16000)
+	binary.LittleEndian.PutUint16(data[32:], 2)
+	binary.LittleEndian.PutUint16(data[34:], 16)
+	copy(data[36:], "data")
+	binary.LittleEndian.PutUint32(data[40:], dataSize)
+	return data
+}
+
+func TestLiveMPVQueueAndStationFallback(t *testing.T) {
+	if os.Getenv("DJ_TEST_LIVE_MPV") != "1" {
+		t.Skip("set DJ_TEST_LIVE_MPV=1 to run the real player fixture")
+	}
+	setStationImportConfig(t)
+	config := t.TempDir()
+	t.Setenv("MPV_HOME", config)
+	if err := os.WriteFile(filepath.Join(config, "mpv.conf"), []byte("ao=null\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.MkdirTemp("", "dj-mpv-smoke-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	for _, name := range []string{"first.wav", "second.wav"} {
+		if err := os.WriteFile(filepath.Join(dir, name), smokeWAV(), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tracks, err := (library.MediaCatalog{Directory: dir}).Items(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, _, err := openQueueState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup := model{MusicDirectory: dir, MediaQueuePath: path}
+	setup = setup.enqueueMedia(tracks[0]).enqueueMedia(tracks[1])
+	launch := func(socket string) *player.Player {
+		t.Helper()
+		worker := mpv.NewProcess(socket)
+		if err := worker.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = worker.Stop() })
+		if err := worker.WaitReady(); err != nil {
+			t.Fatal(err)
+		}
+		playback, err := player.New(socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = playback.Close() })
+		return playback
+	}
+	_, state, err := openQueueState()
+	if err != nil || len(state.Upcoming) != 2 {
+		t.Fatalf("restored queue: %+v %v", state, err)
+	}
+	m := model{Player: launch(filepath.Join(dir, "ipc")), MusicDirectory: dir, MediaQueuePath: path, MediaQueue: state.Upcoming}
+	if err := os.Remove(filepath.Join(dir, "first.wav")); err != nil {
+		t.Fatal(err)
+	}
+	m = m.playNextQueuedMedia()
+	if len(m.SkippedMedia) != 1 || m.PendingMedia.Ref.ID != "second.wav" {
+		t.Fatalf("queue did not continue after missing item: %v", m.PlaybackStatus)
+	}
+	advance := func(condition func(model) bool) {
+		t.Helper()
+		until := time.Now().Add(6 * time.Second)
+		for time.Now().Before(until) {
+			m, _ = m.reconcilePlayback(snapshotPlayback(m.Player), time.Now())
+			if condition(m) {
+				return
+			}
+			time.Sleep(40 * time.Millisecond)
+		}
+		t.Fatalf("playback did not reach expected state, status=%q", m.PlaybackStatus)
+	}
+	advance(func(current model) bool { return current.SourceMedia.Ref.ID == "second.wav" })
+	advance(func(current model) bool { return current.PlayingEntryID == 0 && current.PendingEntryID == 0 })
+	_, state, err = openQueueState()
+	if err != nil || len(state.Upcoming) != 0 || len(state.Skipped) != 1 {
+		t.Fatalf("queue after playback: %+v %v", state, err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/working" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "audio/wav")
+		_, _ = w.Write(smokeWAV())
+	}))
+	defer server.Close()
+	m, _ = m.loadStation(radio.Station{ID: "fixture", StreamURL: server.URL + "/missing", BackupURLs: []string{server.URL + "/working"}})
+	m.PendingSince = time.Now().Add(-stationTuneGracePeriod)
+	advance(func(current model) bool {
+		return current.CurrentStationID == "fixture" && current.StationEndpoint == server.URL+"/working"
+	})
+}

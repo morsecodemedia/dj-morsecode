@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"net/http"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"os/exec"
 	"slices"
 	"strings"
@@ -113,7 +113,9 @@ func (m model) updateStationRepair(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return m, func() tea.Msg {
-			probe, err := probeStationStream(&http.Client{Timeout: stationProbeTimeout}, address)
+			client := remote.Client(stationProbeTimeout, address)
+			defer client.CloseIdleConnections()
+			probe, err := probeStationStream(client, address)
 			return repairProbeMsg{Request: request, URL: address, Probe: probe, Err: err}
 		}
 	default:

@@ -281,3 +281,13 @@ func (p *Player) Chapters() ([]mpv.Chapter, error) {
 func (p *Player) SetSpeed(speed float64) error {
 	return p.client.SetSpeed(speed)
 }
+
+func (p *Player) LoadRemote(path string, youtube bool) (int64, error) {
+	return p.client.LoadRemote(path, youtube)
+}
+
+func (p *Player) AudioState() (bool, float64, bool) {
+	muted, muteErr := p.client.Muted()
+	volume, volumeErr := p.client.Volume()
+	return muted, volume, muteErr == nil && volumeErr == nil
+}

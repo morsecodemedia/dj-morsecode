@@ -4,8 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"io"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -25,9 +25,10 @@ func readStationFeed(location string) (stationFeed, error) {
 	var body io.ReadCloser
 	var origin string
 	var base *url.URL
-	if remote, err := radio.ParseStreamURL(location); err == nil {
-		client := &http.Client{Timeout: stationProbeTimeout}
-		res, err := client.Get(remote.String())
+	if address, err := remote.URL(location, nil); err == nil {
+		client := remote.Client(stationProbeTimeout, address.String())
+		defer client.CloseIdleConnections()
+		res, err := client.Get(address.String())
 		if err != nil {
 			return stationFeed{}, err
 		}
@@ -36,7 +37,7 @@ func readStationFeed(location string) (stationFeed, error) {
 		if res.StatusCode < 200 || res.StatusCode >= 300 {
 			return stationFeed{}, fmt.Errorf("feed returned HTTP %d", res.StatusCode)
 		}
-		origin = remote.String()
+		origin = address.String()
 		base = res.Request.URL
 	} else {
 		path, err := filepath.Abs(location)

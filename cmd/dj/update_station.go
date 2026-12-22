@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
+	"github.com/morsecodemedia/dj-morsecode/internal/youtube"
 )
 
 func (m model) loadStation(station radio.Station) (model, bool) {
@@ -41,14 +43,14 @@ func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
 	if item.Ref.Source.Kind == source.KindLocal {
 		return (library.MediaCatalog{Directory: m.MusicDirectory}).PlaybackPath(item)
 	}
-	_, err := radio.ParseStreamURL(item.Ref.URI)
+	_, err := remote.URL(item.Ref.URI, nil)
 	return item.Ref.URI, err
 }
 
 func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 	address, err := m.mediaPlaybackAddress(item)
 	if err != nil {
-		m.PlaybackStatus = err.Error()
+		m.PlaybackStatus = safeDiagnostic(err.Error())
 		return m, false
 	}
 	if m.Player == nil {
@@ -56,15 +58,29 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 		return m, false
 	}
 	m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
-	id, err := m.Player.Load(address)
+	if item.Ref.Source.Kind == source.KindPodcast {
+		address, err = m.PodcastRelay.Address(address, item.Ref.Source.URI)
+		if err != nil {
+			m.PlaybackStatus = safeDiagnostic(err.Error())
+			return m, false
+		}
+	}
+	var id int64
+	if item.Ref.Source.Kind == source.KindLocal {
+		id, err = m.Player.Load(address)
+	} else {
+		_, youtubeURL := youtube.ParseURL(address)
+		id, err = m.Player.LoadRemote(address, item.Ref.Source.Kind == source.KindYouTube && youtubeURL)
+	}
 	if err != nil {
-		m.PlaybackStatus = err.Error()
+		m.PlaybackStatus = safeDiagnostic(err.Error())
 		return m, false
 	}
 
 	m = m.clearLoadedPlayback()
 	m.PendingEntryID = id
 	m.PendingMedia = item
+	m.DJSet = djSet{}
 	m.PendingSince = time.Now()
 	m.ActiveIntent = radio.Intent{}
 	m.FailedStationIDs = nil
@@ -74,6 +90,7 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 }
 
 func (m model) clearLoadedPlayback() model {
+	m.PlaybackGeneration++
 	if m.Transcript.Cancel != nil {
 		m.Transcript.Cancel()
 	}
@@ -264,10 +281,15 @@ func (m model) tryStationEndpoints(stationID string, endpoints []string, recover
 		phase = "recovery"
 	}
 	for i, address := range endpoints {
-		id, err := m.Player.Load(address)
+		if _, err := remote.URL(address, nil); err != nil {
+			m = m.recordEndpoint(stationID, address, phase+" invalid URL")
+			m.PlaybackStatus = safeDiagnostic(err.Error())
+			continue
+		}
+		id, err := m.Player.LoadRemote(address, false)
 		if err != nil {
-			m = m.recordEndpoint(stationID, address, phase+" load failed: "+err.Error())
-			m.PlaybackStatus = err.Error()
+			m = m.recordEndpoint(stationID, address, phase+" load failed: "+safeDiagnostic(err.Error()))
+			m.PlaybackStatus = safeDiagnostic(err.Error())
 			continue
 		}
 		m.PendingEntryID = id

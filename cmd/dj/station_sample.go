@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"io"
 	"net/http"
 	"slices"
@@ -8,13 +9,14 @@ import (
 	"strings"
 )
 
-func sampleStationTitles(address string) []string {
+func sampleStationTitles(address, origin string) []string {
 	request, err := http.NewRequest(http.MethodGet, address, nil)
 	if err != nil {
 		return nil
 	}
 	request.Header.Set("Icy-MetaData", "1")
-	client := http.Client{Timeout: stationProbeTimeout}
+	client := remote.Client(stationProbeTimeout, origin)
+	defer client.CloseIdleConnections()
 	response, err := client.Do(request)
 	if err != nil {
 		return nil

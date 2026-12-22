@@ -80,13 +80,13 @@ mpv handles audio playback while DJ MorseCode handles programming, source identi
 
 DJ MorseCode currently requires:
 
-- Go 1.26.5
+- Go 1.26.12 when building from source
 - mpv
 - yt-dlp for YouTube playback
 - A terminal with Unicode and color support
 - Internet access for streams, source media, enrichment, and remote lyric retrieval
 
-The currently tested mpv version is 0.41.0.
+The local playback tests use mpv 0.42.0. The Linux CI smoke job uses Debian’s mpv package.
 
 On macOS with Homebrew:
 
@@ -94,9 +94,11 @@ On macOS with Homebrew:
 brew install mpv yt-dlp
 ```
 
-### Run
+### Install or run
 
-Clone the repository and start DJ MorseCode:
+Tagged releases provide [macOS and Linux archives](https://github.com/morsecodemedia/dj-morsecode/releases) for arm64 and amd64. Use the archive for your platform, verify it against the release’s `SHA256SUMS`, and put the extracted `dj` on your PATH. Run `dj doctor` to check mpv, optional tools, and local settings.
+
+To build from source, clone the repository and start DJ MorseCode:
 
 ```bash
 git clone git@github.com:morsecodemedia/dj-morsecode.git
@@ -247,7 +249,7 @@ The importer uses the advertised stream name and genre. Add a homepage URL as a 
 
 Edit fields individually with `n` (name), `g` (genre), `a` (tags), `m` (moods), `c` (contexts), or `y` (energy). Enter keeps the current value for that field. Clear classification fields with `-`. Press `s` to save or Enter at the main review to discard. The catalog stores the original URL and the evidence for the accepted values.
 
-To connect an optional external classifier, set `DJ_MORSECODE_STATION_CLASSIFIER` to an executable. It receives one JSON object on stdin with `Evidence` (an array of `Source` and `Text` pairs), `Taxonomy` (allowed values by field), and `EnergyRange`. It returns JSON keyed by `genre`, `tags`, `moods`, `contexts`, or `energy`. Each field is an array of objects such as `{"Value":"Ambient","Evidence":0}`. `Evidence` is the zero-based index of the supporting input item, and energy is a string from `"1"` to `"5"`. Suggestions still go through the interactive review. Set `DJ_MORSECODE_SAMPLE_STATION=1` to also collect up to three ICY stream titles within a five-second sample. These are raw titles reported by the stream and appear in the review and classifier evidence.
+To connect an optional external classifier, set `DJ_MORSECODE_STATION_CLASSIFIER` to an executable. It inherits only the executable path, locale, and temporary-directory environment settings. It receives one JSON object on stdin with `Evidence` (an array of `Source` and `Text` pairs), `Taxonomy` (allowed values by field), and `EnergyRange`. It returns JSON keyed by `genre`, `tags`, `moods`, `contexts`, or `energy`. Each field is an array of objects such as `{"Value":"Ambient","Evidence":0}`. `Evidence` is the zero-based index of the supporting input item, and energy is a string from `"1"` to `"5"`. Suggestions still go through the interactive review. Set `DJ_MORSECODE_SAMPLE_STATION=1` to also collect up to three ICY stream titles within a five-second sample. These are raw titles reported by the stream and appear in the review and classifier evidence.
 
 ### Favorite Stations
 
@@ -281,7 +283,19 @@ While a podcast or M4B audiobook plays, press `e`, then `s` to cycle the saved s
 
 During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, Podcast Namespace JSON, and plain text. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript. Press `/` to search, `n` or `N` to move through matches, or Enter to jump to a timed result.
 
+## Search and Discovery Recap
+
+Press `/` from Home or Now Playing to search stations, indexed local music, Navidrome, followed podcasts, and listening history. Results display their source as they arrive. Press Enter to tune, play, or open a result, `a` to queue a playable item, and `d` for details.
+
+Select **Discovery recap** on Home for stations first heard in the past week, recently saved tracks, and sourced DJ Notes on newly qualified plays with an accepted recording match. Use Enter to open or play an entry, or `l` to explore related tracks when available.
+
+## Portable listening state
+
+Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, and resumable positions. Local audio paths are stored relative to the library and resolve against `DJ_MORSECODE_MUSIC_DIR` on import. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
+
 ## Autonomous Sessions
+
+Choose **DJ Set** on Home to preview a vibe and a 15-, 30-, or 60-minute set. Its three stages warm up, peak, and cool down within the vibe’s energy range. If an exact energy is unavailable, the set uses another station that fits the vibe. The set ends at the previewed duration.
 
 Vibe, mood, and genre selections create an active session intent.
 
@@ -354,7 +368,7 @@ Home can suggest a vibe or mood you’ve explicitly picked on at least two diffe
 
 ## Playback Inspector and DJ Notes
 
-Open the live inspector with `i`, then `p`. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state. Recent endpoint events show the requested URL, which endpoint played, and whether a failure happened during startup, active playback, or recovery.
+Open the live inspector with `i`, then `p`. Press `x` there to save a shareable diagnostic report without endpoint URLs, file paths, credentials, or raw metadata. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state. Recent endpoint events show the requested URL, which endpoint played, and whether a failure happened during startup, active playback, or recovery.
 
 Now Playing can briefly show a note about a station you last heard at least seven days ago or a confidently matched recording. Track notes can feature a sourced story, a MusicBrainz guest credit, a recording location, a sample or cover, or a matched release and year. Notes share an eight-second display and a 30-minute cooldown. Open Track Context with `e`, then `t`, to read the track notes and see their sources.
 

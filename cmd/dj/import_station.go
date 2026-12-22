@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"io"
 	"net/http"
 	"os"
@@ -32,11 +34,19 @@ type stationImportDraft struct {
 }
 
 func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *directoryStation) (stationImportDraft, error) {
-	stream, err := radio.ParseStreamURL(strings.TrimSpace(rawURL))
+	stream, err := remote.URL(rawURL, nil)
 	if err != nil {
 		return stationImportDraft{}, err
 	}
 	address := stream.String()
+	if result != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), stationProbeTimeout)
+		err := remote.CheckPublicHost(ctx, stream.Hostname())
+		cancel()
+		if err != nil {
+			return stationImportDraft{}, err
+		}
+	}
 	catalog, err := radio.OpenUserCatalog()
 	if err != nil {
 		return stationImportDraft{}, fmt.Errorf("open station catalog: %w", err)
@@ -49,7 +59,11 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 		}
 	}
 
-	headers, err := inspectStationStream(address)
+	trust := address
+	if result != nil {
+		trust = ""
+	}
+	headers, err := inspectStationStream(address, trust)
 	if err != nil {
 		fmt.Fprintf(out, "Stream metadata unavailable (%q). You can enter details manually.\n", err.Error())
 	}
@@ -85,12 +99,16 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 		fmt.Fprintf(out, "Radio Browser station %q (%q)\n", result.Name, result.ID)
 	}
 	if rawHomepage != "" {
-		homepage, err := radio.ParseStreamURL(rawHomepage)
+		homepage, err := remote.URL(rawHomepage, nil)
 		if err != nil {
 			return stationImportDraft{}, fmt.Errorf("homepage: %w", err)
 		}
 		proposal.Homepage = homepage.String()
-		page, err := inspectStationHomepage(proposal.Homepage)
+		homepageTrust := proposal.Homepage
+		if result != nil {
+			homepageTrust = ""
+		}
+		page, err := inspectStationHomepage(proposal.Homepage, homepageTrust)
 		if err != nil {
 			fmt.Fprintf(out, "Homepage metadata unavailable (%q).\n", err.Error())
 		} else if page != "" {
@@ -99,7 +117,7 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 		}
 	}
 	if os.Getenv("DJ_MORSECODE_SAMPLE_STATION") == "1" {
-		for _, title := range sampleStationTitles(address) {
+		for _, title := range sampleStationTitles(address, trust) {
 			fmt.Fprintf(out, "Observed stream title %q\n", title)
 			evidence = append(evidence, stationEvidence{"Observed stream title", title})
 		}
@@ -309,8 +327,10 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 	}
 }
 
-func inspectStationStream(address string) (http.Header, error) {
-	result, err := probeStationStream(&http.Client{Timeout: stationProbeTimeout}, address)
+func inspectStationStream(address, origin string) (http.Header, error) {
+	client := remote.Client(stationProbeTimeout, origin)
+	defer client.CloseIdleConnections()
+	result, err := probeStationStream(client, address)
 	return result.Header, err
 }
 

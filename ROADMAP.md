@@ -118,6 +118,7 @@ Current integrations include:
 - M3U station catalogs and proposals
 - curated YouTube media and one configured local music folder with cached tag search and ordered album or folder queueing
 - one configured Navidrome server and one configured Jellyfin account with music search, album queueing, and replay from history
+- saved Spotify and YouTube Music track, album, and playlist links that open in the browser
 - a reorderable, persistent queue with a retry list and seek and resume for finite media
 - followed podcast RSS feeds with episode playback and publisher transcripts
 - Last.fm related tracks from Now Playing and track history
@@ -195,7 +196,7 @@ Imports should be reviewable before becoming part of the active catalog.
 
 Generated values should retain enough provenance to understand why they were selected.
 
-Radio Browser search is available in the Tune menu and from the CLI. Selected results go through Assisted Station Import before saving. Future ingestion sources may include:
+Radio Browser and the Icecast / Xiph directory are searchable from the Tune menu and CLI. Results show available stream details and go through Assisted Station Import before saving. Future ingestion sources may include:
 
 - station homepages
 - M3U playlists

@@ -235,7 +235,9 @@ Set `DJ_RADIO_CODEC` and/or `DJ_RADIO_BITRATE` (in kbps) at launch to prefer a l
 
 Run `go run ./cmd/dj audit-stations [STATION_ID]` to check HTTP reachability for configured primary and backup URLs. It reports redirect destinations, HTTP statuses, and failures. The audit checks response headers and flags station IDs that share a configured URL or a reachable redirect destination. Review these matches before editing the catalog. Add `--audio` before a station ID to also check each of that station’s endpoints with a time-limited, silent mpv probe. The report lists HTTP reachability and audio verification separately.
 
-Search [Radio Browser](https://docs.radio-browser.info/) with `go run ./cmd/dj find-station name "KEXP"`. Use `genre` or `country` in place of `name` for other searches. Choose a result to review in Assisted Station Import. In the terminal app, press `t`, then `b` for Radio Browser. Tab switches the search field, Enter previews a result, and `s` saves a reviewed station while playback continues.
+In the terminal app, press `t`, then `b` to search radio directories. Press Ctrl+P to switch between [Radio Browser](https://docs.radio-browser.info/) and [Icecast / Xiph](https://dir.xiph.org/), and Tab to change the search field. Enter runs the search or opens the highlighted result for review. Press `s` in Assisted Station Import to save the reviewed station while playback continues.
+
+From the CLI, run `go run ./cmd/dj find-station name "KEXP"` for Radio Browser, or `go run ./cmd/dj find-station --directory xiph genre jazz` for Icecast / Xiph. Radio Browser supports name, genre, and country. Icecast / Xiph supports name and genre. The Xiph index is searched locally and refreshed on demand after an hour. If a refresh fails, the previous cache remains available.
 
 ### Assisted Station Import
 
@@ -272,6 +274,8 @@ Press `a` in the local or YouTube picker to queue the highlighted item. Open **M
 Set `DJ_MORSECODE_NAVIDROME_URL` and `DJ_MORSECODE_NAVIDROME_API_KEY` to connect one [Navidrome server](https://navidrome.org/docs/developers/subsonic-api/#api-keys). Create the key under **Players & API keys** in Navidrome. Use HTTPS for a remote server. Choose **Navidrome** on Home or press `t`, then `n`. Enter a search, then press Enter to play a track, open an artist’s albums, or browse an album’s tracks. Press `a` to queue a track or an album. History and Saved Tracks can replay items while connected to the same server.
 
 For [Jellyfin](https://jellyfin.org/docs/), set `DJ_MORSECODE_JELLYFIN_URL`, `DJ_MORSECODE_JELLYFIN_USERNAME`, and `DJ_MORSECODE_JELLYFIN_PASSWORD` for a user with access to your music library. A server URL can include a base path. Use HTTPS unless the server is on loopback. Choose **Jellyfin** on Home or press `t`, then `j`, to search music, browse artists and albums, or queue tracks. Playback uses the original audio and can be replayed from history or Saved Tracks when connected to the same account. Credentials and access tokens are supplied at runtime and kept out of saved items and mpv URLs.
+
+Choose **Music links** on Home to keep Spotify and YouTube Music track, album, and playlist links. Press `a` to paste a share link and optionally name it. Press Enter on a saved link to open it in your browser, or `d` to remove it. Links stay saved across launches. Opening a link leaves playback and listening history alone.
 
 While finite media is playing, press `c`, then Left to skip back 15 seconds or Right to skip forward 30 seconds. For items at least two minutes long, progress is saved after 15 seconds. Press `p` in the history entry details or podcast episode list to resume.
 

@@ -14,6 +14,9 @@ func (m model) updateKey(
 ) (tea.Model, tea.Cmd) {
 
 	key := msg.String()
+	if m.MusicLinks.Open {
+		return m.updateMusicLinks(msg)
+	}
 	if m.DJSet.Open {
 		return m.updateDJSetKey(key), nil
 	}

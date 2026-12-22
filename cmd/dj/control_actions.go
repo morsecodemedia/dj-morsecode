@@ -179,6 +179,9 @@ func (m model) applyControlAction(
 		m.TrendsOffset = 0
 		return m.leaveCommandMode(), nil
 
+	case controls.ActionOpenMusicLinks:
+		return m.openMusicLinks(), nil
+
 	case controls.ActionOpenSavedTracks:
 		m.SavedTracksOpen = true
 		m.SavedTracksIndex = 0

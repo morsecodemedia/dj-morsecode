@@ -94,6 +94,12 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 			evidence = append(evidence, stationEvidence{"Homepage title and description", page})
 		}
 	}
+	if os.Getenv("DJ_MORSECODE_SAMPLE_STATION") == "1" {
+		for _, title := range sampleStationTitles(address) {
+			fmt.Fprintf(out, "Observed stream title %q\n", title)
+			evidence = append(evidence, stationEvidence{"Observed stream title", title})
+		}
+	}
 	var genres, contexts []string
 	for _, station := range stations {
 		genres = append(genres, station.Genre)

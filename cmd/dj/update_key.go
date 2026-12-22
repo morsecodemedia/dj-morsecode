@@ -14,6 +14,12 @@ func (m model) updateKey(
 ) (tea.Model, tea.Cmd) {
 
 	key := msg.String()
+	if m.Transcript.Open {
+		return m.updateTranscriptKey(key), nil
+	}
+	if m.Podcasts.Open {
+		return m.updatePodcasts(msg)
+	}
 	if m.HelpOpen {
 		switch key {
 		case "esc", "?":
@@ -191,6 +197,10 @@ func (m model) updateKey(
 		switch key {
 		case "esc", "s":
 			m.StationHealthOpen = false
+			m.EndpointHealthOpen = false
+		case "tab":
+			m.EndpointHealthOpen = !m.EndpointHealthOpen
+			m.StationHealthIndex = 0
 		case "up", "k":
 			m.StationHealthIndex = max(0, m.StationHealthIndex-1)
 		case "down", "j":
@@ -199,6 +209,8 @@ func (m model) updateKey(
 			m = m.retryUnhealthyStation()
 		case "r":
 			m = m.openStationRepair()
+		case "p":
+			return m.openBackupPromotion()
 		}
 		return m, nil
 	}
@@ -229,7 +241,7 @@ func (m model) updateKey(
 		}
 		return m, nil
 	}
-	if m.SavedTracksOpen {
+	if m.SavedTracksOpen && !m.LibraryPicker.Matches {
 		return m.updateSavedTracks(key)
 	}
 	if m.StationReasonsOpen {
@@ -268,8 +280,12 @@ func (m model) updateKey(
 			if m.HistoryDetail.Kind == history.KindMedia {
 				m = m.enqueueMedia(m.HistoryDetail.Media)
 			}
+		case "p":
+			if m.HistoryDetail.Kind == history.KindMedia {
+				m = m.playHistoryDetail(true)
+			}
 		case "r":
-			m = m.playHistoryDetail()
+			m = m.playHistoryDetail(false)
 		}
 		return m, nil
 	}
@@ -325,11 +341,16 @@ func (m model) updateKey(
 	}
 
 	if m.LibraryPicker.Open {
+		if m.LibraryPicker.Remote {
+			if next, cmd, handled := m.updateNavidrome(key); handled {
+				return next, cmd
+			}
+		}
 		if m.LibraryPicker.Remote && m.LibraryPicker.Searching && key == "enter" {
 			return m.searchNavidrome()
 		}
-		if !m.LibraryPicker.Remote && !m.LibraryPicker.Searching && key == "r" {
-			return m.scanLocalLibrary()
+		if !m.LibraryPicker.Remote && !m.LibraryPicker.Matches && !m.LibraryPicker.Searching && key == "r" {
+			return m.scanLocalLibrary(true)
 		}
 		return m.updateLocalLibrary(msg), nil
 	}

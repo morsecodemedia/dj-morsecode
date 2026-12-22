@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"os/exec"
 	"slices"
 	"strings"
 
@@ -12,13 +13,15 @@ import (
 )
 
 type stationRepair struct {
-	Catalog *radio.Catalog
-	Station radio.Station
-	Input   string
-	URL     string
-	Probe   stationProbe
-	Status  string
-	Testing bool
+	Catalog     *radio.Catalog
+	Station     radio.Station
+	Input       string
+	URL         string
+	Probe       stationProbe
+	Status      string
+	Testing     bool
+	Promote     bool
+	BackupIndex int
 }
 
 type repairProbeMsg struct {
@@ -29,11 +32,10 @@ type repairProbeMsg struct {
 }
 
 func (m model) openStationRepair() model {
-	warnings := m.stationHealthWarnings()
-	if len(warnings) == 0 {
+	id := m.selectedHealthStation()
+	if id == "" {
 		return m
 	}
-	id := warnings[min(m.StationHealthIndex, len(warnings)-1)].StationID
 	catalog, err := radio.OpenUserCatalog()
 	if err != nil {
 		m.PlaybackStatus = err.Error()
@@ -54,21 +56,43 @@ func (m model) updateStationRepair(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch key.String() {
 	case "esc":
 		m.StationRepair = stationRepair{}
+	case "up", "k", "down", "j":
+		if repair.Promote && !repair.Testing && repair.URL == "" {
+			delta := 1
+			if key.String() == "up" || key.String() == "k" {
+				delta = -1
+			}
+			m.StationRepair.BackupIndex = max(0, min(repair.BackupIndex+delta, len(repair.Station.BackupURLs)-1))
+		} else if !repair.Promote && !repair.Testing && repair.URL == "" {
+			m.StationRepair.Input = editLine(repair.Input, key)
+		}
 	case "enter":
 		if repair.Testing {
 			return m, nil
 		}
 		if repair.URL != "" {
-			if err := repair.Catalog.ReplaceStationStream(repair.Station.ID, repair.URL); err != nil {
+			catalog, err := radio.OpenUserCatalog()
+			if err == nil {
+				if repair.Promote {
+					err = catalog.PromoteStationBackup(repair.Station.ID, repair.URL)
+				} else {
+					err = catalog.ReplaceStationStream(repair.Station.ID, repair.URL)
+				}
+			}
+			if err != nil {
 				m.StationRepair.Status = err.Error()
 				return m, nil
 			}
-			radio.Stations = repair.Catalog.Stations()
+			radio.Stations = catalog.Stations()
 			m.PlaybackStatus = "Saved replacement for " + repair.Station.Name + ". Press Enter to retry."
 			m.StationRepair = stationRepair{}
 			return m, nil
 		}
-		parsed, err := radio.ParseStreamURL(strings.TrimSpace(repair.Input))
+		input := repair.Input
+		if repair.Promote {
+			input = repair.Station.BackupURLs[repair.BackupIndex]
+		}
+		parsed, err := radio.ParseStreamURL(strings.TrimSpace(input))
 		if err != nil {
 			m.StationRepair.Status = err.Error()
 			return m, nil
@@ -78,12 +102,22 @@ func (m model) updateStationRepair(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.StationRepair.Status = "Checking response headers…"
 		m.StationRepairRequest++
 		request := m.StationRepairRequest
+		if repair.Promote {
+			m.StationRepair.Status = "Checking audio with mpv…"
+			return m, func() tea.Msg {
+				mpv, err := exec.LookPath("mpv")
+				if err == nil && !verifyStationAudio(mpv, address) {
+					err = fmt.Errorf("mpv could not verify audio")
+				}
+				return repairProbeMsg{Request: request, URL: address, Err: err}
+			}
+		}
 		return m, func() tea.Msg {
 			probe, err := probeStationStream(&http.Client{Timeout: stationProbeTimeout}, address)
 			return repairProbeMsg{Request: request, URL: address, Probe: probe, Err: err}
 		}
 	default:
-		if !repair.Testing && repair.URL == "" {
+		if !repair.Promote && !repair.Testing && repair.URL == "" {
 			m.StationRepair.Input = editLine(repair.Input, key)
 		}
 	}
@@ -101,12 +135,37 @@ func (m model) updateRepairProbe(msg repairProbeMsg) model {
 	}
 	m.StationRepair.URL = msg.URL
 	m.StationRepair.Probe = msg.Probe
-	m.StationRepair.Status = fmt.Sprintf("HTTP %d  %s", msg.Probe.Status, msg.Probe.Header.Get("Content-Type"))
+	if m.StationRepair.Promote {
+		m.StationRepair.Status = "Audio verified."
+	} else {
+		m.StationRepair.Status = fmt.Sprintf("HTTP %d  %s", msg.Probe.Status, msg.Probe.Header.Get("Content-Type"))
+	}
 	return m
 }
 
 func (m model) renderStationRepair() string {
 	repair := m.StationRepair
+	if repair.Promote {
+		rows := []string{repair.Station.Name}
+		footer := "↑/↓ select • enter test • esc back"
+		if repair.URL != "" {
+			rows = append(rows, "Primary "+repair.URL, "Backup 1 "+repair.Station.StreamURL)
+			for _, address := range repair.Station.BackupURLs {
+				if address != repair.URL && address != repair.Station.StreamURL {
+					rows = append(rows, "Backup "+address)
+				}
+			}
+			footer = "enter save • esc discard"
+		} else {
+			for i, address := range repair.Station.BackupURLs {
+				if i == repair.BackupIndex {
+					address = "▶ " + address
+				}
+				rows = append(rows, address)
+			}
+		}
+		return ui.RenderInfoList("PROMOTE BACKUP", append(rows, repair.Status), m.Width, footer)
+	}
 	rows := []string{repair.Station.Name, "Current  " + repair.Station.StreamURL, "Replacement  " + repair.Input}
 	if repair.Probe.Redirects > 0 {
 		rows = append(rows, "Redirects to  "+repair.Probe.FinalURL)
@@ -121,4 +180,18 @@ func (m model) renderStationRepair() string {
 		footer = "esc cancel"
 	}
 	return ui.RenderInfoList("REPAIR STATION", rows, m.Width, footer)
+}
+
+func (m model) openBackupPromotion() (tea.Model, tea.Cmd) {
+	m = m.openStationRepair()
+	if m.StationRepair.Catalog == nil {
+		return m, nil
+	}
+	if len(m.StationRepair.Station.BackupURLs) == 0 {
+		m.StationRepair = stationRepair{}
+		m.PlaybackStatus = "This station has no backup endpoints."
+		return m, nil
+	}
+	m.StationRepair.Promote = true
+	return m, nil
 }

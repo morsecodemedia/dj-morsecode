@@ -22,10 +22,12 @@ type ListeningSink struct {
 	tracks        []RadioTrackListen
 	savedTracks   map[[2]string]SavedTrack
 	intentChoices []IntentChoice
+	endpoints     map[string]map[string]EndpointOutcome
 	err           error
 }
 
 type listeningRecord struct {
+	Endpoint     *EndpointOutcome    `json:"endpoint,omitempty"`
 	Station      *StationObservation `json:"station,omitempty"`
 	Media        *MediaObservation   `json:"media,omitempty"`
 	Track        *RadioTrackListen   `json:"track,omitempty"`
@@ -63,6 +65,8 @@ func openListeningSink(path string) *ListeningSink {
 				sink.err = errors.New("skipped unreadable listening history data")
 			} else if record.Station != nil && isTuneOutcome(record.Station.Kind) {
 				sink.previous.RecordStation(*record.Station)
+			} else if record.Endpoint != nil {
+				sink.applyEndpoint(*record.Endpoint)
 			} else if record.Media != nil {
 				sink.previous.RecordMedia(*record.Media)
 			} else if record.SavedTrack != nil {

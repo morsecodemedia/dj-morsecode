@@ -165,6 +165,14 @@ func (c *Catalog) Add(stations []Station) error {
 
 // ReplaceStationStream changes only the primary URL, preserving catalog identity and override fields.
 func (c *Catalog) ReplaceStationStream(id, address string) error {
+	return c.replaceStationStream(id, address, false)
+}
+
+func (c *Catalog) PromoteStationBackup(id, address string) error {
+	return c.replaceStationStream(id, address, true)
+}
+
+func (c *Catalog) replaceStationStream(id, address string, promote bool) error {
 	parsed, err := ParseStreamURL(address)
 	if err != nil {
 		return err
@@ -188,6 +196,20 @@ func (c *Catalog) ReplaceStationStream(id, address string) error {
 			break
 		}
 	}
+	var backups []string
+	if promote {
+		station := c.stations[index]
+		if !slices.Contains(station.BackupURLs, parsed.String()) || parsed.String() == station.StreamURL {
+			return fmt.Errorf("the selected URL is no longer a backup")
+		}
+		backups = []string{station.StreamURL}
+		for _, backup := range station.BackupURLs {
+			if backup != parsed.String() && !slices.Contains(backups, backup) {
+				backups = append(backups, backup)
+			}
+		}
+		fields["backup_urls"], _ = json.Marshal(backups)
+	}
 	fields["id"] = idField
 	fields["stream_url"], _ = json.Marshal(parsed.String())
 	data, err := json.Marshal(fields)
@@ -203,6 +225,9 @@ func (c *Catalog) ReplaceStationStream(id, address string) error {
 		return err
 	}
 	c.stations[index].StreamURL = parsed.String()
+	if promote {
+		c.stations[index].BackupURLs = backups
+	}
 	return nil
 }
 

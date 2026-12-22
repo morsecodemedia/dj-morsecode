@@ -24,6 +24,18 @@ func (m model) updateTick(
 		return m, tick()
 	}
 	snapshot.IsRadio = m.CurrentStationID != ""
+	if m.SourceMedia.Valid() && snapshot.Position >= 15*time.Second {
+		m.MediaProgressStarted = true
+	}
+	m = m.checkpointMedia(snapshot, now, false)
+	if m.SourceMedia.Ref.Source.Kind == source.KindPodcast {
+		m.NowPlaying = m.SourceMedia.Ref.Name
+		m.Song.Title = m.SourceMedia.Title
+		m.Song.Artist = m.SourceMedia.Artist
+		m.Song.Duration = snapshot.Duration
+		m.OnAir = !snapshot.Paused
+		return m, tick()
+	}
 	if snapshot.Duration > 0 {
 		m.Song.Duration = snapshot.Duration
 	}

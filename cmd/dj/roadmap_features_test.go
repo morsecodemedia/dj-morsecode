@@ -206,7 +206,7 @@ func TestHistoryDetailsReplayAndSessionCounts(t *testing.T) {
 	if m.HistoryDetail == nil || m.HistoryDetail.Kind != history.KindMedia || !strings.Contains(m.View(), "r replay media") {
 		t.Fatal("missing history detail or replay action")
 	}
-	m = m.playHistoryDetail()
+	m = m.playHistoryDetail(false)
 	if m.HistoryDetail != nil || m.ListeningHistoryOpen || m.PendingMedia.Ref.ID != "media" {
 		t.Fatal("replay did not enter ordinary media playback")
 	}

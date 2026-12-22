@@ -38,7 +38,7 @@ DJ MorseCode currently provides:
 
 Listening history records confirmed station tunes and explicitly played source media across application sessions while preserving revisits chronologically. Radio tracks enter history after 30 seconds of verified audible playback in one airing.
 
-History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks, with replay and queue actions when the bookmark has a playable source.
+History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks, with replay and queue actions when the bookmark has a playable source. Saved Tracks can find a matching local or Navidrome copy of a radio bookmark.
 
 ## Session Intelligence
 
@@ -84,7 +84,7 @@ The DJ should learn without turning listening into configuration work.
 
 Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning. Select a flagged station to inspect its latest outcomes and press Enter to retry.
 
-From Station Health, test and review a replacement primary URL before saving it under the same station ID. Confirmed live streams attempt to recover through their remaining endpoints after a drop. Programmed sessions can then continue on another eligible station.
+From Station Health, review durable endpoint outcomes, test a replacement primary URL, or verify and promote a configured backup under the same station ID. Confirmed live streams attempt to recover through their remaining endpoints after a drop. Programmed sessions can then continue on another eligible station.
 
 ## DJ Notes
 
@@ -112,9 +112,10 @@ Current integrations include:
 
 - built-in radio stations
 - M3U station catalogs and proposals
-- curated YouTube media and one configured local music folder with tag search and ordered album or folder queueing
-- one configured Navidrome server with track search and replay from history
-- a reorderable, persistent queue for finite media
+- curated YouTube media and one configured local music folder with cached tag search and ordered album or folder queueing
+- one configured Navidrome server with artist, album, and track search, album queueing, and replay from history
+- a reorderable, persistent queue with a retry list and seek and resume for finite media
+- followed podcast RSS feeds with episode playback and publisher transcripts
 - Last.fm related tracks from Now Playing and track history
 
 Possible future playback or catalog adapters include:
@@ -150,7 +151,7 @@ Current enrichment includes:
 Potential future enhancements include:
 
 - additional lyric providers
-- transcripts for non-music media
+- additional publisher transcript formats
 - additional artist facts and sources
 
 Lyrics availability and lyrics visibility should remain separate concepts.
@@ -177,7 +178,7 @@ Future classification can use additional evidence:
 - station name and description
 - declared genres
 - homepage content
-- current or sample track metadata
+- richer track metadata beyond the optional ICY title sample
 - existing DJ MorseCode catalog taxonomy
 
 An opt-in executable classifier can suggest genre, tags, moods, contexts, and energy using the evidence and existing taxonomy. Its suggestions go through the same review. Future classifier work could propose:
@@ -232,9 +233,8 @@ It should still feel like another pane in tmux rather than another application.
 
 ## Other Media
 
-The architecture may eventually support listening contexts beyond live music radio:
+Followed RSS podcasts support play, queue, resume, and publisher transcripts. Future listening contexts include:
 
-- podcasts
 - audiobooks
 - spoken-word streams
 

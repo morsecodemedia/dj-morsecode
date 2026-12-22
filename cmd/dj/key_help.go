@@ -4,16 +4,20 @@ import "github.com/morsecodemedia/dj-morsecode/internal/ui"
 
 func (m model) keyHelpRows() []string {
 	switch {
+	case m.LibraryPicker.Open && m.LibraryPicker.Matches:
+		return []string{"↑/↓ or j/k   Move", "Enter   Play copy", "a   Queue copy", "Esc   Back"}
 	case m.LibraryPicker.Open && m.LibraryPicker.Remote:
-		return []string{"↑/↓ or j/k   Move", "/   Search Navidrome", "Enter   Search or play", "a   Queue track", "Esc   Back"}
+		return []string{"↑/↓ or j/k   Move", "/   Search Navidrome", "Enter   Open artist/album or play track", "a   Queue track or album", "Esc   Back"}
 	case m.LibraryPicker.Open:
 		return []string{"↑/↓ or j/k   Move", "/   Search music", "Enter   Play track", "a   Queue track",
 			"A   Queue album", "F   Queue folder", "r   Rescan", "Esc   Back"}
+	case m.MediaQueueOpen && m.SkippedQueueOpen:
+		return []string{"↑/↓ or j/k   Move", "r   Return item to queue", "d   Remove item", "Tab   Upcoming queue", "Esc   Back"}
 	case m.MediaQueueOpen:
-		return []string{"↑/↓ or j/k   Move", "Enter   Start queue", "[ or ]   Reorder", "d   Remove", "Esc   Back"}
+		return []string{"↑/↓ or j/k   Move", "Enter   Start queue", "[ or ]   Reorder", "d   Remove", "Tab   Skipped items", "Esc   Back"}
 	case m.SavedTracksOpen:
 		return []string{"↑/↓ or j/k   Move", "Enter   Play saved source", "a   Queue saved source",
-			"l   Related tracks", "d   Remove", "Esc   Back"}
+			"l   Related tracks", "f   Find playable copies", "d   Remove", "Esc   Back"}
 	case m.HistoryDetail != nil:
 		return []string{"r   Replay or retune", "a   Queue media", "f   Save track", "l   Related tracks", "Esc   Back"}
 	case m.ListeningHistoryOpen:

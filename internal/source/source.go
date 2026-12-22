@@ -6,6 +6,7 @@ const (
 	KindBuiltin   Kind = "builtin"
 	KindLocal     Kind = "local"
 	KindNavidrome Kind = "navidrome"
+	KindPodcast   Kind = "podcast"
 	KindManual    Kind = "manual"
 	KindM3U       Kind = "m3u"
 	KindYouTube   Kind = "youtube"

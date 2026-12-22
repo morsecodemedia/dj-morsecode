@@ -61,10 +61,11 @@ func (m model) availableHomeItems() []homeItem {
 	if m.MusicDirectory != "" {
 		items = append(items, homeItem{Label: "Local music", Action: controls.ActionOpenLocalMusic})
 	}
+	items = append(items, homeItem{Label: "Podcasts", Action: controls.ActionOpenPodcasts})
 	if m.Navidrome != nil {
 		items = append(items, homeItem{Label: "Navidrome", Action: controls.ActionOpenNavidrome})
 	}
-	if len(m.MediaQueue) > 0 {
+	if len(m.MediaQueue) > 0 || len(m.SkippedMedia) > 0 {
 		items = append(items, homeItem{Label: "Media queue", Action: controls.ActionOpenMediaQueue})
 	}
 	if intent := m.suggestedIntent(time.Now()); intent.Active() {

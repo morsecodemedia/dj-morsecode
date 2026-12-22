@@ -2,6 +2,7 @@ package main
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
@@ -15,8 +16,12 @@ func (m model) applyControlAction(
 
 	case controls.ActionQuit:
 
-		return m, tea.Quit
+		return m.checkpointMedia(m.LastPlayback, time.Now(), true), tea.Quit
 
+	case controls.ActionSeekBack:
+		return m.seekMedia(-15 * time.Second), nil
+	case controls.ActionSeekForward:
+		return m.seekMedia(30 * time.Second), nil
 	case controls.ActionCancel:
 
 		if m.CommandMode ==
@@ -109,6 +114,10 @@ func (m model) applyControlAction(
 
 		return m, nil
 
+	case controls.ActionOpenPodcasts:
+		return m.openPodcasts()
+	case controls.ActionOpenTranscript:
+		return m.openTranscript()
 	case controls.ActionOpenNavidrome:
 		return m.openNavidrome()
 	case controls.ActionOpenLocalMusic:
@@ -337,6 +346,7 @@ func (m model) applyControlAction(
 			m.PlaybackStatus = err.Error()
 			return m, nil
 		}
+		m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
 		m = m.clearLoadedPlayback()
 		m.LastPlayback = playbackSnapshot{IsIdle: true}
 		m.ActiveIntent = radio.Intent{}

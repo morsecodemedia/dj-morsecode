@@ -40,6 +40,10 @@ func Resolve(
 	case ModeControls:
 
 		switch key {
+		case "left":
+			return ActionSeekBack
+		case "right":
+			return ActionSeekForward
 
 		case "s":
 			return ActionStopPlayback
@@ -117,6 +121,8 @@ func Resolve(
 			return ActionOpenYouTube
 		case "l":
 			return ActionOpenLocalMusic
+		case "p":
+			return ActionOpenPodcasts
 		case "n":
 			return ActionOpenNavidrome
 		case "q":
@@ -127,6 +133,8 @@ func Resolve(
 	case ModeEnhancements:
 
 		switch key {
+		case "p":
+			return ActionOpenTranscript
 
 		case "l":
 			return ActionToggleLyrics

@@ -269,3 +269,7 @@ func (p *Player) Stop() error {
 func (p *Player) Close() error {
 	return p.client.Close()
 }
+
+func (p *Player) Seek(offset time.Duration, absolute bool) error {
+	return p.client.Seek(offset, absolute)
+}

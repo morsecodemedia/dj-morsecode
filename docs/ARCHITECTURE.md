@@ -255,13 +255,15 @@ both preserve the second visit to Media A.
 
 ### Local files and the media queue
 
-The local library can index embedded tags with ffprobe in the background. The app keeps those results for the launch and supports an explicit rescan.
+The local library can index embedded tags with ffprobe in the background. A cache keyed by file path, size, and modification time exposes existing tag results while the scan runs. An explicit rescan refreshes all tags.
 
-Navidrome search returns server-scoped track IDs. History, Saved Tracks, and the queue use that source identity for replay. A session-local loopback handler forwards mpv stream and range requests to the configured server with the API key, which stays out of the media references and playback URLs.
+Navidrome search returns server-scoped artist, album, and track IDs. Artist results open album lists. Album tracks can be queued in disc and track order. History, Saved Tracks, and the queue use that source identity for replay. A session-local loopback handler forwards mpv stream and range requests to the configured server with the API key, which stays out of the media references and playback URLs.
 
 The `library.MediaCatalog` scans one configured folder recursively for supported audio files. A local item keeps its canonical catalog root and relative path as source identity. Playback revalidates that identity and the regular file under the configured root when opening, including when replaying an older history entry. Local playback uses embedded tags when available and the filename as a title fallback.
 
-The application owns an persistent queue of upcoming local tracks, curated media, and Navidrome tracks. mpv loads one requested item at a time. When mpv is idle, a matching EOF advances the queue, and an item that fails to start or ends in error can be skipped. Stop, station changes, and events for superseded entries leave upcoming items available for a later explicit start.
+The application owns a persistent queue of upcoming local tracks, curated media, Navidrome tracks, and podcast episodes. mpv loads one requested item at a time. When mpv is idle, a matching EOF advances the queue, and an item that fails to start or ends in error moves to a durable retry list with a reason. Stop, station changes, and events for superseded entries leave upcoming items available for a later explicit start.
+
+The podcast provider reads RSS audio enclosures and publisher transcript links. Episode identity is scoped to the feed URL and episode GUID. A playback position is saved against source identity after a matching mpv playback sample. A resume action loads the original source and seeks after confirmation. Podcast transcripts are fetched on demand and timed cues follow the playback snapshot.
 
 ## Listening History
 
@@ -785,10 +787,13 @@ Config files live under the operating system’s user config directory, in `dj-m
 
 | Location | Contents |
 | --- | --- |
-| `listening-history.jsonl` | Append-only journal for confirmed and failed station tunes, confirmed media plays, qualified radio tracks, saved-track changes, and explicit vibe or mood choices. Raw playback observations and endpoint traces stay in memory. |
+| `listening-history.jsonl` | Append-only journal for confirmed and failed station tunes, confirmed media plays, qualified radio tracks, saved-track changes, and explicit vibe or mood choices, and confirmed endpoint outcomes. Raw playback samples and request traces stay in memory. |
 | `stations.json` | Additions and field overrides keyed by stable station ID, with source and classification evidence where available. |
 | `favorites/`, `hidden-stations/`, `pinned-intents/` | Markers for manual favorites, exclusions, and pinned vibes or moods. |
-| `media-queue.json` | Upcoming finite media in playback order. Loading the queue after restart leaves playback idle. |
+| `media-queue.json` | Upcoming finite media in playback order and skipped items with their failure reasons. Loading the queue after restart leaves playback idle. |
+| `media-progress.json` | Saved positions for longer finite media keyed by stable source identity. |
+| `podcasts.json` | Followed RSS feed URLs and display names. |
+| OS user cache under `dj-morsecode/local-index.json` | Local music tags keyed by path, file size, and modification time. |
 | `last-session.json` | Last confirmed station that matched its programmed intent, with the intent and its current energy criteria. Resume is a Home action that revalidates the station against the current catalog. |
 | `lyrics/` | User-managed LRC files. `DJ_MORSECODE_LRC_DIR` can point to a different directory. |
 | OS user cache under `dj-morsecode/lyrics/` | Cached LRCLIB results. |
@@ -937,7 +942,7 @@ An accepted tune has a 15-second grace period per pending endpoint. A paused tun
 
 After confirmation, four seconds of observed, unpaused idle playback can trigger recovery for the confirmed station. Recovery tries its remaining endpoints under the same station ID and preserves the original listening visit. If none work, a programmed session can try another eligible station. A manual tune stops after its own endpoints are exhausted. Stop or an accepted replacement load clears pending recovery.
 
-Station Health warns after five consecutive failed tune outcomes for a station and clears the streak on a confirmed tune. The catalog audit checks HTTP reachability, redirect destinations, and shared URLs. Repair shows the replacement URL and the probe result before saving it to the original station ID. Probe results stay separate from playback outcomes.
+Station Health warns after five consecutive failed tune outcomes for a station and clears the streak on a confirmed tune. The catalog audit checks HTTP reachability, redirect destinations, and shared URLs. Repair shows the replacement URL and the probe result before saving it to the original station ID. Probe results stay separate from playback outcomes. The endpoint health view reads persisted playback outcomes separately from station warning streaks. Backup promotion verifies audio and previews ordering before writing the existing station record.
 
 ---
 

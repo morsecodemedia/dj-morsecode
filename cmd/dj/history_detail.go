@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/history"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
@@ -14,6 +15,10 @@ func (m model) renderHistoryDetail() string {
 	rows := []string{ui.ListeningEntryLabel(entry), entry.PlayedAt.Local().Format("2006-01-02 15:04:05")}
 	footer := "esc or h to return"
 	if entry.Kind == history.KindMedia {
+		if position := m.mediaPosition(entry.Media); position > 0 {
+			rows = append(rows, "Resume at "+position.Round(time.Second).String())
+			footer = "p resume • " + footer
+		}
 		rows = append(rows, "Source  "+string(entry.Media.Ref.Source.Kind))
 		if entry.Media.Ref.URI != "" {
 			rows = append(rows, entry.Media.Ref.URI)
@@ -45,12 +50,16 @@ func (m model) renderHistoryDetail() string {
 	return ui.RenderInfoList("LISTENING DETAILS", rows, m.Width, footer)
 }
 
-func (m model) playHistoryDetail() model {
+func (m model) playHistoryDetail(resume bool) model {
 	entry := *m.HistoryDetail
 	var next model
 	var loaded bool
 	if entry.Kind == history.KindMedia {
-		next, loaded = m.loadSourceMedia(entry.Media)
+		if resume {
+			next, loaded = m.resumeMedia(entry.Media)
+		} else {
+			next, loaded = m.loadSourceMedia(entry.Media)
+		}
 	} else {
 		station, ok := radio.Find(entry.StationID)
 		if !ok {

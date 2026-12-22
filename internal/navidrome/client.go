@@ -1,6 +1,7 @@
 package navidrome
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,44 +67,99 @@ func (c *Client) request(ctx context.Context, endpoint string, values url.Values
 	return req, err
 }
 
-func (c *Client) Search(ctx context.Context, query string) ([]source.MediaItem, error) {
-	req, err := c.request(ctx, "search3", url.Values{"query": {query}, "artistCount": {"0"}, "albumCount": {"0"}, "songCount": {"50"}})
+type catalogEntry struct {
+	ID, Name, Artist, Album, Title string
+	DiscNumber                     int
+	Track                          int
+}
+
+type catalogResponse struct {
+	Response struct {
+		Status string
+		Search struct {
+			Songs   []catalogEntry `json:"song"`
+			Artists []catalogEntry `json:"artist"`
+			Albums  []catalogEntry `json:"album"`
+		} `json:"searchResult3"`
+		Artist struct {
+			Albums []catalogEntry `json:"album"`
+		}
+		Album struct {
+			Songs []catalogEntry `json:"song"`
+		}
+	} `json:"subsonic-response"`
+}
+
+func (c *Client) catalog(ctx context.Context, endpoint string, params url.Values) (catalogResponse, error) {
+	var result catalogResponse
+	req, err := c.request(ctx, endpoint, params)
 	if err != nil {
-		return nil, errors.New("could not build Navidrome search")
+		return result, errors.New("could not build Navidrome request")
 	}
 	resp, err := c.upstream.Do(req)
 	if err != nil {
-		return nil, errors.New("could not reach Navidrome")
+		return result, errors.New("could not reach Navidrome")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Navidrome search returned HTTP %d", resp.StatusCode)
-	}
-	var result struct {
-		Response struct {
-			Status string
-			Search struct {
-				Songs []struct {
-					ID, Artist, Album, Title string
-				} `json:"song"`
-			} `json:"searchResult3"`
-		} `json:"subsonic-response"`
+		return result, fmt.Errorf("Navidrome returned HTTP %d", resp.StatusCode)
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&result); err != nil {
-		return nil, errors.New("invalid Navidrome search response")
+		return result, errors.New("invalid Navidrome response")
 	}
 	if result.Response.Status != "ok" {
-		return nil, errors.New("Navidrome rejected the search. Check the server and API key.")
+		return result, errors.New("Navidrome rejected the request. Check the server and API key.")
 	}
+	return result, nil
+}
+
+func (c *Client) items(entries []catalogEntry, kind source.MediaKind) []source.MediaItem {
 	var items []source.MediaItem
-	for _, song := range result.Response.Search.Songs {
-		if song.ID == "" || song.Title == "" {
+	for _, entry := range entries {
+		name := entry.Title
+		if name == "" {
+			name = entry.Name
+		}
+		if entry.ID == "" || name == "" {
 			continue
 		}
-		items = append(items, source.MediaItem{Kind: source.MediaTrack, Artist: song.Artist, Title: song.Title, Album: song.Album,
-			Ref: source.ItemRef{Source: source.Source{Kind: source.KindNavidrome, URI: c.base}, ID: song.ID, Name: song.Title}})
+		items = append(items, source.MediaItem{Kind: kind, Artist: entry.Artist, Title: name, Album: entry.Album, DiscNumber: entry.DiscNumber, TrackNumber: entry.Track, Ref: source.ItemRef{
+			Source: source.Source{Kind: source.KindNavidrome, URI: c.base}, ID: entry.ID, Name: name,
+		}})
 	}
-	return items, nil
+	return items
+}
+
+func (c *Client) Search(ctx context.Context, query string) ([]source.MediaItem, error) {
+	result, err := c.catalog(ctx, "search3", url.Values{"query": {query}, "artistCount": {"0"}, "albumCount": {"0"}, "songCount": {"50"}})
+	return c.items(result.Response.Search.Songs, source.MediaTrack), err
+}
+
+func (c *Client) Browse(ctx context.Context, query string) ([]source.MediaItem, error) {
+	result, err := c.catalog(ctx, "search3", url.Values{"query": {query}, "artistCount": {"12"}, "albumCount": {"12"}, "songCount": {"50"}})
+	items := c.items(result.Response.Search.Songs, source.MediaTrack)
+	items = append(items, c.items(result.Response.Search.Artists, source.MediaArtist)...)
+	return append(items, c.items(result.Response.Search.Albums, source.MediaAlbum)...), err
+}
+
+func (c *Client) Children(ctx context.Context, item source.MediaItem) ([]source.MediaItem, error) {
+	params := url.Values{"id": {item.Ref.ID}}
+	switch item.Kind {
+	case source.MediaArtist:
+		result, err := c.catalog(ctx, "getArtist", params)
+		return c.items(result.Response.Artist.Albums, source.MediaAlbum), err
+	case source.MediaAlbum:
+		result, err := c.catalog(ctx, "getAlbum", params)
+		tracks := c.items(result.Response.Album.Songs, source.MediaTrack)
+		slices.SortStableFunc(tracks, func(a, b source.MediaItem) int {
+			if order := cmp.Compare(max(1, a.DiscNumber), max(1, b.DiscNumber)); order != 0 {
+				return order
+			}
+			return cmp.Compare(a.TrackNumber, b.TrackNumber)
+		})
+		return tracks, err
+	}
+	return nil, errors.New("choose a Navidrome artist or album")
 }
 
 func (c *Client) PlaybackURL(item source.MediaItem) (string, error) {

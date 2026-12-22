@@ -71,24 +71,11 @@ func importStations(path string, input io.Reader, out io.Writer) error {
 			continue
 		}
 		streams[address] = true
-		name := strings.Map(func(r rune) rune {
-			if unicode.IsControl(r) {
-				return ' '
-			}
-			return r
-		}, proposal.Name)
-		name = strings.Join(strings.Fields(name), " ")
+		name := cleanStationName(proposal.Name)
 		if name == "" {
 			name = stream.Hostname()
 		}
-		idBase := strings.Trim(nonStationID.ReplaceAllString(strings.ToLower(name), "-"), "-")
-		if idBase == "" {
-			idBase = "station"
-		}
-		id := idBase
-		for suffix := 2; ids[id]; suffix++ {
-			id = fmt.Sprintf("%s-%d", idBase, suffix)
-		}
+		id := nextStationID(name, ids)
 		ids[id] = true
 		choices = append(choices, radio.Station{
 			ID: id, Name: name, StreamURL: address, ImportedFrom: origin,
@@ -129,4 +116,26 @@ func importStations(path string, input io.Reader, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "Saved %d station(s) to %s. Launch DJ MorseCode to tune them.\n", len(selected), catalog.Path())
 	return nil
+}
+
+func cleanStationName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, name)
+	return strings.Join(strings.Fields(name), " ")
+}
+
+func nextStationID(name string, taken map[string]bool) string {
+	base := strings.Trim(nonStationID.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if base == "" {
+		base = "station"
+	}
+	id := base
+	for suffix := 2; taken[id]; suffix++ {
+		id = fmt.Sprintf("%s-%d", base, suffix)
+	}
+	return id
 }

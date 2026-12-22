@@ -1,0 +1,53 @@
+name: Engineering checks
+
+on:
+  pull_request:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vulnerabilities:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+  playback:
+    name: mpv smoke
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: CGO_ENABLED=0 go test -c -o /tmp/dj-mpv-smoke ./cmd/dj
+      - run: |
+          docker run --rm -v /tmp/dj-mpv-smoke:/fixture:ro debian:trixie-slim \
+            sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends mpv && DJ_TEST_LIVE_MPV=1 /fixture -test.run=TestLiveMPVQueueAndStationFallback -test.timeout=45s'
+  race:
+    name: go test race
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: go test -race ./...

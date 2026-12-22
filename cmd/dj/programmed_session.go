@@ -99,6 +99,7 @@ func (m model) startIntent(intent radio.Intent, preferredID string) model {
 	if loaded {
 		next.StationReasons = reasons
 		next.ActiveIntent = intent
+		next.DJSet = djSet{}
 		next.VibePickerOpen = false
 		next.MoodPickerOpen = false
 		next.GenrePickerOpen = false
@@ -114,6 +115,9 @@ func (m model) programmedStation() (radio.Station, []string, bool) {
 	excluded := m.automaticExclusions()
 	if m.CurrentStationID != "" {
 		excluded = append(excluded, m.CurrentStationID)
+	}
+	if m.DJSet.active() {
+		return m.chooseSetStation(excluded)
 	}
 	return m.chooseProgrammedStation(m.ActiveIntent, excluded)
 }

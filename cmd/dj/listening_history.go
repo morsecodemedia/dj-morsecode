@@ -1,8 +1,6 @@
 package main
 
 import (
-	"slices"
-
 	"github.com/morsecodemedia/dj-morsecode/internal/history"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
@@ -17,19 +15,41 @@ var historyFilters = [...]struct {
 	{history.KindMedia, "Media"},
 }
 
+type listeningProjection struct {
+	Revision uint64
+	Ready    bool
+	Entries  []history.Entry
+}
+
 func (m model) listeningEntries() []history.Entry {
 	if m.ObservationHistory == nil {
 		return nil
 	}
-	return history.Derive(m.ObservationHistory.ListeningObservations())
+	projection := m.ListeningProjection
+	if projection == nil {
+		return history.Derive(m.ObservationHistory.ListeningObservations())
+	}
+	if !projection.Ready || projection.Revision != m.ObservationHistory.HistoryRevision {
+		projection.Entries = history.Derive(m.ObservationHistory.ListeningObservations())
+		projection.Revision = m.ObservationHistory.HistoryRevision
+		projection.Ready = true
+	}
+	return projection.Entries
 }
 
 func (m model) filteredListeningEntries() []history.Entry {
 	entries := m.listeningEntries()
 	kind := historyFilters[m.ListeningHistoryFilter].kind
-	return slices.DeleteFunc(entries, func(entry history.Entry) bool {
-		return (kind != "" && entry.Kind != kind) || !m.HistorySearch.matches(entry)
-	})
+	if kind == "" && len(m.HistorySearch.Words) == 0 && m.HistorySearch.From.IsZero() && m.HistorySearch.Until.IsZero() {
+		return entries
+	}
+	var filtered []history.Entry
+	for _, entry := range entries {
+		if (kind == "" || kind == entry.Kind) && m.HistorySearch.matches(entry) {
+			filtered = append(filtered, entry)
+		}
+	}
+	return filtered
 }
 
 func (m model) infoListRows() int {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"io"
 	"net/http"
 	"net/url"
@@ -34,7 +35,8 @@ func searchStationDirectory(ctx context.Context, field, query string) ([]directo
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "DJ-MorseCode/1.0 (https://github.com/morsecodemedia/dj-morsecode)")
-	client := &http.Client{Timeout: stationProbeTimeout}
+	client := remote.Client(stationProbeTimeout, "")
+	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -44,7 +46,11 @@ func searchStationDirectory(ctx context.Context, field, query string) ([]directo
 		return nil, fmt.Errorf("Radio Browser returned HTTP %d", resp.StatusCode)
 	}
 	var results []directoryStation
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&results); err != nil {
+	data, err := remote.ReadLimit(resp.Body, 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &results); err != nil {
 		return nil, err
 	}
 	return results, nil

@@ -42,7 +42,7 @@ func ReadTranscript(ctx context.Context, item source.MediaItem) (Transcript, err
 	if item.Ref.Source.Kind != source.KindPodcast || transcriptPriority(item.TranscriptType) == 0 {
 		return Transcript{}, errors.New("no supported publisher transcript")
 	}
-	data, _, err := get(ctx, item.TranscriptURL, 2<<20)
+	data, _, err := get(ctx, item.TranscriptURL, item.Ref.Source.URI, 2<<20)
 	if err != nil {
 		return Transcript{}, err
 	}

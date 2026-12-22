@@ -9,16 +9,32 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
-func (m model) updateTick(
-	_ tickMsg,
-) (tea.Model, tea.Cmd) {
+type playbackSampleMsg struct {
+	Generation uint64
+	Snapshot   playbackSnapshot
+}
+
+func (m model) samplePlayback() tea.Cmd {
+	generation, playback := m.PlaybackGeneration, m.Player
+	return func() tea.Msg { return playbackSampleMsg{Generation: generation, Snapshot: snapshotPlayback(playback)} }
+}
+
+func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) {
+	if msg.Generation != m.PlaybackGeneration {
+		return m, tick()
+	}
 
 	now := time.Now()
 	if now.Sub(m.LastDJNote) >= djNoteDuration {
 		m.DJNote = ""
 	}
-	snapshot := snapshotPlayback(m.Player)
+	snapshot := msg.Snapshot
 	m.LastPlayback = snapshot
+	var setChanged bool
+	m, setChanged = m.advanceDJSet(now)
+	if setChanged {
+		return m, tick()
+	}
 	m, attributed := m.reconcilePlayback(snapshot, now)
 	if !attributed {
 		return m, tick()

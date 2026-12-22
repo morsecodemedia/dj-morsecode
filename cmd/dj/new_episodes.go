@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,6 +70,7 @@ func (m model) refreshNewEpisodes() (tea.Model, tea.Cmd) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	view.Cancel = cancel
 	subs := slices.Clone(m.PodcastSubscriptions)
+	cached := maps.Clone(m.EpisodeCache)
 	return m, func() tea.Msg {
 		type feedResult struct {
 			feed podcast.Feed
@@ -80,7 +82,7 @@ func (m model) refreshNewEpisodes() (tea.Model, tea.Cmd) {
 		for range min(4, len(subs)) {
 			workers.Go(func() {
 				for sub := range work {
-					feed, err := podcast.ReadFeed(ctx, sub.URL)
+					feed, err := podcast.RefreshFeed(ctx, sub.URL, cached[sub.URL])
 					results <- feedResult{feed, err}
 				}
 			})

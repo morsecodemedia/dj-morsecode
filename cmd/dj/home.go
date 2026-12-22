@@ -61,7 +61,10 @@ func (m model) availableHomeItems() []homeItem {
 	if m.MusicDirectory != "" {
 		items = append(items, homeItem{Label: "Local music", Action: controls.ActionOpenLocalMusic})
 	}
-	items = append(items, homeItem{Label: "Podcasts", Action: controls.ActionOpenPodcasts})
+	items = append(items, homeItem{Label: "DJ Set", Action: controls.ActionDJSet}, homeItem{Label: "Search sources", Action: controls.ActionSearchSources}, homeItem{Label: "Podcasts", Action: controls.ActionOpenPodcasts})
+	if m.ObservationHistory != nil {
+		items = append(items, homeItem{Label: "Discovery recap", Action: controls.ActionDiscoveryRecap})
+	}
 	if episode := m.unfinishedEpisode(); episode.Valid() {
 		items = append([]homeItem{{Label: "Resume " + episode.Ref.Name + " · " + m.mediaPosition(episode).String(), Action: controls.ActionResumeEpisode}}, items...)
 	}

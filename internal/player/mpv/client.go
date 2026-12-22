@@ -282,7 +282,23 @@ func (c *Client) SetVolume(
 }
 
 func (c *Client) Load(path string) (int64, error) {
-	data, err := c.request("loadfile", path, "replace")
+	return c.load(path, nil)
+}
+
+func (c *Client) LoadRemote(path string, youtube bool) (int64, error) {
+	options := map[string]string{"load-unsafe-playlists": "no", "ytdl": "no"}
+	if youtube {
+		options["ytdl"] = "yes"
+	}
+	return c.load(path, options)
+}
+
+func (c *Client) load(path string, options map[string]string) (int64, error) {
+	args := []any{"loadfile", path, "replace"}
+	if options != nil {
+		args = append(args, -1, options)
+	}
+	data, err := c.request(args...)
 	if err != nil {
 		return 0, err
 	}

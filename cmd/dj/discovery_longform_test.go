@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -26,9 +27,11 @@ func TestDirectoryReviewSavesOnlyAfterExplicitApproval(t *testing.T) {
 	defer fixture.Close()
 	m := model{}.openStationDirectory()
 	m.Directory.Searching = false
-	m.Directory.Results = []directoryStation{{ID: "directory-id", Name: "Fixture", URL: fixture.URL, Tags: "ambient,focus"}}
-	direct, cmd := m.updateDirectoryKey(tea.KeyMsg{Type: tea.KeyEnter})
-	m = direct.(model).updateDirectoryResult(cmd().(directoryMsg))
+	draft, err := prepareStationImport(fixture.URL, "", io.Discard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = m.updateDirectoryResult(directoryMsg{Request: m.Directory.Request, Draft: &draft})
 	if m.Directory.Draft == nil {
 		t.Fatal(m.Directory.Status)
 	}

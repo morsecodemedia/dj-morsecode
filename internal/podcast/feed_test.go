@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -37,5 +38,27 @@ func TestPublisherFeedResolvesEpisodeAndTimedTranscript(t *testing.T) {
 	transcript, err := ReadTranscript(context.Background(), item)
 	if err != nil || !transcript.Timed || len(transcript.Cues) != 2 || transcript.Cues[0].Text != "Hello." || transcript.Cues[1].Start != 4250*time.Millisecond {
 		t.Fatalf("transcript: %+v %v", transcript, err)
+	}
+}
+
+func TestRefreshFeedReusesCachedEpisodesOnNotModified(t *testing.T) {
+	var conditional atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-None-Match") == `"fixture-v1"` {
+			conditional.Store(true)
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"fixture-v1"`)
+		_, _ = io.WriteString(w, `<rss><channel><title>Show</title><item><title>Episode</title><guid>one</guid><enclosure url="/episode.mp3" type="audio/mpeg"/></item></channel></rss>`)
+	}))
+	defer server.Close()
+	feed, err := ReadFeed(context.Background(), server.URL)
+	if err != nil || len(feed.Episodes) != 1 {
+		t.Fatalf("initial feed: %+v %v", feed, err)
+	}
+	refreshed, err := RefreshFeed(context.Background(), server.URL, feed)
+	if err != nil || !conditional.Load() || len(refreshed.Episodes) != 1 || refreshed.Episodes[0].Ref.ID != "one" {
+		t.Fatalf("conditional refresh: %+v %v", refreshed, err)
 	}
 }

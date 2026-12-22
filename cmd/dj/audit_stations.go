@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"io"
 	"maps"
 	"net/http"
@@ -67,12 +68,12 @@ func auditStationCatalog(id string, out io.Writer, audio bool) error {
 }
 
 func verifyStationAudio(mpv, address string) bool {
-	if _, err := radio.ParseStreamURL(address); err != nil {
+	if _, err := remote.URL(address, nil); err != nil {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, mpv, "--no-config", "--no-video", "--no-ytdl",
+	output, err := exec.CommandContext(ctx, mpv, "--no-config", "--no-video", "--no-ytdl", "--load-unsafe-playlists=no", "--tls-verify=yes",
 		"--ao=null", "--length=1", "--msg-level=all=error,statusline=status", "--term-status-msg=DJ_AUDIO ${=time-pos}",
 		"--", address).Output()
 	return err == nil && strings.Contains(string(output), "DJ_AUDIO 0.")
@@ -90,7 +91,6 @@ func auditEndpoints(stations []radio.Station, out io.Writer, audio func(string) 
 			endpoints = append(endpoints, endpoint{station.ID, address})
 		}
 	}
-	client := &http.Client{Timeout: stationProbeTimeout}
 	report := make([]string, len(endpoints))
 	finalURLs := make([]string, len(endpoints))
 	redirected := make([]bool, len(endpoints))
@@ -100,7 +100,9 @@ func auditEndpoints(stations []radio.Station, out io.Writer, audio func(string) 
 		workers.Go(func() {
 			for index := range work {
 				endpoint := endpoints[index]
+				client := remote.Client(stationProbeTimeout, endpoint.address)
 				probe, err := probeStationStream(client, endpoint.address)
+				client.CloseIdleConnections()
 				line := fmt.Sprintf("%s  %q", endpoint.stationID, endpoint.address)
 				if err == nil {
 					finalURLs[index] = probe.FinalURL

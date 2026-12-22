@@ -1,0 +1,414 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"maps"
+	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/library"
+	"github.com/morsecodemedia/dj-morsecode/internal/observation"
+	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
+	"github.com/morsecodemedia/dj-morsecode/internal/ui"
+	"github.com/morsecodemedia/dj-morsecode/internal/youtube"
+)
+
+type portablePosition struct {
+	Item     source.MediaItem
+	Position time.Duration
+}
+
+type portableState struct {
+	Version           int
+	Favorites, Pinned []string
+	Saved             []observation.SavedTrack
+	Upcoming          []source.MediaItem
+	Positions         []portablePosition
+}
+
+func stateFile(path string) (*os.File, error) {
+	// A portable export may contain listening activity and must be kept private.
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+}
+
+func exportState(path string) error {
+	favorites, err := radio.OpenUserFavorites()
+	if err != nil {
+		return err
+	}
+	pinned, err := radio.OpenUserPinnedIntents()
+	if err != nil {
+		return err
+	}
+	sink := observation.OpenUserListeningSink()
+	if sink.Err() != nil {
+		return sink.Err()
+	}
+	_, queue, err := openQueueState()
+	if err != nil {
+		return err
+	}
+	_, positions, err := openMediaProgress()
+	if err != nil {
+		return err
+	}
+	state := portableState{Version: 1, Favorites: favorites.IDs(), Pinned: pinned.IDs()}
+	slices.Sort(state.Favorites)
+	slices.Sort(state.Pinned)
+	seen := make(map[string]bool)
+	addPosition := func(item source.MediaItem) {
+		if !item.Valid() {
+			return
+		}
+		key := progressKey(item)
+		if pos := positions[key]; pos > 0 && !seen[key] {
+			if portable := portableItem(item); portable.Valid() {
+				state.Positions = append(state.Positions, portablePosition{Item: portable, Position: pos})
+				seen[key] = true
+			}
+		}
+	}
+	for _, track := range sink.SavedTracks() {
+		addPosition(track.Media)
+		track.Media = portableItem(track.Media)
+		state.Saved = append(state.Saved, track)
+	}
+	for _, item := range queue.Upcoming {
+		addPosition(item)
+		if portable := portableItem(item); portable.Valid() {
+			state.Upcoming = append(state.Upcoming, portable)
+		}
+	}
+	_, media, _ := sink.ListeningObservations()
+	for _, event := range media {
+		addPosition(event.Item)
+	}
+	file, err := stateFile(path)
+	if err != nil {
+		return err
+	}
+	encoder := json.NewEncoder(file)
+	encoder.SetIndent("", "  ")
+	err = encoder.Encode(state)
+	return finishStateExport(file, err)
+}
+
+func finishStateExport(file *os.File, err error) error {
+	closeErr := file.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(file.Name())
+	}
+	return err
+}
+
+func portableItem(item source.MediaItem) source.MediaItem {
+	if !item.Valid() {
+		return source.MediaItem{}
+	}
+	switch item.Ref.Source.Kind {
+	case source.KindLocal:
+		if item.Ref.ID == "" || !filepath.IsLocal(filepath.FromSlash(item.Ref.ID)) {
+			return source.MediaItem{}
+		}
+		item.Ref.Source.URI, item.Ref.URI = "", ""
+	case source.KindNavidrome, source.KindPodcast, source.KindYouTube:
+		if item.Ref.Source.Kind == source.KindYouTube {
+			if reference, ok := youtube.ParseURL(item.Ref.URI); !ok || reference.Kind != youtube.ReferenceVideo {
+				return source.MediaItem{}
+			}
+		}
+		for _, address := range []*string{&item.Ref.URI, &item.Ref.Source.URI, &item.TranscriptURL, &item.ChaptersURL} {
+			if *address == "" {
+				continue
+			}
+			parsed, err := remote.URL(*address, nil)
+			if err != nil {
+				return source.MediaItem{}
+			}
+			if parsed.RawQuery != "" && !portableYouTubeQuery(parsed) {
+				return source.MediaItem{}
+			}
+			*address = parsed.String()
+		}
+		if item.Ref.Source.Kind == source.KindPodcast {
+			if guid, err := url.Parse(item.Ref.ID); err == nil && guid.IsAbs() && (guid.User != nil || guid.RawQuery != "") {
+				return source.MediaItem{}
+			}
+		}
+	default:
+		return source.MediaItem{}
+	}
+	return item
+}
+
+func portableYouTubeQuery(address *url.URL) bool {
+	if address.Hostname() != "www.youtube.com" && address.Hostname() != "youtube.com" {
+		return false
+	}
+	params := address.Query()
+	return address.Path == "/watch" && len(params) == 1 && len(params["v"]) == 1 && params.Get("v") != ""
+}
+
+func restorePortableItem(item source.MediaItem, root string) source.MediaItem {
+	item = portableItem(item)
+	if item.Ref.Source.Kind == source.KindLocal {
+		if root == "" {
+			return source.MediaItem{}
+		}
+		item.Ref.Source.URI = root
+		item.Ref.URI = filepath.Join(root, filepath.FromSlash(item.Ref.ID))
+		if _, err := (library.MediaCatalog{Directory: root}).PlaybackPath(item); err != nil {
+			return source.MediaItem{}
+		}
+	}
+	return item
+}
+
+func importState(path string, input io.Reader, out io.Writer) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	data, err := remote.ReadLimit(file, 16<<20)
+	if err != nil {
+		return err
+	}
+	var state portableState
+	if err = json.Unmarshal(data, &state); err != nil || state.Version != 1 {
+		return fmt.Errorf("unsupported or invalid portable state")
+	}
+	favorites, err := radio.OpenUserFavorites()
+	if err != nil {
+		return err
+	}
+	pinned, err := radio.OpenUserPinnedIntents()
+	if err != nil {
+		return err
+	}
+	queuePath, queue, err := openQueueState()
+	if err != nil {
+		return err
+	}
+	progressPath, positions, err := openMediaProgress()
+	if err != nil {
+		return err
+	}
+	sink := observation.OpenUserListeningSink()
+	if sink.Err() != nil {
+		return sink.Err()
+	}
+	for _, id := range append(slices.Clone(state.Favorites), state.Pinned...) {
+		if !filepath.IsLocal(id) || filepath.Base(id) != id {
+			return fmt.Errorf("portable state contains an invalid marker ID")
+		}
+	}
+	root := ""
+	if dir := os.Getenv("DJ_MORSECODE_MUSIC_DIR"); dir != "" {
+		if abs, err := filepath.Abs(dir); err == nil {
+			root, _ = filepath.EvalSymlinks(abs)
+		}
+	}
+	skipped := 0
+	for index, track := range state.Saved {
+		state.Saved[index].Media = restorePortableItem(track.Media, root)
+	}
+	var upcoming []source.MediaItem
+	existingCounts := make(map[string]int)
+	for _, item := range queue.Upcoming {
+		existingCounts[progressKey(item)]++
+	}
+	for _, item := range state.Upcoming {
+		item = restorePortableItem(item, root)
+		if !item.Valid() {
+			skipped++
+			continue
+		}
+		key := progressKey(item)
+		if existingCounts[key] > 0 {
+			existingCounts[key]--
+			continue
+		}
+		upcoming = append(upcoming, item)
+	}
+	previousPositions := maps.Clone(positions)
+	if positions == nil {
+		positions = make(map[string]time.Duration)
+	}
+	positionCount := 0
+	for _, position := range state.Positions {
+		item := restorePortableItem(position.Item, root)
+		if !item.Valid() || position.Position <= 0 {
+			skipped++
+			continue
+		}
+		key := progressKey(item)
+		if positions[key] == 0 {
+			positions[key] = position.Position
+			positionCount++
+		}
+	}
+	fmt.Fprintf(out, "Review %d favorites, %d pinned intents, %d bookmarks, %d additional queue items, and %d saved positions. %d unavailable or invalid items skipped.\n",
+		len(state.Favorites), len(state.Pinned), len(state.Saved), len(upcoming), positionCount, skipped)
+	if approved, err := confirmTransfer(input, out); err != nil || !approved {
+		return err
+	}
+	_, currentQueue, err := openQueueState()
+	if err != nil {
+		return err
+	}
+	_, currentPositions, err := openMediaProgress()
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(queue, currentQueue) || !maps.Equal(previousPositions, currentPositions) {
+		return fmt.Errorf("queue or progress changed during review; reopen the import to see current state")
+	}
+	favorites, err = radio.OpenUserFavorites()
+	if err != nil {
+		return err
+	}
+	pinned, err = radio.OpenUserPinnedIntents()
+	if err != nil {
+		return err
+	}
+	sink = observation.OpenUserListeningSink()
+	if sink.Err() != nil {
+		return sink.Err()
+	}
+	for _, id := range state.Favorites {
+		if !favorites.Contains(id) {
+			if err := favorites.Toggle(id); err != nil {
+				return err
+			}
+		}
+	}
+	for _, id := range state.Pinned {
+		if !pinned.Contains(id) {
+			if err := pinned.Toggle(id); err != nil {
+				return err
+			}
+		}
+	}
+	for _, track := range state.Saved {
+		if strings.TrimSpace(track.Title) != "" && !sink.IsTrackSaved(track.Artist, track.Title) {
+			if err := sink.SaveTrack(track); err != nil {
+				return err
+			}
+		}
+	}
+	if len(upcoming) > 0 {
+		queue.Upcoming = append(queue.Upcoming, upcoming...)
+		if err := saveStateJSON(queuePath, queue); err != nil {
+			return err
+		}
+	}
+	if positionCount > 0 {
+		if err := saveStateJSON(progressPath, positions); err != nil {
+			return err
+		}
+	}
+	_, err = fmt.Fprintln(out, "Portable state merged. Restart DJ MorseCode to load changes.")
+	return err
+}
+
+func confirmTransfer(input io.Reader, out io.Writer) (bool, error) {
+	fmt.Fprintln(out, "Type yes to merge or press Enter to cancel.")
+	scanner := bufio.NewScanner(input)
+	if !scanner.Scan() {
+		return false, scanner.Err()
+	}
+	return strings.EqualFold(strings.TrimSpace(scanner.Text()), "yes"), nil
+}
+
+type opmlOutline struct {
+	Text     string        `xml:"text,attr"`
+	URL      string        `xml:"xmlUrl,attr,omitempty"`
+	Children []opmlOutline `xml:"outline"`
+}
+type opmlFile struct {
+	XMLName  xml.Name      `xml:"opml"`
+	Version  string        `xml:"version,attr"`
+	FeedList []opmlOutline `xml:"body>outline"`
+}
+
+func exportOPML(path string) error {
+	_, feeds, err := openPodcastSubscriptions()
+	if err != nil {
+		return err
+	}
+	doc := opmlFile{Version: "2.0"}
+	for _, feed := range feeds {
+		if u, err := podcast.WebURL(feed.URL, nil); err == nil && u.RawQuery == "" {
+			doc.FeedList = append(doc.FeedList, opmlOutline{Text: feed.Title, URL: u.String()})
+		}
+	}
+	file, err := stateFile(path)
+	if err != nil {
+		return err
+	}
+	encoder := xml.NewEncoder(file)
+	encoder.Indent("", "  ")
+	return finishStateExport(file, encoder.Encode(doc))
+}
+
+func importOPML(path string, input io.Reader, out io.Writer) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	data, err := remote.ReadLimit(file, 2<<20)
+	if err != nil {
+		return err
+	}
+	var doc opmlFile
+	if err = xml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	destination, feeds, err := openPodcastSubscriptions()
+	if err != nil {
+		return err
+	}
+	seen := make(map[string]bool)
+	for _, feed := range feeds {
+		seen[feed.URL] = true
+	}
+	originalCount := len(feeds)
+	var walk func([]opmlOutline)
+	walk = func(items []opmlOutline) {
+		for _, outline := range items {
+			if address, err := podcast.WebURL(outline.URL, nil); err == nil && address.RawQuery == "" && !seen[address.String()] {
+				name := strings.TrimSpace(outline.Text)
+				if name == "" {
+					name = address.Hostname()
+				}
+				feeds = append(feeds, podcastSubscription{Title: name, URL: address.String()})
+				seen[address.String()] = true
+				fmt.Fprintln(out, "Follow "+ui.PlainLine(name))
+			}
+			walk(outline.Children)
+		}
+	}
+	walk(doc.FeedList)
+	fmt.Fprintf(out, "Review %d new podcast subscriptions.\n", len(feeds)-originalCount)
+	if approved, err := confirmTransfer(input, out); err != nil || !approved {
+		return err
+	}
+	return saveStateJSON(destination, feeds)
+}

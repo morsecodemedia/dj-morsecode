@@ -20,6 +20,8 @@ func Resolve(
 
 		switch key {
 
+		case "/":
+			return ActionSearchSources
 		case "ctrl+c", "q":
 			return ActionQuit
 

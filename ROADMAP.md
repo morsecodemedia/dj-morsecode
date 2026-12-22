@@ -70,6 +70,10 @@ Move to the nearest available higher energy level and use it for subsequent prog
 
 Choose a related station in the same genre at nearby energy, preferring shared tags and avoiding recent stations when possible.
 
+### DJ Set
+
+Start a timed set from Home with a preview of three energy stages. It follows the vibe’s range and inherits programmed station selection and recovery.
+
 ## Personalization
 
 Favorites and hidden stations persist across launches. Hidden stations are excluded from automatic selection and can be restored from the hidden-stations picker.
@@ -219,6 +223,12 @@ The live, read-only inspector is available under Info with `p`. It includes:
 
 The inspector uses the playback snapshot from the normal application tick.
 
+## Release and reliability
+
+The app has a dependency doctor, tagged macOS and Linux archives, a shareable redacted Inspector report, and CI for tests, vet, vulnerability scanning, and real-mpv playback. Playback sampling runs off the interface update loop. History projections are reused until new listening data arrives, and New Episodes uses conditional feed refreshes.
+
+A reviewed portable state import can merge favorites, pinned intents, Saved Tracks, upcoming media, and resume positions. Podcast subscriptions can move via OPML.
+
 ## Interface
 
 Home offers quick-start listening choices, favorite stations, and up to three recent listening entries. Press `h` on Home to open the full history.
@@ -227,7 +237,7 @@ Station Health on Home is deferred. The Station Health view is available through
 
 The station and Favorites pickers support search by name, genre, or tag. Follow Mode shows live station, track, and transport status in a compact terminal pane.
 
-Context-sensitive keyboard help is available with `?`. Additional interface work includes broader UI cleanup.
+Search sources with `/` and revisit recent discoveries through Home’s Discovery Recap. Context-sensitive keyboard help is available with `?`. Additional interface work includes broader UI cleanup.
 
 It should still feel like another pane in tmux rather than another application.
 

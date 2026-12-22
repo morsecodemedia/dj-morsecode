@@ -1049,3 +1049,11 @@ The application should remain useful as another pane in tmux rather than becomin
 ## Joy
 
 Every feature should make someone smile.
+
+## Remote input and portability
+
+HTTP probes and podcast requests share a bounded redirect policy. A user-entered origin can use private networking at its configured host and port. Public requests connect to a checked public address. Podcast enclosures use a scoped loopback relay that applies the same policy to publisher redirects and forwards byte ranges. Direct radio playback uses mpv’s transport and its unsafe playlist protections.
+
+Listening views reuse a chronological history projection until new listening records arrive. Podcast refreshes reuse validators from the cached feed. Unified search reads the local catalog and history immediately, and additional sources return through independent commands.
+
+Portable state uses a versioned JSON export with reviewed merge. Local media identifiers stay relative to the library. Provider configuration and credential-bearing URLs are excluded, and OPML handles podcast subscriptions.

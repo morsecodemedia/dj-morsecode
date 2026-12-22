@@ -14,6 +14,9 @@ func (m model) updateKey(
 ) (tea.Model, tea.Cmd) {
 
 	key := msg.String()
+	if m.DJSet.Open {
+		return m.updateDJSetKey(key), nil
+	}
 	if m.Directory.Open {
 		return m.updateDirectoryKey(msg)
 	}
@@ -50,6 +53,9 @@ func (m model) updateKey(
 
 	if m.RelatedTracks.Open {
 		return m.updateRelatedTracks(key), nil
+	}
+	if m.Discovery.Open {
+		return m.updateDiscoveryKey(msg)
 	}
 	if m.TrackDetailsOpen {
 		return m.updateTrackDetails(key), nil
@@ -223,6 +229,8 @@ func (m model) updateKey(
 
 	if m.PlaybackInspectorOpen {
 		switch key {
+		case "x":
+			m = m.saveDiagnosticReport()
 		case "esc", "p":
 			m.PlaybackInspectorOpen = false
 		case "up", "k":

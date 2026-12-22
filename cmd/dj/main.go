@@ -22,6 +22,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/player/mpv"
 	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 	"github.com/morsecodemedia/dj-morsecode/internal/youtube"
@@ -63,6 +64,10 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
+	PodcastRelay            *remote.StreamRelay
+	DJSet                   djSet
+	Discovery               discoveryView
+	ListeningProjection     *listeningProjection
 	Width                   int
 	Height                  int
 	Song                    music.Song
@@ -174,6 +179,7 @@ type model struct {
 	VibeIndex               int
 	StationIndex            int
 	CurrentStationID        string
+	PlaybackGeneration      uint64
 	StationHistory          radio.History
 	ActiveIntent            radio.Intent
 	LastPlayback            playbackSnapshot
@@ -418,6 +424,10 @@ func (m model) leaveCommandMode() model {
 }
 
 func (m model) footerText() string {
+	if m.DJSet.active() && m.CommandMode == controls.ModeNone {
+		remaining := max(0, setDurations[m.DJSet.Duration]-time.Since(m.DJSet.Started)).Round(time.Second)
+		return fmt.Sprintf("DJ Set • %s • %s left • c controls • t tune • i info", setStages[m.DJSet.Phase], remaining)
+	}
 
 	switch m.CommandMode {
 
@@ -540,7 +550,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateWindowSize(msg)
 
 	case tickMsg:
-		return m.updateTick(msg)
+		return m, m.samplePlayback()
+	case playbackSampleMsg:
+		return m.updatePlaybackSample(msg)
 
 	case lrclibSongMsg:
 		return m.updateLyrics(msg)
@@ -554,6 +566,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case repairProbeMsg:
 		return m.updateRepairProbe(msg), nil
 
+	case discoveryResultsMsg:
+		return m.updateDiscoveryResults(msg), nil
 	case directoryMsg:
 		return m.updateDirectoryResult(msg), nil
 	case episodeCacheMsg:
@@ -592,6 +606,9 @@ func (m model) View() string {
 }
 
 func (m model) renderView() string {
+	if m.DJSet.Open {
+		return m.renderDJSet()
+	}
 	if m.Directory.Open {
 		return m.renderStationDirectory()
 	}
@@ -606,6 +623,9 @@ func (m model) renderView() string {
 	}
 	if m.RelatedTracks.Open {
 		return m.renderRelatedTracks()
+	}
+	if m.Discovery.Open {
+		return m.renderDiscovery()
 	}
 	if m.TrackDetailsOpen {
 		return m.renderTrackDetails()
@@ -773,12 +793,25 @@ func (m model) renderView() string {
 func main() {
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[1] == "import-station") &&
-			!(len(os.Args) == 2 && os.Args[1] == "audit-stations") &&
+			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor")) &&
 			!(len(os.Args) == 4 && (os.Args[1] == "audit-stations" || os.Args[1] == "find-station")) {
 			stationImportUsage()
 		}
 		var err error
 		switch os.Args[1] {
+		case "doctor":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = doctor(os.Stdout)
+		case "state-export":
+			err = exportState(os.Args[2])
+		case "state-import":
+			err = importState(os.Args[2], os.Stdin, os.Stdout)
+		case "opml-export":
+			err = exportOPML(os.Args[2])
+		case "opml-import":
+			err = importOPML(os.Args[2], os.Stdin, os.Stdout)
 		case "import-m3u":
 			err = importStations(os.Args[2], os.Stdin, os.Stdout)
 		case "import-station":
@@ -834,7 +867,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station name|genre|country QUERY]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station name|genre|country QUERY | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
 	os.Exit(2)
 }
 
@@ -947,12 +980,16 @@ func runDJ(catalogStatus string) error {
 	episodePath, episodeRecords, episodeErr := openEpisodeStatus()
 	episodeCachePath, episodeCache, cacheErr := openEpisodeCache()
 	speedPath, speed, speedErr := openSpokenSpeed()
+	podcastRelay, closePodcast, podcastRelayErr := remote.OpenStreamRelay()
+	if closePodcast != nil {
+		defer closePodcast()
+	}
 	remoteLibrary, closeRemote, remoteErr := navidrome.Open(os.Getenv("DJ_MORSECODE_NAVIDROME_URL"), os.Getenv("DJ_MORSECODE_NAVIDROME_API_KEY"))
 	if closeRemote != nil {
 		defer closeRemote()
 	}
 	streamPreference, streamPreferenceErr := radio.ParseStreamPreference(os.Getenv("DJ_RADIO_CODEC"), os.Getenv("DJ_RADIO_BITRATE"))
-	for _, err := range []error{pinnedErr, sessionErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, remoteErr, streamPreferenceErr} {
+	for _, err := range []error{pinnedErr, sessionErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, remoteErr, streamPreferenceErr} {
 		if err != nil {
 			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
 		}
@@ -961,6 +998,7 @@ func runDJ(catalogStatus string) error {
 		MediaQueuePath:       queuePath,
 		MediaProgressPath:    progressPath,
 		PodcastPath:          podcastPath,
+		PodcastRelay:         podcastRelay,
 		EpisodeStatusPath:    episodePath,
 		EpisodeCachePath:     episodeCachePath,
 		EpisodeCache:         episodeCache,
@@ -983,6 +1021,7 @@ func runDJ(catalogStatus string) error {
 		ContextService:       contextService,
 		ObservationService:   observationService,
 		ObservationHistory:   observationSink,
+		ListeningProjection:  &listeningProjection{},
 		LyricsVisible:        false,
 		Favorites:            favorites,
 		FavoritesError:       favoritesErr,

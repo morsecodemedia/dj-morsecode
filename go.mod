@@ -1,6 +1,6 @@
 module github.com/morsecodemedia/dj-morsecode
 
-go 1.26.5
+go 1.26.12
 
 require github.com/charmbracelet/bubbletea v1.3.10
 

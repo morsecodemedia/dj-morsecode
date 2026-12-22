@@ -28,9 +28,12 @@ func (m model) updateTick(
 		m.MediaProgressStarted = true
 	}
 	m = m.checkpointMedia(snapshot, now, false)
-	if m.SourceMedia.Ref.Source.Kind == source.KindPodcast {
-		m.NowPlaying = m.SourceMedia.Ref.Name
-		m.Song.Title = m.SourceMedia.Title
+	if isSpokenWord(m.SourceMedia) {
+		m.NowPlaying = m.SourceMedia.Title
+		if m.NowPlaying == "" {
+			m.NowPlaying = m.SourceMedia.Ref.Name
+		}
+		m.Song.Title = m.NowPlaying
 		m.Song.Artist = m.SourceMedia.Artist
 		m.Song.Duration = snapshot.Duration
 		m.OnAir = !snapshot.Paused

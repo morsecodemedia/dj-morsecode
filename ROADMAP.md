@@ -82,7 +82,7 @@ The DJ should learn without turning listening into configuration work.
 
 ## Station Health
 
-Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning. Select a flagged station to inspect its latest outcomes and press Enter to retry.
+Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning. For 30 minutes after a flagged station’s latest failure, programmed selection favors other eligible stations. Select a flagged station to inspect its latest outcomes and press Enter to retry.
 
 From Station Health, review durable endpoint outcomes, test a replacement primary URL, or verify and promote a configured backup under the same station ID. Confirmed live streams attempt to recover through their remaining endpoints after a drop. Programmed sessions can then continue on another eligible station.
 
@@ -90,7 +90,7 @@ From Station Health, review durable endpoint outcomes, test a replacement primar
 
 Inspired by VH1 Pop-Up Video.
 
-Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Six stories come from firsthand Song Exploder interviews, each matched to a MusicBrainz recording. Track Context retains the recording notes and their sources.
+Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Nine stories draw on firsthand artist interviews, each matched to a MusicBrainz recording. The latest additions use qualified listening history to select recordings. Track Context retains the recording notes and their sources.
 
 ### Examples:
 
@@ -192,7 +192,7 @@ Imports should be reviewable before becoming part of the active catalog.
 
 Generated values should retain enough provenance to understand why they were selected.
 
-Radio Browser search sends selected results into Assisted Station Import. Future ingestion sources may include:
+Radio Browser search is available in the Tune menu and from the CLI. Selected results go through Assisted Station Import before saving. Future ingestion sources may include:
 
 - station homepages
 - M3U playlists
@@ -233,10 +233,7 @@ It should still feel like another pane in tmux rather than another application.
 
 ## Other Media
 
-Followed RSS podcasts support play, queue, resume, and publisher transcripts. Future listening contexts include:
-
-- audiobooks
-- spoken-word streams
+Followed RSS podcasts support episode status, a cached New Episodes view, Home resume, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. Live spoken-word streams remain a future listening context.
 
 Those modes should earn their way into the product rather than complicating the radio experience prematurely.
 

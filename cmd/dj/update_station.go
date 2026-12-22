@@ -27,11 +27,12 @@ func (m model) loadStation(station radio.Station) (model, bool) {
 	m.PendingSince = time.Now()
 	m.observeStation(observation.StationTuneRequested, station.ID)
 	m.PlaybackStatus = "Tuning " + station.Name + "…"
+	m = m.applyMediaSpeed(source.MediaItem{})
 	return m, true
 }
 
 func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
-	if !item.Valid() || (item.Kind != source.MediaVideo && item.Kind != source.MediaTrack && item.Kind != source.MediaEpisode) {
+	if !item.Valid() || (item.Kind != source.MediaVideo && item.Kind != source.MediaTrack && item.Kind != source.MediaEpisode && item.Kind != source.MediaAudiobook) {
 		return "", fmt.Errorf("choose a playable track or video")
 	}
 	if item.Ref.Source.Kind == source.KindNavidrome {
@@ -68,6 +69,7 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 	m.ActiveIntent = radio.Intent{}
 	m.FailedStationIDs = nil
 	m.PlaybackStatus = "Opening " + item.Ref.Name + "…"
+	m = m.applyMediaSpeed(item)
 	return m, true
 }
 
@@ -76,6 +78,10 @@ func (m model) clearLoadedPlayback() model {
 		m.Transcript.Cancel()
 	}
 	m.Transcript = transcriptView{Request: m.Transcript.Request + 1}
+	if m.Chapters.Cancel != nil {
+		m.Chapters.Cancel()
+	}
+	m.Chapters = chapterView{Request: m.Chapters.Request + 1}
 	m = m.clearTrackState()
 	m.PlaybackItem = metadata.PlaybackItem{}
 	m.OnAir = false

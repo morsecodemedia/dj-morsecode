@@ -273,3 +273,11 @@ func (p *Player) Close() error {
 func (p *Player) Seek(offset time.Duration, absolute bool) error {
 	return p.client.Seek(offset, absolute)
 }
+
+func (p *Player) Chapters() ([]mpv.Chapter, error) {
+	return p.client.Chapters()
+}
+
+func (p *Player) SetSpeed(speed float64) error {
+	return p.client.SetSpeed(speed)
+}

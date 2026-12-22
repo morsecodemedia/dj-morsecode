@@ -11,6 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
@@ -22,6 +23,7 @@ type podcastSubscription struct {
 type podcastView struct {
 	Open    bool
 	Editing bool
+	New     bool
 	Input   string
 	Index   int
 	Feed    podcast.Feed
@@ -138,6 +140,12 @@ func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			view.Editing = false
 			return m, nil
 		}
+		if view.New {
+			view.New = false
+			view.Request++
+			view.Index = 0
+			return m, nil
+		}
 		if view.Feed.URL != "" {
 			view.Feed = podcast.Feed{}
 			view.Index = 0
@@ -155,12 +163,14 @@ func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if view.Cancel != nil {
+	if view.Cancel != nil && !view.New {
 		return m, nil
 	}
+	episodes := m.podcastEpisodes()
+	episodeView := view.New || view.Feed.URL != ""
 	count := len(m.PodcastSubscriptions)
-	if view.Feed.URL != "" {
-		count = len(view.Feed.Episodes)
+	if episodeView {
+		count = len(episodes)
 	}
 	index := min(view.Index, max(0, count-1))
 	switch key.String() {
@@ -168,32 +178,57 @@ func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		view.Index = max(0, index-1)
 	case "down", "j":
 		view.Index = min(index+1, max(0, count-1))
+	case "n":
+		if !episodeView {
+			return m.refreshNewEpisodes()
+		}
 	case "+", "f":
-		if view.Feed.URL == "" {
+		if !episodeView {
 			view.Editing = true
 			view.Input = ""
 			view.Status = ""
 		}
 	case "d":
-		if view.Feed.URL == "" && count > 0 && m.storeSubscriptions(slices.Delete(slices.Clone(m.PodcastSubscriptions), index, index+1)) {
+		if !episodeView && count > 0 && m.storeSubscriptions(slices.Delete(slices.Clone(m.PodcastSubscriptions), index, index+1)) {
 			view.Index = min(index, max(0, count-2))
 		}
 	case "r":
+		if view.New {
+			return m.refreshNewEpisodes()
+		}
 		if view.Feed.URL != "" {
 			return m.readPodcastFeed(view.Feed.URL, false)
 		}
-	case "enter", "a", "p":
+	case "m", "enter", "a", "p":
 		if count == 0 {
 			return m, nil
 		}
-		if view.Feed.URL == "" && key.String() == "enter" {
+		if !episodeView && key.String() == "enter" {
 			return m.readPodcastFeed(m.PodcastSubscriptions[index].URL, false)
 		}
-		if view.Feed.URL == "" {
+		if !episodeView {
 			return m, nil
 		}
-		item := view.Feed.Episodes[index]
+		item := episodes[index]
 		switch key.String() {
+		case "m":
+			var status episodeStatus
+			switch m.episodeState(item) {
+			case episodeUnplayed:
+				status = episodeStarted
+			case episodeStarted:
+				status = episodeFinished
+			case episodeFinished:
+				status = episodeUnplayed
+			}
+			if m.setEpisodeStatus(item, status) {
+				if status == episodeUnplayed {
+					m = m.storeMediaPosition(item, 0)
+				}
+				m.Podcasts.Status = string(status) + ": " + item.Ref.Name
+			} else {
+				m.Podcasts.Status = m.PlaybackStatus
+			}
 		case "a":
 			m = m.enqueueMedia(item)
 			m.Podcasts.Status = m.PlaybackStatus
@@ -207,6 +242,10 @@ func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			if started {
 				next.Podcasts.Open = false
+				if next.Podcasts.Cancel != nil {
+					next.Podcasts.Cancel()
+					next.Podcasts.Cancel = nil
+				}
 			} else {
 				next.Podcasts.Status = next.PlaybackStatus
 			}
@@ -218,16 +257,22 @@ func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m model) renderPodcasts() string {
 	view := m.Podcasts
-	title, footer := "PODCASTS", "enter episodes • f follow RSS • d unfollow • esc back"
+	title, footer := "PODCASTS", "enter episodes • n new • f follow RSS • d unfollow • esc back"
 	var labels []string
 	if view.Editing {
 		labels = []string{"Feed URL  " + view.Input + "▏"}
 		footer = "enter follow • ctrl+u clear • esc back"
-	} else if view.Feed.URL != "" {
+	} else if view.New || view.Feed.URL != "" {
 		title = view.Feed.Title
-		footer = "enter play • p resume • a queue • r refresh • esc back"
-		for _, episode := range view.Feed.Episodes {
-			label := episode.Ref.Name
+		if view.New {
+			title = "NEW EPISODES"
+		}
+		footer = "enter play • p resume • a queue • m status • r refresh • esc back"
+		for _, episode := range m.podcastEpisodes() {
+			label := episode.Ref.Name + " • " + string(m.episodeState(episode))
+			if view.New {
+				label = episode.PublishedAt.Local().Format("Jan 2") + "  " + episode.Artist + " • " + label
+			}
 			if position := m.mediaPosition(episode); position > 0 {
 				label += " • " + position.String()
 			}
@@ -252,6 +297,8 @@ func (m model) renderPodcasts() string {
 			}
 			rows = append(rows, label)
 		}
+	} else if view.New {
+		rows = append(rows, "No dated unfinished episodes from followed feeds.")
 	} else if view.Feed.URL != "" {
 		rows = append(rows, "No playable audio episodes.")
 	} else {
@@ -261,4 +308,11 @@ func (m model) renderPodcasts() string {
 		rows = append(rows, view.Status)
 	}
 	return ui.RenderInfoList(title, rows, m.Width, footer)
+}
+
+func (m model) podcastEpisodes() []source.MediaItem {
+	if m.Podcasts.New {
+		return m.recentEpisodes()
+	}
+	return m.Podcasts.Feed.Episodes
 }

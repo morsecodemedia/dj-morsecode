@@ -61,5 +61,9 @@ const (
 	ActionSeekBack
 	ActionSeekForward
 	ActionOpenPodcasts
+	ActionStationDirectory
+	ActionResumeEpisode
 	ActionOpenTranscript
+	ActionOpenChapters
+	ActionSpokenSpeed
 )

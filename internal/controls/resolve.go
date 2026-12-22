@@ -99,6 +99,8 @@ func Resolve(
 	case ModeTune:
 
 		switch key {
+		case "b":
+			return ActionStationDirectory
 
 		case "s":
 			return ActionOpenStations
@@ -133,6 +135,10 @@ func Resolve(
 	case ModeEnhancements:
 
 		switch key {
+		case "h":
+			return ActionOpenChapters
+		case "s":
+			return ActionSpokenSpeed
 		case "p":
 			return ActionOpenTranscript
 

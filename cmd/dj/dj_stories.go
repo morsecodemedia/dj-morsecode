@@ -4,6 +4,21 @@ import "github.com/morsecodemedia/dj-morsecode/internal/metadata"
 
 // Each key identifies the studio recording discussed by the linked episode.
 var djStories = map[string]metadata.TrackNote{
+	"15e883d4-a77c-4bc8-aa2b-42209946b42e": { // Peggy Lee — Fever (1958)
+		Text:   "Peggy Lee wrote extra verses for her sparse take on Little Willie John’s hit.",
+		Source: "Peggy Lee interview",
+		URL:    "https://www.peggylee.com/thirty-years-of-fever/",
+	},
+	"c7f49e89-1368-4e97-8a59-9829b59e7bb5": { // The Dream Academy — Life in a Northern Town
+		Text:   "Nick Laird-Clowes wrote the song on a guitar that had belonged to Nick Drake, then dedicated it to him.",
+		Source: "The Guardian",
+		URL:    "https://www.theguardian.com/culture/2024/apr/08/nick-drakes-dream-academy-life-in-a-northern-town-paul-simon",
+	},
+	"41b23437-5d4e-48ca-acf9-a565fdf04422": { // Juanes — La camisa negra
+		Text:   "Juanes started writing this at his mother’s dining table in Medellín.",
+		Source: "Juanes on La Nave, via Cadena Dial",
+		URL:    "https://www.cadenadial.com/2026/del-origen-de-la-camisa-negra-a-su-lucha-contra-la-depresion-el-juanes-mas-intimo-y-transparente-461036.html/amp",
+	},
 	"7563cdc1-4fc1-4c94-a846-5029b81e9f37": { // Semisonic — Closing Time
 		Text:   "The producer used a rehearsal recording as his template, right down to the piano part.",
 		Source: "Song Exploder",

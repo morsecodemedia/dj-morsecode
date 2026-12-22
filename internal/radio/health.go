@@ -9,11 +9,16 @@ import (
 )
 
 const StationHealthWarningThreshold = 5
+const StationHealthCooldown = 30 * time.Minute
 
 type StationHealthWarning struct {
 	StationID   string
 	Failures    int
 	LastFailure time.Time
+}
+
+func (w StationHealthWarning) CoolingDown(now time.Time) bool {
+	return !w.LastFailure.IsZero() && now.Before(w.LastFailure.Add(StationHealthCooldown))
 }
 
 // StationHealthWarnings derives warnings from tune outcomes in journal order.

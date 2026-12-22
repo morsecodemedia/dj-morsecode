@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
@@ -27,7 +28,13 @@ func RenderStationHealth(
 		if station, ok := radio.Find(warning.StationID); ok {
 			name = station.Name
 		}
-		rows = append(rows, fmt.Sprintf("%s%s • %d failed tunes • last %s", prefix, name, warning.Failures, warning.LastFailure.Local().Format("2006-01-02 15:04")))
+		label := fmt.Sprintf("%s%s • %d failed tunes", prefix, name, warning.Failures)
+		if warning.CoolingDown(time.Now()) {
+			label += " • auto cooldown until " + warning.LastFailure.Add(radio.StationHealthCooldown).Local().Format("15:04")
+		} else {
+			label += " • last " + warning.LastFailure.Local().Format("2006-01-02 15:04")
+		}
+		rows = append(rows, label)
 	}
 	if len(recent) > 0 {
 		rows = append(rows, "Recent outcomes")

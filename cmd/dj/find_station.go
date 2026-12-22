@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,28 +23,36 @@ type directoryStation struct {
 	Tags     string
 }
 
-func findStation(field, query string, input io.Reader, out io.Writer) error {
+func searchStationDirectory(ctx context.Context, field, query string) ([]directoryStation, error) {
 	key := map[string]string{"name": "name", "genre": "tag", "country": "country"}[field]
 	if key == "" || strings.TrimSpace(query) == "" {
-		return fmt.Errorf("find-station needs name, genre, or country and a search term")
+		return nil, fmt.Errorf("find-station needs name, genre, or country and a search term")
 	}
 	params := url.Values{key: {query}, "hidebroken": {"true"}, "limit": {"20"}, "order": {"votes"}, "reverse": {"true"}}
-	req, err := http.NewRequest(http.MethodGet, "https://all.api.radio-browser.info/json/stations/search?"+params.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://all.api.radio-browser.info/json/stations/search?"+params.Encode(), nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("User-Agent", "DJ-MorseCode/1.0 (https://github.com/morsecodemedia/dj-morsecode)")
 	client := &http.Client{Timeout: stationProbeTimeout}
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Radio Browser returned HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("Radio Browser returned HTTP %d", resp.StatusCode)
 	}
 	var results []directoryStation
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&results); err != nil {
+		return nil, err
+	}
+	return results, nil
+}
+
+func findStation(field, query string, input io.Reader, out io.Writer) error {
+	results, err := searchStationDirectory(context.Background(), field, query)
+	if err != nil {
 		return err
 	}
 	if len(results) == 0 {

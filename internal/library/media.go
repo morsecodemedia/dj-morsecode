@@ -57,8 +57,12 @@ func (c MediaCatalog) Items(ctx context.Context) ([]source.MediaItem, error) {
 			return err
 		}
 		id := filepath.ToSlash(rel)
+		kind := source.MediaTrack
+		if strings.EqualFold(filepath.Ext(path), ".m4b") {
+			kind = source.MediaAudiobook
+		}
 		items = append(items, source.MediaItem{
-			Kind: source.MediaTrack,
+			Kind: kind,
 			Ref: source.ItemRef{
 				Source: source.Source{Kind: source.KindLocal, URI: root},
 				ID:     id, URI: path, Name: id,
@@ -70,7 +74,7 @@ func (c MediaCatalog) Items(ctx context.Context) ([]source.MediaItem, error) {
 }
 
 func (c MediaCatalog) PlaybackPath(item source.MediaItem) (string, error) {
-	if item.Kind != source.MediaTrack || item.Ref.Source.Kind != source.KindLocal {
+	if (item.Kind != source.MediaTrack && item.Kind != source.MediaAudiobook) || item.Ref.Source.Kind != source.KindLocal {
 		return "", errors.New("expected a local audio track")
 	}
 	root, err := c.root()
@@ -101,7 +105,7 @@ func (c MediaCatalog) PlaybackPath(item source.MediaItem) (string, error) {
 
 func isAudioFile(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".aac", ".aif", ".aiff", ".alac", ".flac", ".m4a", ".mp2", ".mp3", ".ogg", ".opus", ".wav", ".wma":
+	case ".aac", ".aif", ".aiff", ".alac", ".flac", ".m4a", ".m4b", ".mp2", ".mp3", ".ogg", ".opus", ".wav", ".wma":
 		return true
 	default:
 		return false

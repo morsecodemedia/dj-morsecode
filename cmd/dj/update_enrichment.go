@@ -18,6 +18,7 @@ func (m model) updateEnrichment(
 		return m, nil
 	}
 
+	m.EnrichmentStatus = msg.Status
 	if msg.Status != metadata.MatchAccepted {
 		return m, nil
 	}

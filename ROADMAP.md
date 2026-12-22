@@ -48,7 +48,7 @@ Future work includes:
 
 ### Keep Cookin'
 
-Continue the current vibe.
+Press `c`, then `k`, to pick another station matching the active vibe, mood, or genre at the current intensity. It returns to the programmed session after a detour even when Next would navigate forward through station history.
 
 ### Surprise Me
 
@@ -78,13 +78,12 @@ Choose a related station in the same genre at nearby energy, preferring shared t
 
 Favorites and hidden stations persist across launches. Hidden stations are excluded from automatic selection and can be restored from the hidden-stations picker.
 
+Home can resume the last confirmed programmed session at its saved intensity. Favorite vibes and moods can be pinned from their pickers and launched from Home. Normal programmed selections give favorites and stations with qualified listens a modest preference among eligible candidates.
+
 Potential directions include:
 
-- personalization from qualified radio listens
-- preference learning
-- session memory
+- learning broader preferences from qualified radio listens
 - time-of-day behavior
-- frequently used vibes and moods
 
 The DJ should learn without turning listening into configuration work.
 
@@ -98,7 +97,7 @@ Future work may include review and rehabilitation of persistently unreliable sta
 
 Inspired by VH1 Pop-Up Video.
 
-Now Playing can briefly show how long it has been since a station was last heard. Other short contextual notes are future work.
+Now Playing can briefly show how long it has been since a station was last heard or the title and year of a confidently matched release.
 
 ### Examples:
 
@@ -121,7 +120,7 @@ Current integrations include:
 - built-in radio stations
 - M3U station catalogs and proposals
 - curated YouTube media
-- Last.fm track discovery
+- Last.fm related tracks from Now Playing and track history
 
 Possible future playback or catalog adapters include:
 
@@ -153,14 +152,14 @@ Current enrichment includes:
 - MusicBrainz release information
 - Last.fm contextual tags
 - user-managed local LRC files and LRCLIB plain and synchronized lyrics
+- an on-demand view with recording confidence and recording, release, and tag provenance
 
 Potential future enhancements include:
 
 - additional lyric providers
 - richer lyric provenance
 - transcripts for non-music media
-- richer track and artist context
-- enrichment confidence and provenance in the UI
+- richer artist context
 
 Lyrics availability and lyrics visibility should remain separate concepts.
 
@@ -170,10 +169,7 @@ The lyrics panel should default to hidden while still exposing whether lyrics ar
 
 Saved M3U feeds can be refreshed with a reviewed diff. Stations can use ordered backup endpoints within a single tune attempt.
 
-Potential station-catalog improvements include:
-
-- preferred codec/quality selection
-- catalog health tooling
+The catalog audit can check configured endpoints for reachability, redirects, and failures. Stations with labeled endpoints can prefer a codec or bitrate before trying the other endpoints in catalog order.
 
 ## Catalog Intelligence
 
@@ -241,11 +237,9 @@ Home offers quick-start listening choices, favorite stations, and up to three re
 
 Station Health on Home is deferred. The Station Health view is available through Info with `i`, then `s`.
 
-Additional interface work includes:
+Follow Mode shows live station, track, and transport status in a compact terminal pane.
 
-- additional DJ Notes
-- optional Follow Mode
-- broader UI cleanup
+Additional interface work includes new DJ Notes and broader UI cleanup.
 
 It should still feel like another pane in tmux rather than another application.
 

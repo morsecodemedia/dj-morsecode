@@ -11,7 +11,7 @@ import (
 )
 
 func (m model) loadStation(station radio.Station) (model, bool) {
-	id, remaining, err := loadStationEndpoint(append([]string{station.StreamURL}, station.BackupURLs...), m.Player.Load)
+	id, remaining, err := loadStationEndpoint(station.Endpoints(m.StreamPreference), m.Player.Load)
 	if err != nil {
 		m.PlaybackStatus = err.Error()
 		return m, false
@@ -48,8 +48,8 @@ func (m model) clearLoadedPlayback() model {
 	m = m.clearTrackState()
 	m.PlaybackItem = metadata.PlaybackItem{}
 	m.OnAir = false
-	m.EnrichmentMatch = metadata.EnrichmentMatch{}
 	m.DJNote = ""
+	m.DJNoteForTrack = false
 	m.resetRadioListening()
 	m.CurrentStationID = ""
 	m.SourceMedia = source.MediaItem{}
@@ -104,6 +104,7 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 				m.PlaybackStatus = fmt.Sprintf("Session intensity set to %d/5.", energy)
 				m.PendingEnergy = 0
 			}
+			m = m.rememberProgrammedSession()
 		} else if snapshot.Paused {
 			m.PendingSince = now
 		} else if now.Sub(m.PendingSince) >= stationTuneGracePeriod {

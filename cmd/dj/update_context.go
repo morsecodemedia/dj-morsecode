@@ -3,6 +3,7 @@ package main
 import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
+	"time"
 )
 
 func (m model) updateContext(
@@ -26,5 +27,6 @@ func (m model) updateContext(
 			msg.Context,
 		)
 
+	m.noteTrackRelease(msg.Context.Release, time.Now())
 	return m, nil
 }

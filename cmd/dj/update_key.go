@@ -13,6 +13,21 @@ func (m model) updateKey(
 
 	key := msg.String()
 
+	if m.RelatedTracks.Open {
+		return m.updateRelatedTracks(key), nil
+	}
+	if m.TrackDetailsOpen {
+		return m.updateTrackDetails(key), nil
+	}
+	if m.FollowMode && m.CommandMode == controls.ModeNone && key == "esc" {
+		m.FollowMode = false
+		return m, nil
+	}
+
+	if m.PinnedPickerOpen {
+		return m.updatePinnedPicker(key), nil
+	}
+
 	if m.MoodPickerOpen {
 
 		switch key {
@@ -37,40 +52,16 @@ func (m model) updateKey(
 
 			return m, nil
 
+		case "f":
+			if len(radio.MoodFamilies) > 0 {
+				m = m.togglePinnedIntent(radio.MoodIntent(radio.MoodFamilies[m.MoodIndex]))
+			}
+			return m, nil
+
 		case "enter":
-
-			if len(radio.MoodFamilies) == 0 {
-				return m, nil
+			if len(radio.MoodFamilies) > 0 {
+				m = m.startIntent(radio.MoodIntent(radio.MoodFamilies[m.MoodIndex]), "")
 			}
-
-			family := radio.MoodFamilies[m.MoodIndex]
-			intent := radio.MoodIntent(
-				family,
-			)
-			m.FailedStationIDs = nil
-			station, ok := radio.Choose(
-				intent.Criteria,
-				m.StationHistory,
-				radio.ChooseOptions{
-					AllowCurrent: m.CurrentStationID == "",
-					RecentLimit:  3,
-					Chooser:      radio.RandomCandidate,
-					ExcludeIDs:   m.automaticExclusions(),
-				},
-			)
-			if !ok {
-				return m, nil
-			}
-
-			var loaded bool
-			m, loaded = m.loadStation(station)
-			if !loaded {
-				return m, nil
-			}
-
-			m.ActiveIntent = intent
-			m.MoodPickerOpen = false
-
 			return m, nil
 
 		}
@@ -106,39 +97,9 @@ func (m model) updateKey(
 			return m, nil
 
 		case "enter":
-
-			if len(genres) == 0 {
-				return m, nil
+			if len(genres) > 0 {
+				m = m.startIntent(radio.GenreIntent(genres[m.GenreIndex]), "")
 			}
-
-			genre := genres[m.GenreIndex]
-			intent := radio.GenreIntent(
-				genre,
-			)
-			m.FailedStationIDs = nil
-			station, ok := radio.Choose(
-				intent.Criteria,
-				m.StationHistory,
-				radio.ChooseOptions{
-					AllowCurrent: m.CurrentStationID == "",
-					RecentLimit:  3,
-					Chooser:      radio.RandomCandidate,
-					ExcludeIDs:   m.automaticExclusions(),
-				},
-			)
-			if !ok {
-				return m, nil
-			}
-
-			var loaded bool
-			m, loaded = m.loadStation(station)
-			if !loaded {
-				return m, nil
-			}
-
-			m.ActiveIntent = intent
-			m.GenrePickerOpen = false
-
 			return m, nil
 
 		}
@@ -171,40 +132,16 @@ func (m model) updateKey(
 
 			return m, nil
 
+		case "f":
+			if len(radio.Presets) > 0 {
+				m = m.togglePinnedIntent(radio.VibeIntent(radio.Presets[m.VibeIndex]))
+			}
+			return m, nil
+
 		case "enter":
-
-			if len(radio.Presets) == 0 {
-				return m, nil
+			if len(radio.Presets) > 0 {
+				m = m.startIntent(radio.VibeIntent(radio.Presets[m.VibeIndex]), "")
 			}
-
-			preset := radio.Presets[m.VibeIndex]
-			intent := radio.VibeIntent(
-				preset,
-			)
-			m.FailedStationIDs = nil
-			station, ok := radio.Choose(
-				intent.Criteria,
-				m.StationHistory,
-				radio.ChooseOptions{
-					AllowCurrent: m.CurrentStationID == "",
-					RecentLimit:  3,
-					Chooser:      radio.RandomCandidate,
-					ExcludeIDs:   m.automaticExclusions(),
-				},
-			)
-			if !ok {
-				return m, nil
-			}
-
-			var loaded bool
-			m, loaded = m.loadStation(station)
-			if !loaded {
-				return m, nil
-			}
-
-			m.ActiveIntent = intent
-			m.VibePickerOpen = false
-
 			return m, nil
 
 		}
@@ -268,6 +205,9 @@ func (m model) updateKey(
 		switch key {
 		case "esc", "h":
 			m.HistoryDetail = nil
+		case "l":
+			artist, title := m.historyRelatedTrack()
+			return m.openRelatedTracks(artist, title)
 		case "r":
 			m = m.playHistoryDetail()
 		}
@@ -368,8 +308,9 @@ func (m model) updateKey(
 		return m, nil
 	}
 
-	if m.homeActive() &&
+	if m.homeActive() && !m.FollowMode &&
 		m.CommandMode == controls.ModeNone {
+		items := m.availableHomeItems()
 
 		switch key {
 		case "h":
@@ -386,7 +327,7 @@ func (m model) updateKey(
 		case "down", "j":
 
 			if m.HomeIndex <
-				len(homeItems)-1 {
+				len(items)-1 {
 
 				m.HomeIndex++
 			}
@@ -395,18 +336,18 @@ func (m model) updateKey(
 
 		case "enter":
 
-			if len(homeItems) == 0 {
+			if len(items) == 0 {
 				return m, nil
 			}
 
 			if m.HomeIndex < 0 ||
-				m.HomeIndex >= len(homeItems) {
+				m.HomeIndex >= len(items) {
 
 				m.HomeIndex = 0
 			}
 
 			return m.applyControlAction(
-				homeItems[m.HomeIndex].
+				items[m.HomeIndex].
 					Action,
 			)
 

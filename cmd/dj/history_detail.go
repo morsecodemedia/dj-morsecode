@@ -29,6 +29,9 @@ func (m model) renderHistoryDetail() string {
 	} else {
 		rows = append(rows, "Station ID  "+entry.StationID)
 	}
+	if artist, title := m.historyRelatedTrack(); artist != "" && title != "" {
+		footer = "l related tracks • " + footer
+	}
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}

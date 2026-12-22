@@ -141,6 +141,14 @@ Press `c`, then `[`, for **Cool It Down**, or `c`, then `]`, for **Go Harder**. 
 
 During a programmed session, press `c`, then `e`, for **Encore** to find a similar station in the same genre. Press `c`, then `r`, for **Surprise Me** to favor less recently heard stations that fit the session. Press `c`, then `g`, for **Go Deeper** to favor less-heard stations in the same genre or with overlapping tags. The next programmed choice returns to the original intent.
 
+Press `c`, then `k`, for **Keep Cookin’**. It picks a station within the active intent and intensity even if Next would move forward through station history.
+
+**Resume Last Session** appears on Home after a programmed station has played. It restores the last confirmed vibe, mood, or genre and intensity. The DJ tries the saved station first if it still fits and is visible, then picks another eligible station if needed. Playback starts when you select Resume.
+
+Press `f` on a highlighted vibe or mood to pin or unpin it. **Favorite vibes and moods** on Home opens your saved presets. Favorites and stations with qualified radio listens are slightly more likely to be picked during programmed listening.
+
+Press `i`, then `f`, to enter **Follow Mode**. The compact pane shows playback state, volume, station, and track as space allows. Press `Esc` to return to the full view.
+
 ## Listening Modes
 
 ### Vibes
@@ -194,6 +202,11 @@ Add a `stations.json` file inside the local `dj-morsecode` user config directory
     "id": "my-jazz-station",
     "name": "My Jazz Station",
     "stream_url": "https://example.com/radio",
+    "backup_urls": ["https://example.com/radio-aac"],
+    "endpoint_metadata": {
+      "https://example.com/radio": {"codec": "mp3", "bitrate_kbps": 128},
+      "https://example.com/radio-aac": {"codec": "aac", "bitrate_kbps": 96}
+    },
     "genre": "Jazz",
     "energy": 2
   }
@@ -213,6 +226,10 @@ The importer skips invalid and duplicate streams, shows proposed stations, and s
 Run `go run ./cmd/dj refresh-m3u FILE_OR_URL` to compare a local or remote feed with the stations previously imported from that location. The preview reports additions, changes, and missing entries. Matching uses the stream URL, a unique feed ID, or a unique station name to preserve catalog IDs. Save with `s` to keep missing stations or `p` to remove them as part of the refresh.
 
 Stations can list ordered HTTP(S) alternatives in `backup_urls`. DJ MorseCode tries them when an endpoint fails to start. Station Health counts one failed tune if the attempt exhausts the endpoints.
+
+Set `DJ_RADIO_CODEC` and/or `DJ_RADIO_BITRATE` (in kbps) at launch to prefer a labeled endpoint. The DJ picks a matching codec and the closest labeled bitrate when configured. Ties use catalog order. After that endpoint, fallback continues in the original order.
+
+Run `go run ./cmd/dj audit-stations [STATION_ID]` to check HTTP reachability for configured primary and backup URLs. It reports redirect destinations, HTTP statuses, and failures. The audit checks response headers and leaves Station Health unchanged. Reachability does not verify audio playback.
 
 ### Assisted Station Import
 
@@ -301,7 +318,7 @@ Radio track entries include the artist, title, and station and use the time the 
 
 Open the live inspector with `i`, then `p`. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state.
 
-Now Playing can briefly show a note when a confirmed station was last heard at least seven days ago. Notes last eight seconds, with at least 30 minutes between notes in the same session.
+Now Playing can briefly show a note when a confirmed station was last heard at least seven days ago, or when a track has a confidently matched release and year. Both notes share the same eight-second display and 30-minute cooldown.
 
 ## Lyrics
 
@@ -329,6 +346,10 @@ Current enrichment and context sources include:
 - MusicBrainz recording identity and release metadata
 - Last.fm contextual tags
 - LRCLIB lyrics
+
+Press `e`, then `t`, for **Track Context**, including recording match status, release details, and track and artist tags with their providers.
+
+With `LASTFM_API_KEY` set, press `e`, then `r`, in Now Playing or `l` in a track’s history details for **Related Tracks**. The view lists titles, artists, and Last.fm URLs when available.
 
 Provider results are translated into application-domain models before they reach the UI.
 

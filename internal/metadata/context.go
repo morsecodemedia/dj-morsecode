@@ -16,8 +16,9 @@ type TrackContext struct {
 }
 
 type ReleaseContext struct {
-	Title string
-	Date  string
+	Title    string
+	Date     string
+	Provider string
 }
 
 type ReleaseEvidence struct {

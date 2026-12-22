@@ -35,6 +35,14 @@ func OpenUserHiddenStations() (*StationMarks, error) {
 	return openStationMarks(filepath.Join(dir, "dj-morsecode", "hidden-stations"), "hidden station")
 }
 
+func OpenUserPinnedIntents() (*StationMarks, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	return openStationMarks(filepath.Join(dir, "dj-morsecode", "pinned-intents"), "pinned vibe or mood")
+}
+
 func openStationMarks(dir, label string) (*StationMarks, error) {
 	favorites := &StationMarks{label: label, dir: dir, ids: make(map[string]bool)}
 	entries, err := os.ReadDir(dir)

@@ -25,7 +25,7 @@ type libraryPicker struct {
 	CancelScan  context.CancelFunc
 	Request     uint64
 	Scanned     bool
-	Remote      bool
+	Remote      source.Kind
 	Matches     bool
 	RemoteTrail []libraryPage
 	QueueAlbum  bool
@@ -46,7 +46,7 @@ type libraryItemsMsg struct {
 
 func (m model) openLocalLibrary() (tea.Model, tea.Cmd) {
 	m = m.leaveCommandMode()
-	if m.LibraryPicker.Scanned && !m.LibraryPicker.Remote && !m.LibraryPicker.Matches {
+	if m.LibraryPicker.Scanned && m.LibraryPicker.Remote == "" && !m.LibraryPicker.Matches {
 		m.LibraryPicker.Open = true
 		return m, nil
 	}
@@ -59,7 +59,7 @@ func (m model) scanLocalLibrary(force bool) (tea.Model, tea.Cmd) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	request := m.LibraryPicker.Request + 1
-	if m.LibraryPicker.Remote || m.LibraryPicker.Matches {
+	if m.LibraryPicker.Remote != "" || m.LibraryPicker.Matches {
 		m.LibraryPicker.Query = ""
 	}
 	m.LibraryPicker = libraryPicker{Open: true, CancelScan: cancel, Request: request, Query: m.LibraryPicker.Query, Status: "Scanning music folder…"}
@@ -112,7 +112,7 @@ func (m model) updateLibraryItems(msg libraryItemsMsg) model {
 		picker.Status = msg.Err.Error()
 	} else if len(msg.Items) == 0 {
 		picker.Status = "No supported audio files found."
-		if picker.Remote {
+		if picker.Remote != "" {
 			picker.Status = "No tracks found."
 		}
 		if picker.Matches {
@@ -124,7 +124,7 @@ func (m model) updateLibraryItems(msg libraryItemsMsg) model {
 
 func (p libraryPicker) matches() []source.MediaItem {
 	words := strings.Fields(strings.ToLower(p.Query))
-	if p.Remote || p.Matches || len(words) == 0 {
+	if p.Remote != "" || p.Matches || len(words) == 0 {
 		return p.Items
 	}
 	var result []source.MediaItem
@@ -190,7 +190,7 @@ func (m model) updateLocalLibrary(msg tea.KeyMsg) model {
 			}
 			return next
 		}
-		if (p.Remote || p.Matches) && (msg.String() == "A" || msg.String() == "F") {
+		if (p.Remote != "" || p.Matches) && (msg.String() == "A" || msg.String() == "F") {
 			return m
 		}
 		if msg.String() == "A" || msg.String() == "F" {
@@ -256,7 +256,7 @@ func (m model) renderLocalLibrary() string {
 	if p.Matches {
 		return ui.RenderInfoList("PLAYABLE MATCHES", rows, m.Width, "enter play • a queue • esc back")
 	}
-	if p.Remote {
+	if p.Remote != "" {
 		footer = "/ search • enter open/play • a queue track/album • esc back"
 		if p.Searching {
 			footer = "enter search • ctrl+u clear • esc back to list"
@@ -264,7 +264,7 @@ func (m model) renderLocalLibrary() string {
 		if p.PageTitle != "" {
 			rows = append([]string{p.PageTitle}, rows...)
 		}
-		return ui.RenderInfoList("NAVIDROME", rows, m.Width, footer)
+		return ui.RenderInfoList(strings.ToUpper(p.remoteLabel()), rows, m.Width, footer)
 	}
 	return ui.RenderInfoList("LOCAL MUSIC", rows, m.Width, footer)
 }
@@ -314,14 +314,40 @@ func (m model) enqueueLibraryGroup(selected source.MediaItem, album bool) model 
 	return m
 }
 
-func (m model) openNavidrome() (tea.Model, tea.Cmd) {
+type remoteMusicLibrary interface {
+	Browse(context.Context, string) ([]source.MediaItem, error)
+	Children(context.Context, source.MediaItem) ([]source.MediaItem, error)
+}
+
+func (p libraryPicker) remoteLabel() string {
+	if p.Remote == source.KindJellyfin {
+		return "Jellyfin"
+	}
+	return "Navidrome"
+}
+
+func (m model) remoteMusic(kind source.Kind) remoteMusicLibrary {
+	switch kind {
+	case source.KindNavidrome:
+		if m.Navidrome != nil {
+			return m.Navidrome
+		}
+	case source.KindJellyfin:
+		if m.Jellyfin != nil {
+			return m.Jellyfin
+		}
+	}
+	return nil
+}
+
+func (m model) openRemoteMusic(kind source.Kind) (tea.Model, tea.Cmd) {
 	m = m.leaveCommandMode()
 	if m.LibraryPicker.CancelScan != nil {
 		m.LibraryPicker.CancelScan()
 	}
-	m.LibraryPicker = libraryPicker{Open: true, Remote: true, Request: m.LibraryPicker.Request + 1}
-	if m.Navidrome == nil {
-		m.LibraryPicker.Status = "Set the Navidrome URL and API key to connect."
+	m.LibraryPicker = libraryPicker{Open: true, Remote: kind, Request: m.LibraryPicker.Request + 1}
+	if m.remoteMusic(kind) == nil {
+		m.LibraryPicker.Status = "Configure " + m.LibraryPicker.remoteLabel() + " to connect."
 	} else {
 		m.LibraryPicker.Searching = true
 		m.LibraryPicker.Status = "Enter an artist, album, or track to search."
@@ -329,9 +355,10 @@ func (m model) openNavidrome() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) searchNavidrome() (tea.Model, tea.Cmd) {
+func (m model) searchRemoteMusic() (tea.Model, tea.Cmd) {
 	p := &m.LibraryPicker
-	if m.Navidrome == nil || strings.TrimSpace(p.Query) == "" {
+	client := m.remoteMusic(p.Remote)
+	if client == nil || strings.TrimSpace(p.Query) == "" {
 		return m, nil
 	}
 	if p.CancelScan != nil {
@@ -343,20 +370,21 @@ func (m model) searchNavidrome() (tea.Model, tea.Cmd) {
 	request, query := p.Request, p.Query
 	p.Searching = false
 	p.RemoteTrail = nil
+	p.QueueAlbum = false
 	p.PageTitle = ""
 	p.Items = nil
 	p.Index = 0
-	p.Status = "Searching Navidrome…"
-	client := m.Navidrome
+	p.Status = "Searching " + p.remoteLabel() + "…"
 	return m, func() tea.Msg {
 		items, err := client.Browse(ctx, query)
 		return libraryItemsMsg{Request: request, Items: items, Err: err}
 	}
 }
 
-func (m model) updateNavidrome(key string) (tea.Model, tea.Cmd, bool) {
+func (m model) updateRemoteMusic(key string) (tea.Model, tea.Cmd, bool) {
 	p := &m.LibraryPicker
-	if p.Searching {
+	client := m.remoteMusic(p.Remote)
+	if p.Searching || client == nil {
 		return m, nil, false
 	}
 	if key == "esc" && len(p.RemoteTrail) > 0 {
@@ -394,7 +422,6 @@ func (m model) updateNavidrome(key string) (tea.Model, tea.Cmd, bool) {
 		p.Items, p.Index, p.PageTitle = nil, 0, item.Ref.Name
 	}
 	p.Status = "Loading " + item.Ref.Name + "…"
-	client := m.Navidrome
 	return m, func() tea.Msg {
 		items, err := client.Children(ctx, item)
 		return libraryItemsMsg{Request: request, Items: items, Err: err}

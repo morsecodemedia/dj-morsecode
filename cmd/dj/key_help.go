@@ -6,8 +6,8 @@ func (m model) keyHelpRows() []string {
 	switch {
 	case m.LibraryPicker.Open && m.LibraryPicker.Matches:
 		return []string{"↑/↓ or j/k   Move", "Enter   Play copy", "a   Queue copy", "Esc   Back"}
-	case m.LibraryPicker.Open && m.LibraryPicker.Remote:
-		return []string{"↑/↓ or j/k   Move", "/   Search Navidrome", "Enter   Open artist/album or play track", "a   Queue track or album", "Esc   Back"}
+	case m.LibraryPicker.Open && m.LibraryPicker.Remote != "":
+		return []string{"↑/↓ or j/k   Move", "/   Search " + m.LibraryPicker.remoteLabel(), "Enter   Open artist/album or play track", "a   Queue track or album", "Esc   Back"}
 	case m.LibraryPicker.Open:
 		return []string{"↑/↓ or j/k   Move", "/   Search music", "Enter   Play track", "a   Queue track",
 			"A   Queue album", "F   Queue folder", "r   Rescan", "Esc   Back"}

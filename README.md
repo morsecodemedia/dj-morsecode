@@ -271,6 +271,8 @@ Press `a` in the local or YouTube picker to queue the highlighted item. Open **M
 
 Set `DJ_MORSECODE_NAVIDROME_URL` and `DJ_MORSECODE_NAVIDROME_API_KEY` to connect one [Navidrome server](https://navidrome.org/docs/developers/subsonic-api/#api-keys). Create the key under **Players & API keys** in Navidrome. Use HTTPS for a remote server. Choose **Navidrome** on Home or press `t`, then `n`. Enter a search, then press Enter to play a track, open an artist’s albums, or browse an album’s tracks. Press `a` to queue a track or an album. History and Saved Tracks can replay items while connected to the same server.
 
+For [Jellyfin](https://jellyfin.org/docs/), set `DJ_MORSECODE_JELLYFIN_URL`, `DJ_MORSECODE_JELLYFIN_USERNAME`, and `DJ_MORSECODE_JELLYFIN_PASSWORD` for a user with access to your music library. A server URL can include a base path. Use HTTPS unless the server is on loopback. Choose **Jellyfin** on Home or press `t`, then `j`, to search music, browse artists and albums, or queue tracks. Playback uses the original audio and can be replayed from history or Saved Tracks when connected to the same account. Credentials and access tokens are supplied at runtime and kept out of saved items and mpv URLs.
+
 While finite media is playing, press `c`, then Left to skip back 15 seconds or Right to skip forward 30 seconds. For items at least two minutes long, progress is saved after 15 seconds. Press `p` in the history entry details or podcast episode list to resume.
 
 ### Podcasts
@@ -285,7 +287,7 @@ During an episode, press `e`, then `p`, to open a publisher-provided transcript.
 
 ## Search and Discovery Recap
 
-Press `/` from Home or Now Playing to search stations, indexed local music, Navidrome, followed podcasts, and listening history. Results display their source as they arrive. Press Enter to tune, play, or open a result, `a` to queue a playable item, and `d` for details.
+Press `/` from Home or Now Playing to search stations, indexed local music, Navidrome, Jellyfin, followed podcasts, and listening history. Results display their source as they arrive. Press Enter to tune, play, or open a result, `a` to queue a playable item, and `d` for details.
 
 Select **Discovery recap** on Home for stations first heard in the past week, recently saved tracks, and sourced DJ Notes on newly qualified plays with an accepted recording match. Use Enter to open or play an entry, or `l` to explore related tracks when available.
 
@@ -358,7 +360,7 @@ Radio track entries include the artist, title, and station and use the time the 
 
 - In history, press `/` to find an artist, track, or station. Use `from:YYYY-MM-DD` and `to:YYYY-MM-DD` for inclusive local dates. Press Enter to apply the search. The existing entry-type filter still applies.
 - Press `i`, then `t`, for Listening Trends. Tab switches between 7 and 30 calendar days. Top stations use confirmed tune counts, top artists use qualified radio listens, and discoveries count stations first confirmed in the selected period.
-- Press `e`, then `b`, in Now Playing or `f` in a track’s history details to save it. Open Saved Tracks from Home or with `i`, then `b`. From that list, press `l` for related tracks or `d` to remove a bookmark. Press `f` to find exact artist and title matches in configured local music and Navidrome. For entries saved with a playable source, press Enter to play or `a` to queue.
+- Press `e`, then `b`, in Now Playing or `f` in a track’s history details to save it. Open Saved Tracks from Home or with `i`, then `b`. From that list, press `l` for related tracks or `d` to remove a bookmark. Press `f` to find exact artist and title matches in configured local music, Navidrome, and Jellyfin. For entries saved with a playable source, press Enter to play or `a` to queue.
 
 ### Why This Station?
 

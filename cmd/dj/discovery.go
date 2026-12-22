@@ -133,6 +133,12 @@ func (m model) searchDiscovery() (tea.Model, tea.Cmd) {
 			return discoveryResultsMsg{Request: request, Rows: discoveryMedia(items, query, "Navidrome"), Source: "Navidrome", Err: err}
 		})
 	}
+	if client := m.Jellyfin; client != nil {
+		cmds = append(cmds, func() tea.Msg {
+			items, err := client.Search(ctx, query)
+			return discoveryResultsMsg{Request: request, Rows: discoveryMedia(items, query, "Jellyfin"), Source: "Jellyfin", Err: err}
+		})
+	}
 	if len(m.PodcastSubscriptions) > 0 {
 		feeds := slices.Clone(m.PodcastSubscriptions)
 		cache := m.EpisodeCache

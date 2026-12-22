@@ -126,7 +126,7 @@ func portableItem(item source.MediaItem) source.MediaItem {
 			return source.MediaItem{}
 		}
 		item.Ref.Source.URI, item.Ref.URI = "", ""
-	case source.KindNavidrome, source.KindPodcast, source.KindYouTube:
+	case source.KindNavidrome, source.KindJellyfin, source.KindPodcast, source.KindYouTube:
 		if item.Ref.Source.Kind == source.KindYouTube {
 			if reference, ok := youtube.ParseURL(item.Ref.URI); !ok || reference.Kind != youtube.ReferenceVideo {
 				return source.MediaItem{}

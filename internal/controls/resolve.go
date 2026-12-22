@@ -129,6 +129,8 @@ func Resolve(
 			return ActionOpenPodcasts
 		case "n":
 			return ActionOpenNavidrome
+		case "j":
+			return ActionOpenJellyfin
 		case "q":
 			return ActionOpenMediaQueue
 

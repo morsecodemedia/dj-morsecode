@@ -18,7 +18,7 @@ var credentialField = regexp.MustCompile(`(?i)\b(authorization|api[-_]?key|acces
 
 func safeDiagnostic(text string) string {
 	text = credentialField.ReplaceAllString(text, "$1=[redacted]")
-	for _, key := range []string{"DJ_MORSECODE_NAVIDROME_API_KEY", "LASTFM_API_KEY"} {
+	for _, key := range []string{"DJ_MORSECODE_NAVIDROME_API_KEY", "DJ_MORSECODE_JELLYFIN_PASSWORD", "LASTFM_API_KEY"} {
 		if secret := os.Getenv(key); secret != "" {
 			text = strings.ReplaceAll(text, secret, "[redacted]")
 			text = strings.ReplaceAll(text, url.QueryEscape(secret), "[redacted]")

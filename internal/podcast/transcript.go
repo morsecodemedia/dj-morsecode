@@ -26,7 +26,7 @@ type Transcript struct {
 
 func transcriptPriority(kind string) int {
 	switch kind {
-	case "text/vtt", "application/x-subrip", "application/srt":
+	case "text/vtt", "application/x-subrip", "application/srt", "application/ttml+xml":
 		return 4
 	case "application/json":
 		return 3
@@ -107,6 +107,9 @@ func readTranscriptLink(ctx context.Context, origin string, link source.Transcri
 
 func parseTranscript(data, kind string) (Transcript, error) {
 	content := strings.ReplaceAll(strings.TrimPrefix(data, "\ufeff"), "\r\n", "\n")
+	if kind == "application/ttml+xml" {
+		return parseTTMLTranscript(content)
+	}
 	result := Transcript{Timed: kind != "text/plain"}
 	if kind == "text/html" {
 		var err error

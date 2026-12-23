@@ -104,6 +104,10 @@ func exportState(path string) error {
 	for _, track := range sink.SavedTracks() {
 		addPosition(track.Media)
 		track.Media = portableItem(track.Media)
+		track.Alternates = portableSavedCopies(track.Alternates, portableItem)
+		if !track.Media.Valid() && len(track.Alternates) > 0 {
+			track.Media, track.Alternates = track.Alternates[0], track.Alternates[1:]
+		}
 		state.Saved = append(state.Saved, track)
 	}
 	for _, item := range queue.Upcoming {
@@ -282,6 +286,10 @@ func importState(path string, input io.Reader, out io.Writer) error {
 	}
 	for index, track := range state.Saved {
 		state.Saved[index].Media = restorePortableItem(track.Media, root)
+		state.Saved[index].Alternates = portableSavedCopies(track.Alternates, func(item source.MediaItem) source.MediaItem { return restorePortableItem(item, root) })
+		if !state.Saved[index].Media.Valid() && len(state.Saved[index].Alternates) > 0 {
+			state.Saved[index].Media, state.Saved[index].Alternates = state.Saved[index].Alternates[0], state.Saved[index].Alternates[1:]
+		}
 	}
 	var upcoming []source.MediaItem
 	existingCounts := make(map[string]int)
@@ -480,4 +488,14 @@ func importOPML(path string, input io.Reader, out io.Writer) error {
 		return err
 	}
 	return saveStateJSON(destination, feeds)
+}
+
+func portableSavedCopies(items []source.MediaItem, convert func(source.MediaItem) source.MediaItem) []source.MediaItem {
+	var result []source.MediaItem
+	for _, item := range items {
+		if converted := convert(item); converted.Valid() {
+			result = append(result, converted)
+		}
+	}
+	return result
 }

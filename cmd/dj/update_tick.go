@@ -31,6 +31,11 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 	}
 	snapshot := msg.Snapshot
 	m.LastPlayback = snapshot
+	if next, stopped := m.checkSleepTimer(snapshot, now); stopped {
+		return next, tick()
+	} else {
+		m = next
+	}
 	var setChanged bool
 	m, setChanged = m.advanceDJSet(now)
 	if setChanged {

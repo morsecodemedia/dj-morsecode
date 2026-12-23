@@ -251,7 +251,11 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 		return m, false
 	}
 	fromQueue, pending := m.PlayingFromQueue, m.PendingEntryID == end.RootID
+	bookmark := m.SavedTrackPlayback
 	m = m.clearLoadedPlayback()
+	if bookmark != nil && (end.Reason == "error" || end.Reason == "eof" && pending && !end.Played) {
+		return m.offerSavedAlternates(bookmark), true
+	}
 	if fromQueue && (end.Reason == "error" || end.Reason == "eof" && pending && !end.Played) {
 		if !m.recordSkippedMedia(m.MediaQueue, item, "Playback failed to produce audio.") {
 			return m, true
@@ -265,7 +269,12 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 				m.setEpisodeStatus(item, episodeFinished)
 			}
 		}
-		m = m.playNextQueuedMedia()
+		if m.SleepTimer.RootID == end.RootID {
+			m.SleepTimer = sleepTimer{Open: m.SleepTimer.Open}
+			m.PlaybackStatus = "Sleep timer stopped playback."
+		} else {
+			m = m.playNextQueuedMedia()
+		}
 	case "error":
 		if len(m.MediaQueue) == 0 {
 			m.PlaybackStatus = "Could not play " + item.Ref.Name + "."

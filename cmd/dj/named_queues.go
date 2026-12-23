@@ -30,6 +30,7 @@ type namedQueueView struct {
 	Index, Offset      int
 	Queues             []namedQueue
 	Reviewed           []source.MediaItem
+	Draft              []source.MediaItem
 	Rows               []string
 }
 
@@ -165,7 +166,9 @@ func (m model) reviewNamedQueue(queue namedQueue) ([]source.MediaItem, []string)
 func (m model) updateNamedQueues(key tea.KeyMsg) model {
 	v := &m.NamedQueues
 	if key.String() == "esc" {
-		if v.Mode != "browse" && v.Mode != "name" {
+		if v.Mode == "edit-review" {
+			v.Mode = "edit"
+		} else if v.Mode != "browse" && v.Mode != "name" {
 			v.Mode, v.Status = "browse", ""
 		} else {
 			*v = namedQueueView{}
@@ -217,17 +220,21 @@ func (m model) updateNamedQueues(key tea.KeyMsg) model {
 			*v = namedQueueView{}
 			m.PlaybackStatus = "Saved queue " + queue.Name + "."
 		}
+	case "edit", "edit-review":
+		return m.updateNamedQueueContents(key.String())
 	case "browse":
 		queues := v.filtered()
 		switch key.String() {
 		case "/":
 			v.Mode, v.Name, v.Status = "search", v.Query, ""
-		case "r", "d":
+		case "r", "d", "e":
 			if len(queues) > 0 {
 				v.Target, v.Name, v.Status = queues[v.Index], queues[v.Index].Name, ""
 				v.Mode = "rename"
 				if key.String() == "d" {
 					v.Mode = "delete"
+				} else if key.String() == "e" {
+					v.Mode, v.Offset, v.Draft = "edit", 0, slices.Clone(v.Target.Items)
 				}
 			}
 		case "up", "k":
@@ -291,8 +298,10 @@ func (m model) renderNamedQueues() string {
 	case "name":
 		title, footer = "SAVE QUEUE", "enter save • esc cancel"
 		rows = append(rows, v.Name+"▏")
+	case "edit", "edit-review":
+		return m.renderNamedQueueContents()
 	case "browse":
-		footer = "/ search • r rename • d delete • " + footer
+		footer = "/ search • e edit • r rename • d delete • " + footer
 		queues := v.filtered()
 		if len(queues) == 0 {
 			rows = append(rows, "No named queues.")

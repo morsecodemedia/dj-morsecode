@@ -9,6 +9,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/library"
+	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
+	"github.com/morsecodemedia/dj-morsecode/internal/music"
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
 	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
@@ -16,6 +18,7 @@ import (
 
 type localLyricImport struct {
 	Mode, Track, Input, Path, Status string
+	Scope                            string
 	Offset                           int
 	Draft                            library.LyricOverride
 }
@@ -49,12 +52,13 @@ func (m model) openLocalLyricImport() model {
 	if m.LastTrack == "" || m.Song.Artist == "" || m.Song.Title == "" {
 		return m
 	}
-	path, err := library.LyricOverridePath(m.Song.Artist, m.Song.Title)
+	identity := m.localLyricIdentity()
+	path, err := identity.Path()
 	if err != nil {
 		m.PlaybackStatus = err.Error()
 		return m
 	}
-	m.LocalLyric = localLyricImport{Mode: "path", Track: m.LastTrack, Path: path}
+	m.LocalLyric = localLyricImport{Mode: "path", Track: m.LastTrack, Path: path, Scope: identity.Scope()}
 	return m
 }
 
@@ -68,8 +72,8 @@ func (m model) updateLocalLyricImport(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "path":
 		switch key.String() {
 		case "ctrl+r":
-			if _, err := os.Stat(v.Path); err == nil {
-				v.Mode = "remove"
+			if path := m.effectiveImportedLyricPath(); path != "" {
+				v.Path, v.Mode = path, "remove"
 			} else {
 				v.Status = "No imported override for this track."
 			}
@@ -115,7 +119,7 @@ func (m model) updateLocalLyricImport(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			*v = localLyricImport{}
-			if song, ok := library.LoadUserLyrics(m.Song.Artist, m.Song.Title); ok {
+			if song, ok := m.loadLocalLyrics(); ok {
 				m.Song.Lyrics, m.Song.Timeline, m.LyricsState = song.Lyrics, song.Timeline, lyricsUser
 				m.CurrentCue = player.CurrentCue(m.Song.Timeline, m.playbackPosition())
 				return m, nil
@@ -129,7 +133,7 @@ func (m model) updateLocalLyricImport(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m model) renderLocalLyricImport() string {
 	v := m.LocalLyric
-	rows := []string{m.Song.Artist + " — " + m.Song.Title}
+	rows := []string{m.Song.Artist + " — " + m.Song.Title, v.Scope}
 	footer := "enter preview • ctrl+r remove override • esc back"
 	switch v.Mode {
 	case "path":
@@ -159,4 +163,46 @@ func (m model) renderLocalLyricImport() string {
 		rows = append(rows, v.Status)
 	}
 	return ui.RenderWrappedControls("IMPORT LOCAL LYRICS", rows, m.Width, footer)
+}
+
+func (m model) localLyricIdentity() library.LyricIdentity {
+	id := library.LyricIdentity{Artist: m.Song.Artist, Title: m.Song.Title, Album: m.Song.Album, Duration: m.Song.Duration}
+	if m.EnrichmentStatus == metadata.MatchAccepted {
+		id.RecordingID = musicBrainzRecordingID(m.EnrichmentMatch.Track)
+	}
+	return id
+}
+
+func (m model) loadLocalLyrics() (music.Song, bool) {
+	id := m.localLyricIdentity()
+	if song, ok := id.Load(); ok {
+		return song, true
+	}
+	if id.RecordingID != "" {
+		id.RecordingID = ""
+		if song, ok := id.Load(); ok {
+			return song, true
+		}
+	}
+	return library.LoadUserLyrics(id.Artist, id.Title)
+}
+
+func (m model) effectiveImportedLyricPath() string {
+	id := m.localLyricIdentity()
+	candidates := []library.LyricIdentity{id}
+	if id.RecordingID != "" {
+		id.RecordingID = ""
+		candidates = append(candidates, id)
+	}
+	if id.Album != "" || id.Duration > 0 {
+		id.Album, id.Duration = "", 0
+		candidates = append(candidates, id)
+	}
+	for _, candidate := range candidates {
+		if _, ok := candidate.Load(); ok {
+			path, _ := candidate.Path()
+			return path
+		}
+	}
+	return ""
 }

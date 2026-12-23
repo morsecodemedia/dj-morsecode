@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/morsecodemedia/dj-morsecode/internal/remote"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -10,6 +10,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/youtube"
 )
@@ -46,6 +47,9 @@ func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
 	if item.Ref.Source.Kind == source.KindLocal {
 		return (library.MediaCatalog{Directory: m.MusicDirectory}).PlaybackPath(item)
 	}
+	if path, _ := localPodcastEpisode(item); path != "" {
+		return path, nil
+	}
 	_, err := remote.URL(item.Ref.URI, nil)
 	return item.Ref.URI, err
 }
@@ -61,7 +65,8 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 		return m, false
 	}
 	m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
-	if item.Ref.Source.Kind == source.KindJellyfin || item.Ref.Source.Kind == source.KindPodcast {
+	local := item.Ref.Source.Kind == source.KindLocal || item.Ref.Source.Kind == source.KindPodcast && filepath.IsAbs(address)
+	if item.Ref.Source.Kind == source.KindJellyfin || item.Ref.Source.Kind == source.KindPodcast && !local {
 		if item.Ref.Source.Kind == source.KindJellyfin {
 			address, err = m.Jellyfin.PlaybackURL(item)
 		} else {
@@ -115,6 +120,7 @@ func (m model) clearLoadedPlayback() model {
 	m.resetRadioListening()
 	m.CurrentStationID = ""
 	m.SourceMedia = source.MediaItem{}
+	m.SavedTrackPlayback = nil
 	m.PlayingFromQueue = false
 	m.PendingMediaOffset = 0
 	m.MediaProgressAt = time.Time{}
@@ -153,7 +159,7 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 			m.SourceMedia = m.PendingMedia
 			m.PlaybackStatus = ""
 			if m.CurrentStationID != "" {
-				m = m.recordEndpoint(m.CurrentStationID, m.StationEndpoint, "playing")
+				m = m.recordEndpoint(m.CurrentStationID, m.StationEndpoint, "playing").recordSetVisit()
 				if !m.RecoveringStation {
 					if m.PendingNavigation != nil {
 						m.StationHistory = *m.PendingNavigation
@@ -214,6 +220,9 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 				}
 			}
 			next := m.stationPlaybackFailed(failed, m.RecoveringStation)
+			if m.SavedTrackPlayback != nil {
+				return next.offerSavedAlternates(m.SavedTrackPlayback), false
+			}
 			if m.PendingMedia.Valid() && len(next.MediaQueue) > 0 {
 				next = next.playNextQueuedMedia()
 			}

@@ -39,7 +39,7 @@ func (m model) keyHelpRows() []string {
 		}
 		return append(rows, "f   Toggle favorite", "d   Hide station", "Esc   Back")
 	default:
-		return []string{"↑/↓ or j/k   Move", "Enter   Select", "t   Tune menu", "c   Playback menu", "e   Explore menu", "i   Info menu", "Esc   Back"}
+		return []string{"↑/↓ or j/k   Move", "Enter   Select", "Ctrl+K   Command palette", "Ctrl+T   Sleep timer", "t   Tune menu", "c   Playback menu", "e   Explore menu", "i   Info menu", "Esc   Back"}
 	}
 }
 

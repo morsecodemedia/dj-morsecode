@@ -42,7 +42,14 @@ func LoadCatalog(path string, builtins []Station) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.original = data
+	return decodeCatalog(path, builtins, data)
+}
+
+func decodeCatalog(path string, builtins []Station, data []byte) (*Catalog, error) {
+	c := &Catalog{path: path, stations: slices.Clone(builtins), original: data}
+	if len(data) == 0 {
+		return c, nil
+	}
 	if err := json.Unmarshal(data, &c.overrides); err != nil {
 		return nil, fmt.Errorf("read station catalog %s: %w", path, err)
 	}
@@ -64,6 +71,7 @@ func LoadCatalog(path string, builtins []Station) (*Catalog, error) {
 		if index >= 0 {
 			station = c.stations[index]
 			station.Tags = slices.Clone(station.Tags)
+			station.Aliases = slices.Clone(station.Aliases)
 			station.Moods = slices.Clone(station.Moods)
 			station.Contexts = slices.Clone(station.Contexts)
 			station.BackupURLs = slices.Clone(station.BackupURLs)
@@ -95,7 +103,13 @@ func LoadCatalog(path string, builtins []Station) (*Catalog, error) {
 }
 
 func (c *Catalog) Stations() []Station {
-	return slices.Clone(c.stations)
+	aliases := make(map[string]bool)
+	for _, station := range c.stations {
+		for _, id := range station.Aliases {
+			aliases[id] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(c.stations), func(station Station) bool { return aliases[station.ID] })
 }
 
 func (c *Catalog) Path() string {
@@ -115,6 +129,11 @@ func ParseStreamURL(value string) (*url.URL, error) {
 func ValidateStation(station Station) error {
 	if !catalogID.MatchString(station.ID) {
 		return fmt.Errorf("invalid station ID %q", station.ID)
+	}
+	for _, alias := range station.Aliases {
+		if alias == station.ID || !catalogID.MatchString(alias) {
+			return fmt.Errorf("invalid alias %q for station %q", alias, station.ID)
+		}
 	}
 	if strings.TrimSpace(station.Name) == "" || strings.ContainsFunc(station.Name, unicode.IsControl) {
 		return fmt.Errorf("station %q needs a name", station.ID)
@@ -362,6 +381,11 @@ func (c *Catalog) RefreshFeed(origin string, upserts []Station, removals []strin
 }
 
 func (c *Catalog) saveRecords(records []json.RawMessage) error {
+	unlock, err := lockCatalog(c.path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	current, err := os.ReadFile(c.path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -374,7 +398,24 @@ func (c *Catalog) saveRecords(records []json.RawMessage) error {
 		return err
 	}
 	data = append(data, '\n')
-	dir := filepath.Dir(c.path)
+	if !bytes.Equal(current, data) {
+		undo, err := json.Marshal(catalogUndo{Before: current, After: data})
+		if err != nil {
+			return err
+		}
+		if err := writeCatalogFile(c.path+".undo", undo); err != nil {
+			return err
+		}
+		if err := writeCatalogFile(c.path, data); err != nil {
+			return err
+		}
+	}
+	c.original, c.overrides = data, records
+	return nil
+}
+
+func writeCatalogFile(path string, data []byte) error {
+	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -390,10 +431,5 @@ func (c *Catalog) saveRecords(records []json.RawMessage) error {
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), c.path); err != nil {
-		return err
-	}
-	c.original = data
-	c.overrides = records
-	return nil
+	return os.Rename(tmp.Name(), path)
 }

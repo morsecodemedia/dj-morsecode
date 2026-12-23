@@ -22,6 +22,7 @@ const (
 	ActionVolumeDown
 
 	ActionOpenStations
+	ActionStationCollections
 	ActionOpenSpokenStations
 	ActionOpenGenres
 	ActionOpenMoods
@@ -62,6 +63,8 @@ const (
 	ActionOpenJellyfin
 	ActionSeekBack
 	ActionSeekForward
+	ActionProviderDiagnostics
+	ActionContinueListening
 	ActionOpenPodcasts
 	ActionStationDirectory
 	ActionImportStationFeed

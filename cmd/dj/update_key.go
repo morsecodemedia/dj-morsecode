@@ -14,6 +14,20 @@ func (m model) updateKey(
 ) (tea.Model, tea.Cmd) {
 
 	key := msg.String()
+	if m.Palette.Open {
+		return m.updatePalette(msg)
+	}
+	if m.SleepTimer.Open {
+		return m.updateSleepTimer(key, time.Now()), nil
+	}
+	if key == "ctrl+t" {
+		m.SleepTimer.Open = true
+		m.SleepTimer.Index = 0
+		return m, nil
+	}
+	if m.StationCollections.Open {
+		return m.updateStationCollections(msg), nil
+	}
 	if m.Editor.Catalog != nil {
 		if m.Editor.Classification.Open || key == "r" && !m.Editor.Compare && !m.Editor.Review && m.Editor.Field == "" {
 			return m.updateStationClassification(key)
@@ -34,6 +48,12 @@ func (m model) updateKey(
 	}
 	if m.MusicLinks.Open {
 		return m.updateMusicLinks(msg)
+	}
+	if m.ProviderDiagnostics.Open {
+		return m.updateProviderDiagnostics(key)
+	}
+	if m.DJSetRecaps.Open {
+		return m.updateSetRecaps(key), nil
 	}
 	if m.DJSet.Open {
 		return m.updateDJSetView(msg), nil
@@ -58,6 +78,9 @@ func (m model) updateKey(
 			return m.loadTranscriptVersion((m.Transcript.Version + 1) % m.Transcript.Versions)
 		}
 		return m.updateTranscriptKey(msg), nil
+	}
+	if m.ContinueListening.Open {
+		return m.updateContinueListening(msg.String()), nil
 	}
 	if m.Podcasts.Open {
 		return m.updatePodcasts(msg)
@@ -327,6 +350,9 @@ func (m model) updateKey(
 	}
 
 	if m.ListeningHistoryOpen {
+		if m.HistoryPrivacy.Open {
+			return m.updateHistoryPrivacy(msg), nil
+		}
 		if m.HistoryExport.Open {
 			return m.updateHistoryExport(msg), nil
 		}
@@ -335,6 +361,8 @@ func (m model) updateKey(
 		}
 
 		switch key {
+		case "p":
+			m = m.openHistoryPrivacy()
 		case "x":
 			m = m.openHistoryExport()
 		case "/":
@@ -507,6 +535,9 @@ func (m model) updateKey(
 
 	}
 
+	if key == "ctrl+k" {
+		return m.openPalette(), nil
+	}
 	action := controls.Resolve(
 		m.CommandMode,
 		key,

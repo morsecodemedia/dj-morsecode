@@ -142,6 +142,7 @@ func readMusicLinks(dir string) ([]musicLink, error) {
 }
 
 type musicLinksView struct {
+	Groups                 musicLinkGroupView
 	Batch                  musicLinkBatch
 	Open, ContextSearch    bool
 	Index                  int
@@ -268,6 +269,9 @@ func openInBrowser(address string) error {
 
 func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	v := &m.MusicLinks
+	if v.Groups.Mode != "" {
+		return m.updateMusicLinkGroups(key)
+	}
 	if v.Batch.Open {
 		return m.updateMusicLinkBatch(key), nil
 	}
@@ -344,6 +348,10 @@ func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		v.Provider, v.Index = (v.Provider+1)%len(musicLinkProviders), 0
 	case "f":
 		v.Kind, v.Index = (v.Kind+1)%len(musicLinkKinds), 0
+	case "g":
+		if v.Dir != "" {
+			return m.openMusicLinkGroups(), nil
+		}
 	case "b":
 		if v.Dir != "" {
 			v.Batch = musicLinkBatch{Open: true}
@@ -383,6 +391,9 @@ func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m model) renderMusicLinks() string {
 	v := m.MusicLinks
+	if v.Groups.Mode != "" {
+		return m.renderMusicLinkGroups()
+	}
 	if v.Batch.Open {
 		return m.renderMusicLinkBatch()
 	}
@@ -403,7 +414,7 @@ func (m model) renderMusicLinks() string {
 		rows = append(rows, prompt, v.Input+"▏")
 	} else {
 		links := v.filtered()
-		footer = "/ filter • tab provider • f type • w web search • a add • b import • esc back"
+		footer = "/ filter • tab provider • f type • w web search • a add • b import • g collections • esc back"
 		header := musicLinkProviders[v.Provider] + " · " + musicLinkKinds[v.Kind]
 		if v.Query != "" {
 			header += " · " + v.Query

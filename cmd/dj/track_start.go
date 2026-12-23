@@ -5,7 +5,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
 )
@@ -78,7 +77,7 @@ func (m model) startTrack(
 		enrichmentItem,
 	)
 
-	song, ok := library.LoadUserLyrics(track.Artist, track.Title)
+	song, ok := m.loadLocalLyrics()
 	if ok {
 		m.Song.Lyrics = song.Lyrics
 		m.Song.Timeline = song.Timeline

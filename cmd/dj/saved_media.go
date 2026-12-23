@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,9 +64,16 @@ func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd)
 }
 
 func (m model) attachSavedMedia(item source.MediaItem) model {
+	return m.setSavedCopy(item, false)
+}
+
+func (m model) setSavedCopy(item source.MediaItem, primary bool) model {
 	p := &m.LibraryPicker
-	track := p.MatchedTrack
-	if !p.Matches || m.ObservationHistory == nil || !m.ObservationHistory.IsTrackSaved(track.Artist, track.Title) {
+	if !p.Matches || m.ObservationHistory == nil {
+		return m
+	}
+	track, ok := m.ObservationHistory.SavedTrack(p.MatchedTrack.Artist, p.MatchedTrack.Title)
+	if !ok {
 		p.Status = "The original bookmark is unavailable."
 		return m
 	}
@@ -73,7 +81,20 @@ func (m model) attachSavedMedia(item source.MediaItem) model {
 		p.Status = safeDiagnostic(err.Error())
 		return m
 	}
-	track.Media = item
+	switch {
+	case primary && item != track.Media:
+		track.Alternates = slices.DeleteFunc(track.Alternates, func(candidate source.MediaItem) bool { return progressKey(candidate) == progressKey(item) })
+		if track.Media.Valid() {
+			track.Alternates = append([]source.MediaItem{track.Media}, track.Alternates...)
+		}
+		track.Media = item
+	case !track.Media.Valid():
+		track.Media = item
+	default:
+		if progressKey(item) != progressKey(track.Media) && !slices.ContainsFunc(track.Alternates, func(candidate source.MediaItem) bool { return progressKey(candidate) == progressKey(item) }) {
+			track.Alternates = append(track.Alternates, item)
+		}
+	}
 	if err := m.ObservationHistory.SaveTrack(track); err != nil {
 		p.Status = err.Error()
 		return m
@@ -81,4 +102,40 @@ func (m model) attachSavedMedia(item source.MediaItem) model {
 	m.PlaybackStatus = "Attached playable copy from " + string(item.Ref.Source.Kind) + "."
 	m.LibraryPicker.Open, m.LibraryPicker.Matches = false, false
 	return m
+}
+
+func (m model) openSavedCopies(track observation.SavedTrack) model {
+	var items []source.MediaItem
+	if track.Media.Valid() {
+		items = append(items, track.Media)
+	}
+	items = append(items, track.Alternates...)
+	if len(items) == 0 {
+		m.PlaybackStatus = "Find a playable copy first."
+		return m
+	}
+	m.LibraryPicker = libraryPicker{Open: true, Matches: true, MatchedTrack: track, Items: items, Status: "First item is the primary copy."}
+	return m
+}
+
+func (m model) removeSavedAlternate(item source.MediaItem) model {
+	p := &m.LibraryPicker
+	if !p.Matches || m.ObservationHistory == nil {
+		return m
+	}
+	track, ok := m.ObservationHistory.SavedTrack(p.MatchedTrack.Artist, p.MatchedTrack.Title)
+	if !ok {
+		return m
+	}
+	prior := len(track.Alternates)
+	track.Alternates = slices.DeleteFunc(track.Alternates, func(candidate source.MediaItem) bool { return progressKey(candidate) == progressKey(item) })
+	if prior == len(track.Alternates) {
+		p.Status = "Choose a saved alternate to remove."
+		return m
+	}
+	if err := m.ObservationHistory.SaveTrack(track); err != nil {
+		p.Status = err.Error()
+		return m
+	}
+	return m.openSavedCopies(track)
 }

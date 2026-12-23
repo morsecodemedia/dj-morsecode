@@ -21,6 +21,7 @@ type djSetProgress struct {
 	Duration, Elapsed       time.Duration
 	Phase                   int
 	Stages                  [3]int
+	Visits                  []setVisit
 }
 
 func (p djSetProgress) valid() bool {
@@ -44,7 +45,7 @@ func openDJSetProgress() (string, djSetProgress, error) {
 		return path, djSetProgress{}, err
 	}
 	defer file.Close()
-	data, err := remote.ReadLimit(file, 8<<10)
+	data, err := remote.ReadLimit(file, 64<<10)
 	if err != nil {
 		return path, djSetProgress{}, err
 	}
@@ -78,7 +79,7 @@ func (m model) saveDJSetProgress(now time.Time, force bool) model {
 	if id == "" {
 		id = m.SavedDJSetProgress.StationID
 	}
-	progress := djSetProgress{VibeID: set.Intent.ID, Name: set.Name, StationID: id, Duration: duration, Elapsed: elapsed, Phase: set.Phase}
+	progress := djSetProgress{VibeID: set.Intent.ID, Name: set.Name, StationID: id, Duration: duration, Elapsed: elapsed, Phase: set.Phase, Visits: set.Visits}
 	for i := range progress.Stages {
 		progress.Stages[i] = set.target(i)
 	}
@@ -106,7 +107,7 @@ func (m model) clearDJSetProgress() model {
 
 func (m model) cancelActiveDJSet() model {
 	if m.DJSet.active() {
-		m = m.clearDJSetProgress()
+		m = m.finishSetRecap(false).clearDJSetProgress()
 		m.DJSet = djSet{}
 	}
 	return m
@@ -120,7 +121,7 @@ func (m model) resumeDJSet(now time.Time) model {
 	}
 	vibe := slices.IndexFunc(radio.Presets, func(p radio.Preset) bool { return p.ID == saved.VibeID })
 	set := djSet{Vibe: vibe, Duration: slices.Index(setDurations, saved.Duration), Phase: saved.Phase,
-		Stages: saved.Stages, Name: saved.Name, Intent: radio.VibeIntent(radio.Presets[vibe])}
+		Stages: saved.Stages, Visits: saved.Visits, Name: saved.Name, Intent: radio.VibeIntent(radio.Presets[vibe])}
 	m.DJSet = set
 	m.FailedStationIDs = nil
 	preferred, ok := radio.Find(saved.StationID)

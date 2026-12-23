@@ -56,7 +56,7 @@ func (c *Catalog) MergeStations(upserts []Station) error {
 	for _, station := range upserts {
 		// Explicit zero values let a full snapshot clear fields inherited from a built-in station.
 		record := map[string]any{
-			"id": station.ID, "name": station.Name, "stream_url": station.StreamURL,
+			"aliases": station.Aliases, "id": station.ID, "name": station.Name, "stream_url": station.StreamURL,
 			"homepage": station.Homepage, "genre": station.Genre, "tags": station.Tags,
 			"moods": station.Moods, "contexts": station.Contexts, "energy": station.Energy,
 			"backup_urls": station.BackupURLs, "endpoint_metadata": station.EndpointMetadata,

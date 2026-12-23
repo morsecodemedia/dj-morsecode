@@ -19,6 +19,7 @@ type djSet struct {
 	Stages                [3]int
 	Naming, Browsing      bool
 	Name                  string
+	Visits                []setVisit
 	Saved                 []savedDJSet
 	SavedIndex            int
 }
@@ -80,21 +81,25 @@ func (m model) updateDJSetKey(key string) model {
 	case "right", "l":
 		set.Duration = min(set.Duration+1, len(setDurations)-1)
 	case "enter":
-		set.Intent = radio.VibeIntent(radio.Presets[set.Vibe])
-		set.Phase = 0
-		m.FailedStationIDs = nil
-		station, reasons, ok := m.chooseSetStation(m.automaticExclusions())
+		candidate := *set
+		candidate.Intent = radio.VibeIntent(radio.Presets[set.Vibe])
+		candidate.Started, candidate.Visits, candidate.Phase = time.Time{}, nil, 0
+		preview := m
+		preview.DJSet, preview.FailedStationIDs = candidate, nil
+		station, reasons, ok := preview.chooseSetStation(preview.automaticExclusions())
 		if !ok {
 			m.PlaybackStatus = "No station fits this set."
 			return m
 		}
 		next, started := m.loadStation(station)
 		if started {
-			next.ActiveIntent = set.Intent
-			next.DJSet.Open = false
-			next.DJSet.Started = time.Now()
+			next = next.cancelActiveDJSet()
+			next.ActiveIntent = candidate.Intent
+			candidate.Open, candidate.Started = false, time.Now()
+			next.DJSet = candidate
+			next.FailedStationIDs = nil
 			next.StationReasons = reasons
-			next = next.saveDJSetProgress(next.DJSet.Started, true)
+			next = next.saveDJSetProgress(candidate.Started, true)
 		}
 		m = next
 	}
@@ -118,8 +123,8 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 				return m, true
 			}
 		}
-		m = m.clearLoadedPlayback()
-		m = m.cancelActiveDJSet()
+		m = m.clearLoadedPlayback().finishSetRecap(true).clearDJSetProgress()
+		m.DJSet = djSet{}
 		m.ActiveIntent = radio.Intent{}
 		m.LastPlayback = playbackSnapshot{IsIdle: true}
 		m.PlaybackStatus = "DJ Set complete."
@@ -156,5 +161,5 @@ func (m model) renderDJSet() string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	return ui.RenderWrappedControls("DJ SET", rows, m.Width, "↑/↓ vibe • ←/→ duration • 1/2/3 energy • s name & save • b saved sets • enter start • esc back")
+	return ui.RenderWrappedControls("DJ SET", rows, m.Width, "↑/↓ vibe • ←/→ duration • 1/2/3 energy • s name & save • b saved sets • r recaps • enter start • esc back")
 }

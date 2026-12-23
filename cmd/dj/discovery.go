@@ -156,11 +156,22 @@ func (m model) searchDiscovery() (tea.Model, tea.Cmd) {
 		view.Sources = append(view.Sources, discoverySourceState{Name: "History", Count: hits})
 	}
 	var cmds []tea.Cmd
+	var localIndex map[string]cachedLocalTrack
+	if m.MusicDirectory != "" && view.includes("Local music") {
+		localIndex = loadLocalIndex(localIndexPath())
+	}
 	for _, name := range m.discoveryProviderNames() {
 		if !view.includes(name) {
 			continue
 		}
 		state := discoverySourceState{Name: name}
+		if name == "Local music" {
+			cached := cachedLocalItems(m.MusicDirectory, localIndex)
+			slices.SortFunc(cached, func(a, b source.MediaItem) int { return strings.Compare(a.Ref.ID, b.Ref.ID) })
+			results := discoveryMedia(cached, query, "Local")
+			state.Count = len(results)
+			view.Rows = append(view.Rows, results...)
+		}
 		if name == "Podcasts" {
 			cached, missing := m.discoveryPodcastItems()
 			results := discoveryMedia(cached, query, "Podcast")
@@ -256,6 +267,15 @@ func (m model) updateDiscoveryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		row := v.Rows[v.Index]
+		if m.NamedQueues.Mode == "edit" && key == "enter" {
+			if row.Media.Valid() {
+				m.NamedQueues.Draft = append(m.NamedQueues.Draft, row.Media)
+				m.NamedQueues.Offset = len(m.NamedQueues.Draft) - 1
+				return m.closeQueueItemSearch(), nil
+			}
+			v.Status = "Choose a playable media result."
+			return m, nil
+		}
 		if row.AppleMusicURL != "" {
 			switch key {
 			case "enter":
@@ -299,6 +319,12 @@ func (m model) updateDiscoveryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if key == "a" && row.Media.Valid() {
+			if m.NamedQueues.Mode == "edit" {
+				m.NamedQueues.Draft = append(m.NamedQueues.Draft, row.Media)
+				m.NamedQueues.Offset = len(m.NamedQueues.Draft) - 1
+				m = m.closeQueueItemSearch()
+				return m, nil
+			}
 			m = m.enqueueMedia(row.Media)
 			m.Discovery.Status = m.PlaybackStatus
 		}

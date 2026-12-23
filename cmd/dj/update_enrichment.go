@@ -26,6 +26,10 @@ func (m model) updateEnrichment(
 	}
 
 	m.EnrichmentMatch = msg.Match
+	if song, ok := m.loadLocalLyrics(); ok {
+		m.Song.Lyrics, m.Song.Timeline, m.LyricsState = song.Lyrics, song.Timeline, lyricsUser
+		m.CurrentCue = 0
+	}
 	if id := musicBrainzRecordingID(msg.Match.Track); id != "" {
 		if note, err := loadPersonalDJNote(id); err == nil && note.Text != "" {
 			m.PersonalTrackNote = note

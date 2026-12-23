@@ -16,6 +16,7 @@ import (
 type ListeningSink struct {
 	SessionID       string
 	HistoryRevision uint64
+	Paused          bool
 	*MemorySink
 
 	path          string
@@ -57,34 +58,60 @@ func openListeningSink(path string) *ListeningSink {
 	}
 	defer file.Close()
 
-	reader := bufio.NewReader(file)
+	if !sink.restoreCheckpoint(file) {
+		sink.readJournal(file)
+	}
+	return sink
+}
+
+func (sink *ListeningSink) readJournal(file *os.File) {
+	reader := bufio.NewReaderSize(file, 128<<10)
 	for {
-		line, err := reader.ReadBytes('\n')
+		line, err := reader.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			// Keep support for large records written by older versions.
+			start := append([]byte(nil), line...)
+			line, err = reader.ReadBytes('\n')
+			line = append(start, line...)
+		}
 		if len(bytes.TrimSpace(line)) > 0 {
-			var record listeningRecord
-			if decodeErr := json.Unmarshal(line, &record); decodeErr != nil {
+			record, valid := decodeListeningRecord(line)
+			if !valid {
 				sink.err = errors.New("skipped unreadable listening history data")
-			} else if record.Station != nil && isTuneOutcome(record.Station.Kind) {
-				sink.previous.RecordStation(*record.Station)
-			} else if record.Endpoint != nil {
-				sink.applyEndpoint(*record.Endpoint)
-			} else if record.Media != nil {
-				sink.previous.RecordMedia(*record.Media)
-			} else if record.SavedTrack != nil {
-				sink.applySavedTrack(*record.SavedTrack)
-			} else if record.IntentChoice != nil {
-				sink.intentChoices = append(sink.intentChoices, *record.IntentChoice)
-			} else if record.Track != nil {
-				sink.tracks = append(sink.tracks, *record.Track)
+			} else {
+				sink.addPersisted(record)
 			}
 		}
 		if errors.Is(err, io.EOF) {
-			return sink
+			return
 		}
 		if err != nil {
 			sink.err = fmt.Errorf("read listening history: %w", err)
-			return sink
+			return
 		}
+	}
+}
+
+func decodeListeningRecord(line []byte) (listeningRecord, bool) {
+	var record listeningRecord
+	err := json.Unmarshal(line, &record)
+	return record, err == nil
+}
+
+func (s *ListeningSink) addPersisted(record listeningRecord) {
+	switch {
+	case record.Station != nil && isTuneOutcome(record.Station.Kind):
+		s.previous.stations = append(s.previous.stations, *record.Station)
+	case record.Endpoint != nil:
+		s.applyEndpoint(*record.Endpoint)
+	case record.Media != nil:
+		s.previous.media = append(s.previous.media, *record.Media)
+	case record.SavedTrack != nil:
+		s.applySavedTrack(*record.SavedTrack)
+	case record.IntentChoice != nil:
+		s.intentChoices = append(s.intentChoices, *record.IntentChoice)
+	case record.Track != nil:
+		s.tracks = append(s.tracks, *record.Track)
 	}
 }
 
@@ -113,6 +140,9 @@ func isTuneOutcome(kind StationKind) bool {
 }
 
 func (s *ListeningSink) RecordRadioListen(event RadioTrackListen) error {
+	if s.Paused {
+		return nil
+	}
 	s.HistoryRevision++
 	event.SessionID = s.SessionID
 	s.tracks = append(s.tracks, event)
@@ -125,6 +155,9 @@ func (s *ListeningSink) Err() error {
 
 func (s *ListeningSink) RecordStation(event StationObservation) error {
 	if event.Kind == StationTuneConfirmed {
+		if s.Paused {
+			return nil
+		}
 		s.HistoryRevision++
 	}
 	event.SessionID = s.SessionID
@@ -136,6 +169,9 @@ func (s *ListeningSink) RecordStation(event StationObservation) error {
 }
 
 func (s *ListeningSink) RecordMedia(event MediaObservation) error {
+	if s.Paused {
+		return nil
+	}
 	s.HistoryRevision++
 	event.SessionID = s.SessionID
 	s.MemorySink.RecordMedia(event)
@@ -161,6 +197,11 @@ func appendListeningRecord(path string, record listeningRecord) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+	unlock, err := lockJournal(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return err

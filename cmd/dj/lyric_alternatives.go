@@ -122,7 +122,12 @@ func (m model) updateLyricPickerKey(key string) model {
 
 func (m model) renderLyricPicker() string {
 	p := m.LyricPicker
-	count := max(1, m.infoListRows()-1)
+	const footer = "enter use lyrics • ↑/↓ move • esc back"
+	reserved := 0
+	if p.Status != "" {
+		reserved++
+	}
+	count := m.visibleListRows(footer, reserved)
 	start := min(max(0, p.Index-count/2), max(0, len(p.Items)-count))
 	var rows []string
 	for i, item := range p.Items[start:min(len(p.Items), start+count)] {
@@ -135,5 +140,5 @@ func (m model) renderLyricPicker() string {
 	if p.Status != "" {
 		rows = append(rows, p.Status)
 	}
-	return ui.RenderWrappedControls("ALTERNATE LYRICS", rows, m.Width, "enter use lyrics • ↑/↓ move • esc back")
+	return ui.RenderWrappedControls("ALTERNATE LYRICS", rows, m.Width, footer)
 }

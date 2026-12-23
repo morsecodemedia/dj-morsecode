@@ -36,7 +36,10 @@ type portableState struct {
 	Saved             []observation.SavedTrack
 	Upcoming          []source.MediaItem
 	Positions         []portablePosition
-	MusicLinks        []musicLink `json:",omitempty"`
+	MusicLinks        []musicLink  `json:",omitempty"`
+	HiddenStations    []string     `json:",omitempty"`
+	ReducedStations   []string     `json:",omitempty"`
+	DJSets            []savedDJSet `json:",omitempty"`
 }
 
 func stateFile(path string) (*os.File, error) {
@@ -72,6 +75,9 @@ func exportState(path string) error {
 	}
 	state.MusicLinks, err = readMusicLinks(dir)
 	if err != nil {
+		return err
+	}
+	if err := exportListeningPreferences(&state); err != nil {
 		return err
 	}
 	slices.Sort(state.Favorites)
@@ -135,6 +141,7 @@ func portableItem(item source.MediaItem) source.MediaItem {
 			return source.MediaItem{}
 		}
 		item.Ref.Source.URI, item.Ref.URI = "", ""
+		clear(item.TranscriptAlternates[:])
 	case source.KindNavidrome, source.KindJellyfin, source.KindPodcast, source.KindYouTube:
 		if item.Ref.Source.Kind == source.KindYouTube {
 			if reference, ok := youtube.ParseURL(item.Ref.URI); !ok || reference.Kind != youtube.ReferenceVideo {
@@ -154,7 +161,20 @@ func portableItem(item source.MediaItem) source.MediaItem {
 			}
 			*address = parsed.String()
 		}
+		if item.Ref.Source.Kind != source.KindPodcast {
+			clear(item.TranscriptAlternates[:])
+		}
 		if item.Ref.Source.Kind == source.KindPodcast {
+			var alternates [source.MaxTranscriptAlternates]source.TranscriptLink
+			next := 0
+			for _, link := range item.TranscriptAlternates {
+				if address, err := remote.URL(link.URL, nil); err == nil && address.RawQuery == "" {
+					link.URL = address.String()
+					alternates[next] = link
+					next++
+				}
+			}
+			item.TranscriptAlternates = alternates
 			if guid, err := url.Parse(item.Ref.ID); err == nil && guid.IsAbs() && (guid.User != nil || guid.RawQuery != "") {
 				return source.MediaItem{}
 			}
@@ -222,7 +242,7 @@ func importState(path string, input io.Reader, out io.Writer) error {
 	if sink.Err() != nil {
 		return sink.Err()
 	}
-	for _, id := range append(slices.Clone(state.Favorites), state.Pinned...) {
+	for _, id := range slices.Concat(state.Favorites, state.Pinned, state.HiddenStations, state.ReducedStations) {
 		if !filepath.IsLocal(id) || filepath.Base(id) != id {
 			return fmt.Errorf("portable state contains an invalid marker ID")
 		}
@@ -245,6 +265,10 @@ func importState(path string, input io.Reader, out io.Writer) error {
 		if err != nil {
 			return err
 		}
+	}
+	preferences, err := reviewListeningPreferences(state, out)
+	if err != nil {
+		return err
 	}
 	for index, track := range state.Saved {
 		state.Saved[index].Media = restorePortableItem(track.Media, root)
@@ -349,6 +373,9 @@ func importState(path string, input io.Reader, out io.Writer) error {
 		if err != nil && !os.IsExist(err) {
 			return err
 		}
+	}
+	if err := preferences.save(); err != nil {
+		return err
 	}
 	_, err = fmt.Fprintln(out, "Portable state merged. Restart DJ MorseCode to load changes.")
 	return err

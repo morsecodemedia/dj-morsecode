@@ -4,6 +4,14 @@ import "github.com/morsecodemedia/dj-morsecode/internal/ui"
 
 func (m model) keyHelpRows() []string {
 	switch {
+	case m.StationHealthOpen && m.DuplicateReview.Open:
+		return []string{"[ or ]   Change duplicate group", "↑/↓   Select station", "h   Review hiding", "r   Check redirects", "Esc   Station Health"}
+	case m.StationHealthOpen:
+		return []string{"/   Search by name, ID, genre, or tag", "Tab   Warnings, all, or unobserved", "d   Review duplicates", "e   Compare endpoints", "Enter   Tune", "r   Repair primary", "p   Promote backup", "Esc   Back"}
+	case m.Discovery.SourcesOpen:
+		return []string{"↑/↓   Select source", "Enter   Retry failed source", "Esc   Results"}
+	case m.Discovery.Open && !m.Discovery.Recap:
+		return []string{"/   Search again", "Tab   Change scope while editing", "r   Source status and retry", "Enter   Play or open", "Esc   Back"}
 	case m.LibraryPicker.Open && m.LibraryPicker.Matches:
 		return []string{"↑/↓ or j/k   Move", "Enter   Play copy", "a   Queue copy", "Esc   Back"}
 	case m.LibraryPicker.Open && m.LibraryPicker.Remote != "":

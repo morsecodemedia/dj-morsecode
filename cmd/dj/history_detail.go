@@ -47,6 +47,9 @@ func (m model) renderHistoryDetail() string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
+	if isSpokenWord(entry.Media) {
+		return ui.RenderWrappedControls("LISTENING DETAILS", rows, m.Width, "m moments • "+footer)
+	}
 	return ui.RenderInfoList("LISTENING DETAILS", rows, m.Width, footer)
 }
 

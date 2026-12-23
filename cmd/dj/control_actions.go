@@ -127,10 +127,14 @@ func (m model) applyControlAction(
 		return m.openDiscovery(), nil
 	case controls.ActionDiscoveryRecap:
 		return m.openDiscoveryRecap(time.Now()), nil
+	case controls.ActionImportStationFeed:
+		return m.openStationFeedImport(), nil
 	case controls.ActionStationDirectory:
 		return m.openStationDirectory(), nil
 	case controls.ActionOpenPodcasts:
 		return m.openPodcasts()
+	case controls.ActionOpenMediaBookmarks:
+		return m.openMediaBookmarks(m.SourceMedia), nil
 	case controls.ActionOpenChapters:
 		return m.openChapters()
 	case controls.ActionSpokenSpeed:
@@ -212,6 +216,8 @@ func (m model) applyControlAction(
 	case controls.ActionOpenStationHealth:
 		m = m.leaveCommandMode()
 		m.StationHealthOpen = true
+		m.HealthSearch = ""
+		m.EndpointHealthOpen, m.UnobservedHealthOnly = false, false
 		m.StationHealthIndex = 0
 		return m, nil
 

@@ -8,17 +8,22 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 )
 
-const StationHealthControls = "e compare • ↑/↓ select • enter retry • r repair • p promote • tab endpoints • esc back"
+const StationHealthControls = "/ search • tab filter • d duplicates • e compare • enter retry • r repair • p promote • esc back"
 
 func RenderStationHealth(
 	warnings []radio.StationHealthWarning,
 	selected int,
 	recent []observation.StationObservation,
 	width int,
-	status string,
+	status, query string,
 ) string {
 	var rows []string
-	if len(warnings) == 0 {
+	if query != "" {
+		rows = append(rows, "Search: "+query)
+	}
+	if len(warnings) == 0 && query != "" {
+		rows = append(rows, "No matching stations with warnings.")
+	} else if len(warnings) == 0 {
 		rows = append(rows, fmt.Sprintf("No stations with %d consecutive failed tunes.", radio.StationHealthWarningThreshold))
 	}
 	for index, warning := range warnings {

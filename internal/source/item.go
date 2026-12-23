@@ -16,21 +16,28 @@ const (
 	MediaArtist    MediaKind = "artist"
 )
 
+const MaxTranscriptAlternates = 4
+
+type TranscriptLink struct {
+	URL, Type string
+}
+
 type MediaItem struct {
 	Kind MediaKind
 
 	Ref ItemRef
 
-	Artist         string
-	Title          string
-	Album          string    `json:",omitempty"`
-	AlbumArtist    string    `json:",omitempty"`
-	DiscNumber     int       `json:",omitempty"`
-	PublishedAt    time.Time `json:",omitzero"`
-	ChaptersURL    string    `json:",omitempty"`
-	TranscriptURL  string    `json:",omitempty"`
-	TranscriptType string    `json:",omitempty"`
-	TrackNumber    int       `json:",omitempty"`
+	Artist               string
+	Title                string
+	Album                string                                  `json:",omitempty"`
+	AlbumArtist          string                                  `json:",omitempty"`
+	DiscNumber           int                                     `json:",omitempty"`
+	PublishedAt          time.Time                               `json:",omitzero"`
+	ChaptersURL          string                                  `json:",omitempty"`
+	TranscriptURL        string                                  `json:",omitempty"`
+	TranscriptType       string                                  `json:",omitempty"`
+	TranscriptAlternates [MaxTranscriptAlternates]TranscriptLink `json:",omitzero"`
+	TrackNumber          int                                     `json:",omitempty"`
 }
 
 func (i MediaItem) Valid() bool {

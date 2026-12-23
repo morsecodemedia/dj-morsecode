@@ -10,11 +10,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
 type transcriptView struct {
 	Open         bool
+	Item         source.MediaItem
 	Follow       bool
 	Offset       int
 	Request      uint64
@@ -25,12 +27,15 @@ type transcriptView struct {
 	Searching    bool
 	Draft, Query string
 	Match        int
+	Version      int
+	Versions     int
 }
 
 type transcriptMsg struct {
 	Request uint64
 	RootID  int64
 	Data    podcast.Transcript
+	Version int
 	Err     error
 }
 
@@ -41,17 +46,34 @@ func (m model) openTranscript() (tea.Model, tea.Cmd) {
 	}
 	request, root := m.Transcript.Request+1, m.PlayingEntryID
 	m.Transcript = transcriptView{Open: true, Follow: true, Request: request, RootID: root}
-	item := m.SourceMedia
-	if item.TranscriptURL == "" {
+	m.Transcript.Item = m.SourceMedia
+	for _, cached := range m.EpisodeCache[m.SourceMedia.Ref.Source.URI].Episodes {
+		if cached.Ref.ID == m.SourceMedia.Ref.ID && len(podcast.TranscriptVersions(cached)) > len(podcast.TranscriptVersions(m.Transcript.Item)) {
+			m.Transcript.Item = cached
+			break
+		}
+	}
+	m.Transcript.Versions = len(podcast.TranscriptVersions(m.Transcript.Item))
+	if m.Transcript.Versions == 0 {
 		m.Transcript.Status = "No publisher transcript is available for this episode."
 		return m, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	m.Transcript.Cancel = cancel
-	m.Transcript.Status = "Loading publisher transcript…"
+	return m.loadTranscriptVersion(0)
+}
+
+func (m model) loadTranscriptVersion(start int) (tea.Model, tea.Cmd) {
+	view := &m.Transcript
+	if view.Cancel != nil {
+		view.Cancel()
+	}
+	view.Request++
+	request, root, item := view.Request, view.RootID, view.Item
+	ctx, cancel := context.WithTimeout(context.Background(), 16*time.Second)
+	view.Cancel = cancel
+	view.Status = "Loading publisher transcript…"
 	return m, func() tea.Msg {
-		data, err := podcast.ReadTranscript(ctx, item)
-		return transcriptMsg{Request: request, RootID: root, Data: data, Err: err}
+		data, version, err := podcast.ReadTranscriptVersion(ctx, item, start)
+		return transcriptMsg{Request: request, RootID: root, Data: data, Version: version, Err: err}
 	}
 }
 
@@ -64,10 +86,16 @@ func (m model) updateTranscript(msg transcriptMsg) model {
 		view.Cancel()
 		view.Cancel = nil
 	}
-	view.Data, view.Status = msg.Data, ""
 	if msg.Err != nil {
 		view.Status = msg.Err.Error()
+		return m
 	}
+	if len(view.Data.Cues) > 0 && view.Version == msg.Version {
+		view.Status = "Other transcript versions are unavailable."
+		return m
+	}
+	view.Data, view.Version, view.Status = msg.Data, msg.Version, ""
+	view.Offset, view.Match, view.Follow = 0, 0, msg.Data.Timed
 	return m
 }
 
@@ -191,23 +219,31 @@ func (m model) renderTranscript() string {
 	} else if m.Transcript.Query != "" {
 		rows = append([]string{fmt.Sprintf("%d matches for %q", len(matches), m.Transcript.Query)}, rows...)
 	}
-	return ui.RenderWrappedControls("PUBLISHER TRANSCRIPT", rows, m.Width, m.transcriptControls())
+	title := "PUBLISHER TRANSCRIPT"
+	if m.Transcript.Versions > 1 {
+		title += fmt.Sprintf(" · %d/%d", m.Transcript.Version+1, m.Transcript.Versions)
+	}
+	return ui.RenderWrappedControls(title, rows, m.Width, m.transcriptControls())
 }
 
 func (m model) transcriptControls() string {
 	if m.Transcript.Searching {
 		return "enter find • esc cancel"
 	}
+	versions := ""
+	if m.Transcript.Versions > 1 {
+		versions = " • v next version"
+	}
 	if m.Transcript.Query != "" {
 		if m.Transcript.Data.Timed {
-			return "n next • N previous • enter seek • / search • esc back"
+			return "n next • N previous • enter seek • / search" + versions + " • esc back"
 		}
-		return "n next • N previous • / search • esc back"
+		return "n next • N previous • / search" + versions + " • esc back"
 	}
 	if m.Transcript.Data.Timed {
-		return "/ search • f follow • ↑/↓ scroll • esc back"
+		return "/ search • f follow • ↑/↓ scroll" + versions + " • esc back"
 	}
-	return "/ search • ↑/↓ scroll • esc back"
+	return "/ search • ↑/↓ scroll" + versions + " • esc back"
 }
 
 func (m model) transcriptVisibleRows() int {

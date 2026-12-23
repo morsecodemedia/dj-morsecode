@@ -86,15 +86,15 @@ Listeners can give reversible Less like this feedback from the station picker or
 
 ## Station Health
 
-Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning. For 30 minutes after a flagged station’s latest failure, programmed selection favors other eligible stations. Select a flagged station to inspect its latest outcomes and press Enter to retry.
+Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning. For 30 minutes after a flagged station’s latest failure, programmed selection favors other eligible stations. Select a flagged station to inspect its latest outcomes and press Enter to retry. Station Health searches the full catalog by name, ID, genre, or tag, with Warnings, All, and Unobserved filters.
 
-From Station Health, review durable endpoint outcomes, test a replacement primary URL, or verify and promote a configured backup under the same station ID. The endpoint comparison view previews each endpoint and shows its latest recorded outcome before reviewing a new order. Confirmed live streams attempt to recover through their remaining endpoints after a drop. Programmed sessions can then continue on another eligible station.
+From Station Health, review durable endpoint outcomes, test a replacement primary URL, or verify and promote a configured backup under the same station ID. The endpoint comparison view previews each endpoint and shows its latest recorded outcome before reviewing a new order. Confirmed live streams attempt to recover through their remaining endpoints after a drop. Programmed sessions can then continue on another eligible station. Duplicate review shows stations with a shared configured URL or redirect destination, their endpoints, favorite status, and last confirmed listen. A reviewed hide retains the station identity and history.
 
 ## DJ Notes
 
 Inspired by VH1 Pop-Up Video.
 
-Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Nine stories draw on firsthand artist interviews, each matched to a MusicBrainz recording. The latest additions use qualified listening history to select recordings. Track Context retains the recording notes and their sources.
+Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Nine stories draw on firsthand artist interviews, each matched to a MusicBrainz recording. The latest additions use qualified listening history to select recordings. Track Context retains the recording notes and their sources. The local `dj-note-candidates` report ranks recurring qualified recordings for source research. Additional curated stories remain open as eligible recordings emerge.
 
 ### Examples:
 
@@ -126,9 +126,13 @@ Current integrations include:
 
 The [MusicKit playback probe](docs/MUSICKIT-PROBE.md) exercises macOS authorization, subscription eligibility, and player controls. Live validation with a MusicKit-enabled app and a subscriber account is pending before wiring playback into the terminal or listening history.
 
-YouTube Music stays on browser handoff. The public YouTube search API covers videos, channels, and playlists, and YouTube's developer policies prohibit audio-only and background playback for API clients. General YouTube video search is outside the YouTube Music feature. [YouTube Data API search](https://developers.google.com/youtube/v3/docs/search/list), [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies/)
+### Spotify and YouTube Music backlog
 
-Spotify stays on browser handoff until Spotify confirms an approved scope for Connect in this multi-source app. The developer policy limits integration with other services' streams and content. [Spotify Developer Policy](https://developer.spotify.com/policy)
+- **Music Links improvements.** Add provider filters and text search over saved links. Add explicit browser search handoff for each service, with the query visible before opening it.
+- **Spotify platform approval.** Ask Spotify which catalog metadata and Connect controls it permits for an app that also plays radio and other services. If approved, validate the access tier and device controls in a separate probe before proposing terminal playback controls. [Spotify Developer Policy](https://developer.spotify.com/policy)
+- **YouTube Music discovery.** Improve YouTube Music browser search and playlist handoff. Keep an official visible video player as a separate future product decision. The public search API returns videos, channels, and playlists. YouTube’s API policies restrict separating audio and playing from a background player. [YouTube Data API search](https://developers.google.com/youtube/v3/docs/search/list), [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies)
+
+Spotify and YouTube Music playback uses browser handoff today.
 
 The terminal renderer should care about what is playing, not where it came from.
 
@@ -166,7 +170,7 @@ The lyrics panel should default to hidden while still exposing whether lyrics ar
 
 ## Catalogs
 
-Saved M3U feeds can be refreshed with a reviewed diff. Stations can use ordered backup endpoints within a single tune attempt.
+New stations from local or remote M3U feeds can be selected and reviewed in Tune. Saved feeds can be refreshed with a reviewed diff. Stations can use ordered backup endpoints within a single tune attempt.
 
 The catalog audit can check configured endpoints for reachability, redirects, and failures. Stations with labeled endpoints can prefer a codec or bitrate before trying the other endpoints in catalog order. Selected stations can also be checked for audio playback with a bounded mpv probe. The audit flags stations that share a configured URL or redirect destination for review.
 
@@ -176,7 +180,7 @@ DJ MorseCode should make adding and maintaining stations substantially easier th
 
 ### Assisted Station Import
 
-The single-stream importer uses ICY metadata and the optional homepage title and description to suggest catalog genres, tags, moods, and contexts. An optional bounded ICY sample collects distinct artist–title pairs and shows which observations support the suggestions. Directory reviews can preview audio before saving. Review the evidence and edit individual fields before saving. The catalog retains the original stream URL and evidence for the saved values.
+The single-stream importer uses ICY metadata and optional homepage title, description, Open Graph description, and station JSON-LD to suggest catalog genres, tags, moods, and contexts. An optional bounded ICY sample collects distinct artist–title pairs and shows which observations support the suggestions. Directory reviews can preview audio before saving. Review the evidence and edit individual fields before saving. The catalog retains the original stream URL and evidence for the saved values.
 
 Future classification can use additional evidence:
 
@@ -196,7 +200,6 @@ Imports should be reviewable before becoming part of the active catalog.
 Generated values should retain enough provenance to understand why they were selected.
 
 Radio Browser, Icecast / Xiph, and OpenStations are searchable from the Tune menu and CLI. A homepage lookup finds audio and playlist links published in the page. The station editor reviews changes under the original station ID. Combined search groups duplicate stream URLs and displays every matching directory. Results go through Assisted Station Import before saving. Future ingestion sources may include:
-- M3U playlists
 - external radio catalogs
 - user-maintained catalog files
 
@@ -224,7 +227,7 @@ The inspector uses the playback snapshot from the normal application tick.
 
 The app has a dependency doctor, tagged macOS and Linux archives, a shareable redacted Inspector report, and CI for tests, vet, vulnerability scanning, and real-mpv playback. Playback sampling runs off the interface update loop. History projections are reused until new listening data arrives, and New Episodes uses conditional feed refreshes.
 
-A reviewed portable state import can merge favorites, pinned intents, Saved Tracks, upcoming media, resume positions, and named Music Links. Podcast subscriptions can move via OPML.
+A reviewed portable state import can merge favorites, pinned intents, Saved Tracks, upcoming media, resume positions, named Music Links, named DJ Sets, hidden stations, and Less like this feedback. Podcast subscriptions can move via OPML.
 
 ## Interface
 
@@ -234,13 +237,13 @@ Station Health on Home is deferred. The Station Health view is available through
 
 The station and Favorites pickers support search by name, genre, or tag. Follow Mode shows live station, track, and transport status in a compact terminal pane.
 
-Search sources with `/` and revisit recent discoveries through Home’s Discovery Recap. Context-sensitive keyboard help is available with `?`. Home, scoped unified search, station import, media queue, listening history, Station Health, and the transcript reader adapt their controls for narrow panes. Additional interface work includes broader UI cleanup.
+Search sources with `/`, inspect per-source status and retry a failed source, and revisit recent discoveries through Home’s Discovery Recap. Context-sensitive keyboard help is available with `?`. Home, scoped unified search, station import, media queue, listening history, Station Health, the transcript reader, Now Playing, Track Context, and station edit review adapt their controls for narrow panes. Additional interface work includes broader UI cleanup.
 
 It should still feel like another pane in tmux rather than another application.
 
 ## Other Media
 
-Followed RSS podcasts support episode status, a cached New Episodes view, Home resume, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML transcripts support search and timed navigation when cue times are present.
+Followed RSS podcasts support episode status, a cached New Episodes view, Home resume, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML transcripts support search and timed navigation when cue times are present. The transcript reader falls back between published formats and lets listeners choose another available version. Podcasts and audiobooks can save multiple named moments independently of resume progress.
 
 Those modes should earn their way into the product rather than complicating the radio experience prematurely.
 

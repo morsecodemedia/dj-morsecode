@@ -60,7 +60,15 @@ func (m model) updateEndpointComparison(key string) (tea.Model, tea.Cmd) {
 func (m model) renderEndpointComparison() string {
 	e := m.Editor
 	addresses := e.After.Endpoints(radio.StreamPreference{})
-	count := max(1, m.infoListRows()/2)
+	footer := "p preview/stop • [/] reorder • enter review • esc back"
+	if m.Height > 0 && m.Height <= 9 {
+		footer = "p preview • [/] move • ↵ review • esc"
+	}
+	reserved := 1
+	if m.Directory.PreviewStatus != "" {
+		reserved++
+	}
+	count := max(1, m.visibleListRows(footer, reserved)/2)
 	start := min(max(0, e.Endpoint-count/2), max(0, len(addresses)-count))
 	rows := []string{e.After.Name}
 	for i, address := range addresses[start:min(len(addresses), start+count)] {
@@ -84,5 +92,5 @@ func (m model) renderEndpointComparison() string {
 	if m.Directory.PreviewStatus != "" {
 		rows = append(rows, m.Directory.PreviewStatus)
 	}
-	return ui.RenderWrappedControls("COMPARE ENDPOINTS", rows, m.Width, "p preview/stop • [/] reorder • enter review • esc back")
+	return ui.RenderWrappedControls("COMPARE ENDPOINTS", rows, m.Width, footer)
 }

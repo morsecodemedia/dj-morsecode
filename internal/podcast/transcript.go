@@ -40,15 +40,60 @@ func transcriptPriority(kind string) int {
 
 var markup = regexp.MustCompile(`<[^>]*>`)
 
+func TranscriptVersions(item source.MediaItem) []source.TranscriptLink {
+	if item.Ref.Source.Kind != source.KindPodcast || item.TranscriptURL == "" {
+		return nil
+	}
+	links := []source.TranscriptLink{{URL: item.TranscriptURL, Type: item.TranscriptType}}
+	for _, link := range item.TranscriptAlternates {
+		if link.URL != "" && transcriptPriority(link.Type) > 0 && !slices.Contains(links, link) {
+			links = append(links, link)
+		}
+	}
+	return links
+}
+
 func ReadTranscript(ctx context.Context, item source.MediaItem) (Transcript, error) {
-	if item.Ref.Source.Kind != source.KindPodcast || transcriptPriority(item.TranscriptType) == 0 {
+	data, _, err := ReadTranscriptVersion(ctx, item, 0)
+	return data, err
+}
+
+func ReadTranscriptVersion(ctx context.Context, item source.MediaItem, start int) (Transcript, int, error) {
+	links := TranscriptVersions(item)
+	if start < 0 || start >= len(links) {
+		return Transcript{}, 0, errors.New("no supported publisher transcript")
+	}
+	var firstErr error
+	for i := range links {
+		if ctx.Err() != nil {
+			break
+		}
+		index := (start + i) % len(links)
+		request, cancel := context.WithTimeout(ctx, 3*time.Second)
+		data, err := readTranscriptLink(request, item.Ref.Source.URI, links[index])
+		cancel()
+		if err == nil {
+			return data, index, nil
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	if firstErr == nil {
+		firstErr = ctx.Err()
+	}
+	return Transcript{}, 0, firstErr
+}
+
+func readTranscriptLink(ctx context.Context, origin string, link source.TranscriptLink) (Transcript, error) {
+	if transcriptPriority(link.Type) == 0 {
 		return Transcript{}, errors.New("no supported publisher transcript")
 	}
-	data, _, err := get(ctx, item.TranscriptURL, item.Ref.Source.URI, 2<<20)
+	data, _, err := get(ctx, link.URL, origin, 2<<20)
 	if err != nil {
 		return Transcript{}, err
 	}
-	result, err := parseTranscript(string(data), item.TranscriptType)
+	result, err := parseTranscript(string(data), link.Type)
 	if err != nil {
 		return Transcript{}, err
 	}

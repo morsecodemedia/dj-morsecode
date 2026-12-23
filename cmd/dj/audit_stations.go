@@ -24,7 +24,11 @@ type stationProbe struct {
 }
 
 func probeStationStream(client *http.Client, address string) (stationProbe, error) {
-	request, err := http.NewRequest(http.MethodGet, address, nil)
+	return probeStationStreamContext(context.Background(), client, address)
+}
+
+func probeStationStreamContext(ctx context.Context, client *http.Client, address string) (stationProbe, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return stationProbe{}, err
 	}
@@ -84,6 +88,19 @@ func auditStations(stations []radio.Station, out io.Writer) error {
 }
 
 func auditEndpoints(stations []radio.Station, out io.Writer, audio func(string) bool) error {
+	report, groups := inspectStationEndpoints(context.Background(), stations, audio)
+	if len(report) == 0 {
+		_, err := fmt.Fprintln(out, "No configured station endpoints.")
+		return err
+	}
+	for _, group := range groups {
+		report = append(report, fmt.Sprintf("Review %s %q  %s", group.Reason, group.Address, strings.Join(group.IDs, ", ")))
+	}
+	_, err := fmt.Fprintln(out, strings.Join(report, "\n"))
+	return err
+}
+
+func inspectStationEndpoints(ctx context.Context, stations []radio.Station, audio func(string) bool) ([]string, []stationDuplicateGroup) {
 	type endpoint struct{ stationID, address string }
 	var endpoints []endpoint
 	for _, station := range stations {
@@ -101,7 +118,7 @@ func auditEndpoints(stations []radio.Station, out io.Writer, audio func(string) 
 			for index := range work {
 				endpoint := endpoints[index]
 				client := remote.Client(stationProbeTimeout, endpoint.address)
-				probe, err := probeStationStream(client, endpoint.address)
+				probe, err := probeStationStreamContext(ctx, client, endpoint.address)
 				client.CloseIdleConnections()
 				line := fmt.Sprintf("%s  %q", endpoint.stationID, endpoint.address)
 				if err == nil {
@@ -127,15 +144,16 @@ func auditEndpoints(stations []radio.Station, out io.Writer, audio func(string) 
 			}
 		})
 	}
+send:
 	for index := range endpoints {
-		work <- index
+		select {
+		case work <- index:
+		case <-ctx.Done():
+			break send
+		}
 	}
 	close(work)
 	workers.Wait()
-	if len(report) == 0 {
-		_, err := fmt.Fprintln(out, "No configured station endpoints.")
-		return err
-	}
 	configured, resolved := make(map[string]map[string]bool), make(map[string]map[string]bool)
 	redirectedTo := make(map[string]bool)
 	for i, endpoint := range endpoints {
@@ -147,18 +165,28 @@ func auditEndpoints(stations []radio.Station, out io.Writer, audio func(string) 
 			}
 		}
 	}
-	for _, address := range slices.Sorted(maps.Keys(configured)) {
-		if ids := configured[address]; len(ids) > 1 {
-			report = append(report, fmt.Sprintf("Review shared configured URL %q  %s", address, strings.Join(slices.Sorted(maps.Keys(ids)), ", ")))
-		}
-	}
+	groups := auditDuplicateGroups(configured, "shared configured URL")
 	for _, address := range slices.Sorted(maps.Keys(redirectedTo)) {
 		if ids := resolved[address]; len(ids) > 1 {
-			report = append(report, fmt.Sprintf("Review shared redirect destination %q  %s", address, strings.Join(slices.Sorted(maps.Keys(ids)), ", ")))
+			groups = append(groups, stationDuplicateGroup{Reason: "shared redirect destination", Address: address, IDs: slices.Sorted(maps.Keys(ids))})
 		}
 	}
-	_, err := fmt.Fprintln(out, strings.Join(report, "\n"))
-	return err
+	return report, groups
+}
+
+type stationDuplicateGroup struct {
+	Reason, Address string
+	IDs             []string
+}
+
+func auditDuplicateGroups(matches map[string]map[string]bool, reason string) []stationDuplicateGroup {
+	var groups []stationDuplicateGroup
+	for _, address := range slices.Sorted(maps.Keys(matches)) {
+		if ids := matches[address]; len(ids) > 1 {
+			groups = append(groups, stationDuplicateGroup{Reason: reason, Address: address, IDs: slices.Sorted(maps.Keys(ids))})
+		}
+	}
+	return groups
 }
 
 func addAuditMatch(groups map[string]map[string]bool, address, id string) {

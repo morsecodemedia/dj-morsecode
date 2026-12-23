@@ -62,3 +62,43 @@ func TestRefreshFeedReusesCachedEpisodesOnNotModified(t *testing.T) {
 		t.Fatalf("conditional refresh: %+v %v", refreshed, err)
 	}
 }
+
+func TestTranscriptFallsBackAndCanChangeVersions(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			_, _ = io.WriteString(w, `<rss xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Show</title>
+				<item><title>Episode</title><guid>e</guid><enclosure url="/ep.mp3" type="audio/mpeg"/>
+				<podcast:transcript url="/plain" type="text/plain"/>
+				<podcast:transcript url="/broken" type="text/vtt"/>
+				<podcast:transcript url="/timed" type="application/json"/>
+				<podcast:transcript url="/empty" type="application/x-subrip"/>
+				</item></channel></rss>`)
+		case "/broken":
+			http.NotFound(w, r)
+		case "/empty":
+			_, _ = io.WriteString(w, "No valid cue timing")
+		case "/timed":
+			_, _ = io.WriteString(w, `{"segments":[{"startTime":7,"body":"Timed version"}]}`)
+		case "/plain":
+			_, _ = io.WriteString(w, "Plain version")
+		}
+	}))
+	defer server.Close()
+	feed, err := ReadFeed(t.Context(), server.URL)
+	if err != nil || len(feed.Episodes) != 1 {
+		t.Fatalf("feed: %+v %v", feed, err)
+	}
+	item := feed.Episodes[0]
+	if versions := TranscriptVersions(item); len(versions) != 4 || versions[0].Type != "text/vtt" {
+		t.Fatalf("versions: %+v", versions)
+	}
+	timed, version, err := ReadTranscriptVersion(t.Context(), item, 0)
+	if err != nil || version != 2 || !timed.Timed || len(timed.Cues) != 1 || timed.Cues[0].Start != 7*time.Second {
+		t.Fatalf("fallback: %+v, %d, %v", timed, version, err)
+	}
+	plain, version, err := ReadTranscriptVersion(t.Context(), item, 3)
+	if err != nil || version != 3 || plain.Timed || len(plain.Cues) != 1 || plain.Cues[0].Text != "Plain version" {
+		t.Fatalf("alternate: %+v, %d, %v", plain, version, err)
+	}
+}

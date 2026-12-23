@@ -291,3 +291,7 @@ func (p *Player) AudioState() (bool, float64, bool) {
 	volume, volumeErr := p.client.Volume()
 	return muted, volume, muteErr == nil && volumeErr == nil
 }
+
+func (p *Player) SetAudioLeveling(level int) error {
+	return p.client.SetAudioLeveling(level)
+}

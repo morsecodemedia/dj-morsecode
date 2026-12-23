@@ -18,7 +18,8 @@ import (
 
 type stationFeedImport struct {
 	Open, Editing, Review          bool
-	Refreshing                     bool
+	Refreshing, External           bool
+	ExternalCatalogs               []string
 	KnownFeeds                     []string
 	RefreshPlan                    *stationFeedRefresh
 	RefreshExcluded, RemoveMissing map[int]bool
@@ -33,6 +34,7 @@ type stationFeedImport struct {
 
 type stationFeedRefresh struct {
 	Catalog       *radio.Catalog
+	External      bool
 	Origin        string
 	Upserts       []radio.Station
 	Missing, Rows []string
@@ -55,10 +57,14 @@ func (m model) openStationFeedImport() model {
 		}
 	}
 	slices.Sort(m.FeedImport.KnownFeeds)
+	m.FeedImport.ExternalCatalogs, _ = readExternalCatalogList()
 	return m
 }
 
 func isKnownStationFeed(station radio.Station) bool {
+	if strings.HasPrefix(station.FeedItemID, externalFeedPrefix) {
+		return false
+	}
 	origin := station.ImportedFrom
 	if origin == "" || origin == station.StreamURL {
 		return false
@@ -122,14 +128,22 @@ func (m model) updateStationFeedImport(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if v.Editing {
 		switch key.String() {
+		case "ctrl+e":
+			v.External = !v.External
+			v.Location = ""
+			return m, nil
 		case "tab":
 			v.Refreshing = !v.Refreshing
 			return m, nil
 		case "ctrl+r":
-			if len(v.KnownFeeds) > 0 {
+			items := v.KnownFeeds
+			if v.External {
+				items = v.ExternalCatalogs
+			}
+			if len(items) > 0 {
 				v.Refreshing = true
-				index := slices.Index(v.KnownFeeds, v.Location)
-				v.Location = v.KnownFeeds[(index+1)%len(v.KnownFeeds)]
+				index := slices.Index(items, v.Location)
+				v.Location = items[(index+1)%len(items)]
 			}
 			return m, nil
 		}
@@ -144,8 +158,12 @@ func (m model) updateStationFeedImport(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		ctx, cancel := context.WithCancel(context.Background())
 		v.Request++
 		v.Cancel, v.Editing, v.Status = cancel, false, "Reading playlist…"
-		request, refreshing := v.Request, v.Refreshing
+		request, refreshing, external := v.Request, v.Refreshing, v.External
 		return m, func() tea.Msg {
+			if external {
+				plan, err := planExternalCatalog(ctx, location)
+				return stationFeedImportMsg{Request: request, Refresh: plan, Err: err}
+			}
 			feed, err := readStationFeedContext(ctx, location)
 			if err != nil {
 				return stationFeedImportMsg{Request: request, Err: err}
@@ -235,7 +253,10 @@ func (m model) renderStationFeedImport() string {
 	var rows []string
 	switch {
 	case v.Editing:
-		footer = "tab import/refresh • ctrl+r saved feed • enter load • esc cancel"
+		footer = "tab import/refresh • ctrl+e external catalog • ctrl+r saved feed • enter load • esc cancel"
+		if v.External {
+			return ui.RenderWrappedControls("EXTERNAL CATALOGS", []string{"Portable JSON path or public URL", v.Location + "▏", v.Status}, m.Width, "ctrl+e M3U • ctrl+r saved catalog • enter review • esc back")
+		}
 		if v.Refreshing {
 			title = "REFRESH M3U"
 		}
@@ -291,6 +312,14 @@ func (m model) updateStationFeedRefresh(key string) model {
 			}
 			v.RemoveMissing[i] = !v.RemoveMissing[i]
 		}
+	case "b":
+		if plan.External {
+			if err := rememberExternalCatalog(plan.Origin); err != nil {
+				v.Status = err.Error()
+			} else {
+				v.Status = "External catalog saved for refresh."
+			}
+		}
 	case "s", "y":
 		var selected []radio.Station
 		for i, station := range plan.Upserts {
@@ -327,7 +356,10 @@ func (m model) updateStationFeedRefresh(key string) model {
 func (m model) renderStationFeedRefresh() string {
 	v := m.FeedImport
 	plan := v.RefreshPlan
-	const title = "REVIEW M3U REFRESH"
+	title := "REVIEW M3U REFRESH"
+	if plan.External {
+		title = "REVIEW EXTERNAL CATALOG"
+	}
 	if v.ConfirmRemovals {
 		count := 0
 		for _, selected := range v.RemoveMissing {
@@ -338,6 +370,9 @@ func (m model) renderStationFeedRefresh() string {
 		return ui.RenderWrappedControls(title, []string{fmt.Sprintf("Remove %d selected missing stations and save selected updates?", count)}, m.Width, "y confirm removals • esc review")
 	}
 	footer := "space toggle • s save • ↑/↓ select • esc back"
+	if plan.External {
+		footer = "b remember catalog • " + footer
+	}
 	var rows, details []string
 	stations := make(map[string]radio.Station)
 	for _, station := range plan.Catalog.Stations() {
@@ -348,7 +383,14 @@ func (m model) renderStationFeedRefresh() string {
 		if old, exists := stations[station.ID]; exists {
 			label = "Update " + station.Name
 			if v.Index == i {
-				details = append(details, "Previous "+old.StreamURL)
+				if plan.External {
+					var diff bytes.Buffer
+					if showCatalogChanges(&diff, old, station) == nil {
+						details = append(details, strings.Split(strings.TrimSpace(diff.String()), "\n")...)
+					}
+				} else {
+					details = append(details, "Previous "+old.StreamURL)
+				}
 			}
 		}
 		if v.Index == i {

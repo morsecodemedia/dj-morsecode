@@ -31,18 +31,21 @@ type portablePosition struct {
 }
 
 type portableState struct {
-	NamedQueues       []namedQueue    `json:",omitempty"`
-	Moments           []mediaBookmark `json:",omitempty"`
-	PersonalNotes     []portableNote  `json:",omitempty"`
-	Version           int
-	Favorites, Pinned []string
-	Saved             []observation.SavedTrack
-	Upcoming          []source.MediaItem
-	Positions         []portablePosition
-	MusicLinks        []musicLink  `json:",omitempty"`
-	HiddenStations    []string     `json:",omitempty"`
-	ReducedStations   []string     `json:",omitempty"`
-	DJSets            []savedDJSet `json:",omitempty"`
+	StationCollections []stationCollection `json:",omitempty"`
+	MusicGroups        []musicLinkGroup    `json:",omitempty"`
+	SetRecaps          []setRecap          `json:",omitempty"`
+	NamedQueues        []namedQueue        `json:",omitempty"`
+	Moments            []mediaBookmark     `json:",omitempty"`
+	PersonalNotes      []portableNote      `json:",omitempty"`
+	Version            int
+	Favorites, Pinned  []string
+	Saved              []observation.SavedTrack
+	Upcoming           []source.MediaItem
+	Positions          []portablePosition
+	MusicLinks         []musicLink  `json:",omitempty"`
+	HiddenStations     []string     `json:",omitempty"`
+	ReducedStations    []string     `json:",omitempty"`
+	DJSets             []savedDJSet `json:",omitempty"`
 }
 
 func stateFile(path string) (*os.File, error) {
@@ -84,6 +87,9 @@ func exportState(path string) error {
 		return err
 	}
 	if err := exportCollections(&state, model{ObservationHistory: sink}); err != nil {
+		return err
+	}
+	if err := exportRecentCollections(&state); err != nil {
 		return err
 	}
 	slices.Sort(state.Favorites)
@@ -206,12 +212,24 @@ func portableYouTubeQuery(address *url.URL) bool {
 func restorePortableItem(item source.MediaItem, root string) source.MediaItem {
 	item = portableItem(item)
 	if item.Ref.Source.Kind == source.KindLocal {
+		if id := item.Ref.Source.ID; id != "" {
+			roots, _ := configuredLocalLibraries()
+			dir := roots[id]
+			if dir == "" {
+				return source.MediaItem{}
+			}
+			absolute, err := filepath.Abs(dir)
+			if err != nil {
+				return source.MediaItem{}
+			}
+			root, _ = filepath.EvalSymlinks(absolute)
+		}
 		if root == "" {
 			return source.MediaItem{}
 		}
 		item.Ref.Source.URI = root
 		item.Ref.URI = filepath.Join(root, filepath.FromSlash(item.Ref.ID))
-		if _, err := (library.MediaCatalog{Directory: root}).PlaybackPath(item); err != nil {
+		if _, err := (library.MediaCatalog{ID: item.Ref.Source.ID, Directory: root}).PlaybackPath(item); err != nil {
 			return source.MediaItem{}
 		}
 	}
@@ -281,6 +299,10 @@ func importState(path string, input io.Reader, out io.Writer) error {
 		return err
 	}
 	collections, err := reviewCollections(state, root, out)
+	if err != nil {
+		return err
+	}
+	recent, err := reviewRecentCollections(state, out)
 	if err != nil {
 		return err
 	}
@@ -398,6 +420,13 @@ func importState(path string, input io.Reader, out io.Writer) error {
 	for _, entry := range collections {
 		if err := writeStateJSON(entry.path, entry.data, false); err != nil && !os.IsExist(err) {
 			return err
+		}
+	}
+	for _, plan := range recent {
+		if plan.write != nil {
+			if err := plan.write(); err != nil {
+				return err
+			}
 		}
 	}
 	_, err = fmt.Fprintln(out, "Portable state merged. Restart DJ MorseCode to load changes.")

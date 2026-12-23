@@ -48,7 +48,7 @@ func indexLocalTracks(ctx context.Context, items []source.MediaItem, cached map[
 		}
 		modified := info.ModTime().UnixNano()
 		entry, ok := cached[item.Ref.URI]
-		if ok && entry.Size == info.Size() && entry.Modified == modified {
+		if ok && entry.Item.Ref.Source == item.Ref.Source && entry.Size == info.Size() && entry.Modified == modified {
 			items[i] = entry.Item
 		} else if !library.ReadTags(ctx, &items[i]) {
 			continue

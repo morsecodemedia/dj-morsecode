@@ -21,14 +21,23 @@ type djSetProgress struct {
 	Duration, Elapsed       time.Duration
 	Phase                   int
 	Stages                  [3]int
+	Custom                  [3]djSetStage `json:",omitzero"`
 	Visits                  []setVisit
 }
 
 func (p djSetProgress) valid() bool {
 	_, found := radio.FindPreset(p.VibeID)
 	return found && slices.Contains(setDurations, p.Duration) &&
-		p.Elapsed >= 0 && p.Elapsed < p.Duration && p.Phase >= 0 && p.Phase < len(setStages) &&
+		validSetStages(p.Custom) && p.Elapsed >= 0 && p.Elapsed < p.length() && p.Phase >= 0 && p.Phase < len(setStages) &&
 		!slices.ContainsFunc(p.Stages[:], func(level int) bool { return level < 1 || level > 5 })
+}
+
+func (p djSetProgress) length() time.Duration {
+	index := slices.Index(setDurations, p.Duration)
+	if index < 0 {
+		return 0
+	}
+	return (djSet{Duration: index, Custom: p.Custom}).length()
 }
 
 func openDJSetProgress() (string, djSetProgress, error) {
@@ -69,7 +78,7 @@ func (m model) saveDJSetProgress(now time.Time, force bool) model {
 	}
 	duration := setDurations[set.Duration]
 	elapsed := max(0, now.Sub(set.Started))
-	if elapsed >= duration {
+	if elapsed >= set.length() {
 		return m.clearDJSetProgress()
 	}
 	id := m.CurrentStationID
@@ -79,7 +88,7 @@ func (m model) saveDJSetProgress(now time.Time, force bool) model {
 	if id == "" {
 		id = m.SavedDJSetProgress.StationID
 	}
-	progress := djSetProgress{VibeID: set.Intent.ID, Name: set.Name, StationID: id, Duration: duration, Elapsed: elapsed, Phase: set.Phase, Visits: set.Visits}
+	progress := djSetProgress{VibeID: set.Intent.ID, Name: set.Name, StationID: id, Duration: duration, Elapsed: elapsed, Phase: set.Phase, Visits: set.Visits, Custom: set.Custom}
 	for i := range progress.Stages {
 		progress.Stages[i] = set.target(i)
 	}
@@ -121,7 +130,10 @@ func (m model) resumeDJSet(now time.Time) model {
 	}
 	vibe := slices.IndexFunc(radio.Presets, func(p radio.Preset) bool { return p.ID == saved.VibeID })
 	set := djSet{Vibe: vibe, Duration: slices.Index(setDurations, saved.Duration), Phase: saved.Phase,
-		Stages: saved.Stages, Visits: saved.Visits, Name: saved.Name, Intent: radio.VibeIntent(radio.Presets[vibe])}
+		Stages: saved.Stages, Custom: saved.Custom, Visits: saved.Visits, Name: saved.Name, Intent: radio.VibeIntent(radio.Presets[vibe])}
+	if saved.Custom != ([3]djSetStage{}) {
+		set.Phase = set.phaseAt(saved.Elapsed)
+	}
 	m.DJSet = set
 	m.FailedStationIDs = nil
 	preferred, ok := radio.Find(saved.StationID)
@@ -134,7 +146,8 @@ func (m model) resumeDJSet(now time.Time) model {
 	})
 	var station radio.Station
 	var reasons []string
-	if ok && cooledDown && !m.HiddenStations.Contains(preferred.ID) && set.Intent.Criteria.Matches(*preferred) {
+	stage, stageAvailable := set.stageIntent(set.Phase)
+	if ok && stageAvailable && cooledDown && !m.HiddenStations.Contains(preferred.ID) && stage.Criteria.Matches(*preferred) {
 		station = *preferred
 		reasons = []string{"Resumed the station from this DJ Set."}
 	} else {

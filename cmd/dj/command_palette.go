@@ -29,8 +29,13 @@ func (m model) paletteCommands() []paletteCommand {
 		{Label: "Provider diagnostics", Shortcut: "i d", Action: controls.ActionProviderDiagnostics},
 		{Label: "Sleep timer", Shortcut: "ctrl+t"},
 		{Label: "Keyboard help", Shortcut: "?"},
+		{Label: "Customize Home", Shortcut: "H"},
+		{Label: "Audio leveling"},
+		{Label: "Radio show guide"},
+		{Label: "Smart queues"},
+		{Label: "Discovery variety"},
 	}
-	for _, item := range m.availableHomeItems() {
+	for _, item := range m.homeActions() {
 		shortcut := ""
 		switch item.Action {
 		case controls.ActionSearchSources:
@@ -85,6 +90,23 @@ func (m model) updatePalette(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if command.Shortcut == "ctrl+t" {
 			m.SleepTimer.Open = true
 			return m, nil
+		}
+		if command.Label == "Discovery variety" {
+			m.VarietyOpen = true
+			return m, nil
+		}
+		if command.Label == "Smart queues" {
+			return m.openSmartQueues(), nil
+		}
+		if command.Label == "Radio show guide" {
+			return m.openRadioShowGuide()
+		}
+		if command.Label == "Audio leveling" {
+			m.AudioLevelOpen = true
+			return m, nil
+		}
+		if command.Shortcut == "H" {
+			return m.openHomeLayout(), nil
 		}
 		if command.Shortcut == "?" {
 			m.HelpOpen = true

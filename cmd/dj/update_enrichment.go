@@ -54,7 +54,7 @@ func (m model) updateEnrichment(
 	}
 
 	if m.LyricsState == lyricsUser || m.LyricsState == lyricsLocal ||
-		m.LyricsState == lyricsRemote || m.LyricsState == lyricsRejected {
+		m.LyricsState == lyricsRemote || m.LyricsState == lyricsJellyfin || m.LyricsState == lyricsRejected {
 
 		return m, contextCmd
 	}

@@ -28,6 +28,9 @@ func (m model) openHistoryPrivacy() model {
 }
 
 func (m model) updateHistoryPrivacy(msg tea.KeyMsg) model {
+	if m.HistoryRetention.Open {
+		return m.updateHistoryRetention(msg)
+	}
 	v := &m.HistoryPrivacy
 	switch msg.String() {
 	case "esc":
@@ -36,6 +39,10 @@ func (m model) updateHistoryPrivacy(msg tea.KeyMsg) model {
 			v.Status = ""
 		} else {
 			v.Open = false
+		}
+	case "ctrl+r":
+		if v.Plan.Count == 0 {
+			return m.openHistoryRetention()
 		}
 	case "ctrl+p":
 		m.ObservationHistory.Paused = !m.ObservationHistory.Paused
@@ -92,6 +99,9 @@ func (m model) updateHistoryPrivacy(msg tea.KeyMsg) model {
 }
 
 func (m model) renderHistoryPrivacy() string {
+	if m.HistoryRetention.Open {
+		return m.renderHistoryRetention()
+	}
 	v := m.HistoryPrivacy
 	state := "Recording this session"
 	if m.ObservationHistory.Paused {
@@ -103,7 +113,7 @@ func (m model) renderHistoryPrivacy() string {
 	if v.Status != "" {
 		rows = append(rows, v.Status)
 	}
-	footer := "ctrl+p pause/resume • tab field • ←/→ type • enter review • esc back"
+	footer := "ctrl+p pause/resume • ctrl+r retention • tab field • ←/→ type • enter review • esc back"
 	if v.Plan.Count > 0 {
 		footer = "y delete reviewed entries • esc cancel"
 	}

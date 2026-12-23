@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
@@ -17,6 +19,7 @@ type djSet struct {
 	Intent                radio.Intent
 	Started               time.Time
 	Stages                [3]int
+	Custom                [3]djSetStage
 	Naming, Browsing      bool
 	Name                  string
 	Visits                []setVisit
@@ -27,6 +30,9 @@ type djSet struct {
 func (s djSet) active() bool { return !s.Started.IsZero() }
 
 func (s djSet) target(phase int) int {
+	if custom := s.Custom[phase]; custom.Minutes > 0 {
+		return (custom.MinEnergy + custom.MaxEnergy) / 2
+	}
 	if s.Stages[phase] > 0 {
 		return s.Stages[phase]
 	}
@@ -41,8 +47,14 @@ func (s djSet) target(phase int) int {
 }
 
 func (m model) chooseSetStation(exclusions []string) (radio.Station, []string, bool) {
-	intent := m.DJSet.Intent
 	phase := min(max(0, m.DJSet.Phase), len(setStages)-1)
+	intent, allowed := m.DJSet.stageIntent(phase)
+	if !allowed {
+		return radio.Station{}, nil, false
+	}
+	if m.DJSet.Custom[phase].Minutes > 0 {
+		return m.chooseProgrammedStation(intent, exclusions)
+	}
 	target := m.DJSet.target(phase)
 	constrained := intent
 	constrained.Criteria.MinEnergy, constrained.Criteria.MaxEnergy = target, target
@@ -115,7 +127,7 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 		return m.cancelActiveDJSet(), false
 	}
 	elapsed := max(0, now.Sub(s.Started))
-	length := setDurations[s.Duration]
+	length := s.length()
 	if elapsed >= length {
 		if m.Player != nil {
 			if err := m.Player.Stop(); err != nil {
@@ -130,11 +142,32 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 		m.PlaybackStatus = "DJ Set complete."
 		return m, true
 	}
-	phase := int(elapsed / (length / 3))
+	phase := s.phaseAt(elapsed)
 	if phase != s.Phase && m.PendingEntryID == 0 && !m.LastPlayback.Paused {
 		m.DJSet.Phase = phase
 		next := m.nextStation()
-		return next, next.PendingEntryID != 0
+		if next.PendingEntryID != 0 {
+			return next, true
+		}
+		if s.Custom[phase].Minutes > 0 {
+			intent, allowed := s.stageIntent(phase)
+			station, playing := m.CurrentStation()
+			if allowed && playing && intent.Criteria.Matches(*station) {
+				return m.recordSetVisit().saveDJSetProgress(now, true), false
+			}
+			if m.Player != nil {
+				if err := m.Player.Stop(); err != nil {
+					m.DJSet.Phase = s.Phase
+					m.PlaybackStatus = safeDiagnostic(err.Error())
+					return m, true
+				}
+			}
+			m = m.clearLoadedPlayback().cancelActiveDJSet()
+			m.ActiveIntent = radio.Intent{}
+			m.PlaybackStatus = "DJ Set ended because the next stage has no available station."
+			return m, true
+		}
+		return next, false
 	}
 	return m, false
 }
@@ -153,13 +186,43 @@ func (m model) renderDJSet() string {
 	}
 	preview := s
 	preview.Intent = radio.VibeIntent(radio.Presets[s.Vibe])
-	duration := setDurations[s.Duration]
+	duration := s.length()
 	rows := []string{fmt.Sprintf("%s • %s", preview.Intent.Name, duration)}
+	var start time.Duration
 	for i, label := range setStages {
-		rows = append(rows, fmt.Sprintf("%s  %s–%s  energy %d/5", label, time.Duration(i)*duration/3, time.Duration(i+1)*duration/3, preview.target(i)))
+		end := start + preview.stageLength(i)
+		intent, ok := preview.stageIntent(i)
+		candidates := []radio.Station(nil)
+		if ok {
+			candidates = radio.Match(intent.Criteria)
+			if preview.Custom[i].Minutes == 0 {
+				criteria := intent.Criteria
+				criteria.MinEnergy, criteria.MaxEnergy = preview.target(i), preview.target(i)
+				if exact := radio.Match(criteria); len(exact) > 0 {
+					candidates = exact
+				}
+			}
+			candidates = slices.DeleteFunc(candidates, func(s radio.Station) bool { return m.HiddenStations.Contains(s.ID) })
+		}
+		list := make([]string, 0, min(3, len(candidates)))
+		for _, candidate := range candidates[:min(3, len(candidates))] {
+			list = append(list, candidate.Name)
+		}
+		energy := fmt.Sprintf("%d/5", preview.target(i))
+		if stage := preview.Custom[i]; stage.Minutes > 0 {
+			energy = fmt.Sprintf("%d–%d/5", stage.MinEnergy, stage.MaxEnergy)
+		}
+		row := fmt.Sprintf("%s  %s–%s  energy %s", label, start, end, energy)
+		if len(list) > 0 {
+			row += " · " + strings.Join(list, ", ")
+		} else {
+			row += " · no matching stations"
+		}
+		rows = append(rows, row)
+		start = end
 	}
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	return ui.RenderWrappedControls("DJ SET", rows, m.Width, "↑/↓ vibe • ←/→ duration • 1/2/3 energy • s name & save • b saved sets • r recaps • enter start • esc back")
+	return ui.RenderWrappedControls("DJ SET", rows, m.Width, "↑/↓ vibe • ←/→ duration • 1/2/3 energy • e edit stages • s name & save • b saved sets • r recaps • enter start • esc back")
 }

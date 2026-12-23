@@ -21,6 +21,7 @@ type savedDJSet struct {
 	Name, VibeID string
 	Length       time.Duration
 	Stages       [3]int
+	Custom       [3]djSetStage `json:",omitzero"`
 }
 
 func djSetFolder() (string, error) {
@@ -35,7 +36,7 @@ func (s savedDJSet) filename() string {
 func (s savedDJSet) valid() bool {
 	_, found := radio.FindPreset(s.VibeID)
 	return found && s.Name != "" && cleanStationName(s.Name) == s.Name && len([]rune(s.Name)) <= 100 &&
-		slices.Contains(setDurations, s.Length) &&
+		slices.Contains(setDurations, s.Length) && validSetStages(s.Custom) &&
 		!slices.ContainsFunc(s.Stages[:], func(level int) bool { return level < 1 || level > 5 })
 }
 
@@ -84,7 +85,7 @@ func (m model) updateDJSetView(key tea.KeyMsg) model {
 			}
 			preview := *s
 			preview.Intent = radio.VibeIntent(radio.Presets[s.Vibe])
-			saved := savedDJSet{Name: name, VibeID: preview.Intent.ID, Length: setDurations[s.Duration]}
+			saved := savedDJSet{Name: name, VibeID: preview.Intent.ID, Length: setDurations[s.Duration], Custom: s.Custom}
 			for i := range saved.Stages {
 				saved.Stages[i] = preview.target(i)
 			}
@@ -120,6 +121,7 @@ func (m model) updateDJSetView(key tea.KeyMsg) model {
 					return m
 				}
 				s.Duration, s.Stages, s.Name = slices.Index(setDurations, saved.Length), saved.Stages, saved.Name
+				s.Custom = saved.Custom
 				s.Browsing = false
 				m.PlaybackStatus = "Loaded " + saved.Name + "."
 			}
@@ -127,6 +129,8 @@ func (m model) updateDJSetView(key tea.KeyMsg) model {
 		return m
 	}
 	switch key.String() {
+	case "e":
+		return m.openDJStageEditor()
 	case "r":
 		return m.openSetRecaps()
 	case "s":

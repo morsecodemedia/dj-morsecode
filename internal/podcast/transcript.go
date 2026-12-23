@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -28,7 +29,7 @@ func transcriptPriority(kind string) int {
 	switch kind {
 	case "text/vtt", "application/x-subrip", "application/srt", "application/ttml+xml":
 		return 4
-	case "application/json":
+	case "application/json", "application/xml", "text/xml", "application/podlove+xml":
 		return 3
 	case "text/html":
 		return 2
@@ -50,6 +51,23 @@ func TranscriptVersions(item source.MediaItem) []source.TranscriptLink {
 	for _, link := range item.TranscriptAlternates {
 		if link.URL != "" && transcriptPriority(link.Type) > 0 && !slices.Contains(links, link) {
 			links = append(links, link)
+		}
+	}
+	for _, link := range links {
+		address, err := url.Parse(link.URL)
+		if err != nil {
+			continue
+		}
+		query := address.Query()
+		switch query.Get("podlove_transcript") {
+		case "webvtt", "json_podcastindex":
+			query.Set("podlove_transcript", "xml")
+			address.RawQuery = query.Encode()
+			alternate := source.TranscriptLink{URL: address.String(), Type: "application/podlove+xml"}
+			if !slices.ContainsFunc(links, func(item source.TranscriptLink) bool { return item.URL == alternate.URL }) {
+				links = append(links, alternate)
+			}
+			return links
 		}
 	}
 	return links
@@ -107,6 +125,9 @@ func readTranscriptLink(ctx context.Context, origin string, link source.Transcri
 
 func parseTranscript(data, kind string) (Transcript, error) {
 	content := strings.ReplaceAll(strings.TrimPrefix(data, "\ufeff"), "\r\n", "\n")
+	if kind == "application/podlove+xml" || kind == "application/xml" || kind == "text/xml" {
+		return parsePodloveTranscript(content)
+	}
 	if kind == "application/ttml+xml" {
 		return parseTTMLTranscript(content)
 	}

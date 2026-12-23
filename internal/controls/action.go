@@ -81,4 +81,5 @@ const (
 	ActionResumeDJSet
 	ActionOpenMusicLinks
 	ActionTrackBrowserSearch
+	ActionResumeRadioInterlude
 )

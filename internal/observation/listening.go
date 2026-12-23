@@ -64,7 +64,7 @@ func openListeningSink(path string) *ListeningSink {
 	return sink
 }
 
-func (sink *ListeningSink) readJournal(file *os.File) {
+func (sink *ListeningSink) readJournal(file io.Reader) {
 	reader := bufio.NewReaderSize(file, 128<<10)
 	for {
 		line, err := reader.ReadSlice('\n')

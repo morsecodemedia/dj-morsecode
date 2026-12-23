@@ -59,7 +59,11 @@ func (r CatalogRollback) Apply() error {
 	if len(before) == 0 {
 		before = []byte("[]\n")
 	}
-	return writeCatalogFile(r.path, before)
+	if err := writeCatalogFile(r.path, before); err != nil {
+		return err
+	}
+	_ = recordCatalogChange(r.path, "Catalog undo", current, before)
+	return nil
 }
 
 func lockCatalog(path string) (func(), error) {

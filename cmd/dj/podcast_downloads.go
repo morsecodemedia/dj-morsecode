@@ -24,6 +24,7 @@ const episodeDownloadLimit = 1 << 30
 
 type episodeDownloadMsg struct {
 	Request uint64
+	Status  string
 	Err     error
 }
 
@@ -53,6 +54,10 @@ func localPodcastEpisode(item source.MediaItem) (string, int64) {
 }
 
 func savePodcastDownload(ctx context.Context, item source.MediaItem) error {
+	return savePodcastDownloadWithProgress(ctx, item, nil)
+}
+
+func savePodcastDownloadWithProgress(ctx context.Context, item source.MediaItem, progress *downloadProgress) error {
 	path, err := podcastDownloadPath(item)
 	if err != nil {
 		return err
@@ -82,10 +87,18 @@ func savePodcastDownload(ctx context.Context, item source.MediaItem) error {
 	if mime != "" && mime != "application/octet-stream" && !strings.HasPrefix(mime, "audio/") {
 		return errors.New("publisher returned a non-audio response")
 	}
-	if res.ContentLength > episodeDownloadLimit {
+	dir := filepath.Dir(path)
+	usage, err := offlineDiskUsage(dir)
+	if err != nil {
+		return err
+	}
+	remaining := min(int64(episodeDownloadLimit), podcastBudget()-usage)
+	if remaining <= 0 {
+		return errors.New("offline storage budget reached")
+	}
+	if res.ContentLength > remaining {
 		return errors.New("episode exceeds the download size limit")
 	}
-	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -94,8 +107,13 @@ func savePodcastDownload(ctx context.Context, item source.MediaItem) error {
 		return err
 	}
 	defer os.Remove(temp.Name())
-	n, err := io.Copy(temp, io.LimitReader(res.Body, episodeDownloadLimit+1))
-	if n == 0 || n > episodeDownloadLimit {
+	var writer io.Writer = temp
+	if progress != nil {
+		progress.Expected.Store(res.ContentLength)
+		writer = io.MultiWriter(temp, progress)
+	}
+	n, err := io.Copy(writer, io.LimitReader(res.Body, remaining+1))
+	if n == 0 || n > remaining {
 		err = errors.New("episode is empty or exceeds the download size limit")
 	}
 	if err == nil {
@@ -107,10 +125,7 @@ func savePodcastDownload(ctx context.Context, item source.MediaItem) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err := os.Link(temp.Name(), path); err != nil {
-		return err
-	}
-	return saveStateJSON(path+".json", item)
+	return installEpisodeDownload(temp.Name(), path, n, item)
 }
 
 func downloadedEpisodes() ([]source.MediaItem, error) {
@@ -157,7 +172,11 @@ func (m model) startEpisodeDownload(item source.MediaItem) (tea.Model, tea.Cmd) 
 	m.EpisodeDownloadRequest++
 	request := m.EpisodeDownloadRequest
 	v.DownloadCancel, v.Status = cancel, "Downloading "+item.Title+"…"
-	return m, func() tea.Msg { return episodeDownloadMsg{Request: request, Err: savePodcastDownload(ctx, item)} }
+	progress := &downloadProgress{}
+	v.DownloadProgress = progress
+	return m, func() tea.Msg {
+		return episodeDownloadMsg{Request: request, Err: savePodcastDownloadWithProgress(ctx, item, progress)}
+	}
 }
 
 func (m model) removeEpisodeDownload() model {
@@ -169,6 +188,7 @@ func (m model) removeEpisodeDownload() model {
 	}
 	if err == nil || os.IsNotExist(err) {
 		_ = os.Remove(path + ".json")
+		_ = os.Remove(path + ".keep")
 		v.Status = "Download removed."
 		if v.Offline {
 			v.OfflineItems, _ = downloadedEpisodes()
@@ -187,7 +207,11 @@ func (m model) receiveEpisodeDownload(msg episodeDownloadMsg) model {
 	}
 	v.DownloadCancel()
 	v.DownloadCancel = nil
-	if msg.Err != nil {
+	v.DownloadProgress = nil
+	if msg.Status != "" {
+		v.Status = msg.Status
+		v.Inbox.Selected = nil
+	} else if msg.Err != nil {
 		v.Status = msg.Err.Error()
 	} else {
 		v.Status = "Episode available offline."

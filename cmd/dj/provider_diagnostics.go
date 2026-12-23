@@ -61,19 +61,25 @@ func (m model) checkProviders() (tea.Model, tea.Cmd) {
 	}
 	configErrors := m.ProviderConfigErrors
 	checks := []check{{name: "Local music"}, {name: "Navidrome"}, {name: "Jellyfin"}, {name: "Apple Music"}, {name: "Podcast RSS"}}
-	if m.MusicDirectory != "" {
+	if m.hasLocalMusic() {
 		checks[0].run = func(context.Context) error {
-			info, err := os.Stat(m.MusicDirectory)
-			if err != nil || !info.IsDir() {
-				return errors.New("could not reach local folder")
+			for _, catalog := range m.localCatalogs() {
+				info, err := os.Stat(catalog.Directory)
+				if err != nil || !info.IsDir() {
+					return errors.New("could not reach a configured local folder")
+				}
+				folder, err := os.Open(catalog.Directory)
+				if err != nil {
+					return errors.New("could not reach a configured local folder")
+				}
+				if err := folder.Close(); err != nil {
+					return err
+				}
 			}
-			folder, err := os.Open(m.MusicDirectory)
-			if err != nil {
-				return errors.New("could not reach local folder")
-			}
-			return folder.Close()
+			return nil
 		}
 	}
+
 	for i := 1; i <= 3; i++ {
 		if !slices.Contains(m.discoveryProviderNames(), checks[i].name) {
 			continue

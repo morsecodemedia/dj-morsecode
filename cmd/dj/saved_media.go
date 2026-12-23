@@ -7,13 +7,12 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd) {
-	if m.MusicDirectory == "" && m.Navidrome == nil && m.Jellyfin == nil {
+	if !m.hasLocalMusic() && m.Navidrome == nil && m.Jellyfin == nil {
 		m.PlaybackStatus = "Configure local music, Navidrome, or Jellyfin to find playable copies."
 		return m, nil
 	}
@@ -23,11 +22,11 @@ func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd)
 	}
 	request := m.LibraryPicker.Request + 1
 	m.LibraryPicker = libraryPicker{Open: true, Matches: true, MatchedTrack: track, Request: request, CancelScan: cancel, Status: "Finding playable copies…"}
-	dir, remote, jellyfin := m.MusicDirectory, m.Navidrome, m.Jellyfin
+	remote, jellyfin := m.Navidrome, m.Jellyfin
 	return m, func() tea.Msg {
 		var found []source.MediaItem
-		if dir != "" {
-			if items, err := (library.MediaCatalog{Directory: dir}).Items(ctx); err == nil {
+		if m.hasLocalMusic() {
+			if items, _ := m.discoverLocalItems(ctx); len(items) > 0 {
 				indexLocalTracks(ctx, items, loadLocalIndex(localIndexPath()))
 				found = append(found, items...)
 			}

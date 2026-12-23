@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
@@ -16,6 +15,7 @@ import (
 )
 
 func (m model) loadStation(station radio.Station) (model, bool) {
+	m = m.clearRadioInterlude()
 	m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
 	next, started := m.tryStationEndpoints(station.ID, station.Endpoints(m.StreamPreference), false)
 	if !started {
@@ -30,7 +30,7 @@ func (m model) loadStation(station radio.Station) (model, bool) {
 	m.PendingSince = time.Now()
 	m.observeStation(observation.StationTuneRequested, station.ID)
 	m.PlaybackStatus = "Tuning " + station.Name + "…"
-	m = m.applyMediaSpeed(source.MediaItem{})
+	m = m.applyMediaSpeed(source.MediaItem{}).applyAudioLeveling(source.MediaItem{}, true)
 	return m, true
 }
 
@@ -45,7 +45,7 @@ func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
 		return m.Navidrome.PlaybackURL(item)
 	}
 	if item.Ref.Source.Kind == source.KindLocal {
-		return (library.MediaCatalog{Directory: m.MusicDirectory}).PlaybackPath(item)
+		return m.localPlaybackPath(item)
 	}
 	if path, _ := localPodcastEpisode(item); path != "" {
 		return path, nil
@@ -89,7 +89,7 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 		return m, false
 	}
 
-	m = m.clearLoadedPlayback()
+	m = m.clearLoadedPlayback().clearRadioInterlude()
 	m.PendingEntryID = id
 	m.PendingMedia = item
 	m = m.cancelActiveDJSet()
@@ -98,7 +98,7 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 	m.ActiveIntent = radio.Intent{}
 	m.FailedStationIDs = nil
 	m.PlaybackStatus = "Opening " + item.Ref.Name + "…"
-	m = m.applyMediaSpeed(item)
+	m = m.applyMediaSpeed(item).applyAudioLeveling(item, false)
 	return m, true
 }
 
@@ -223,7 +223,7 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 			if m.SavedTrackPlayback != nil {
 				return next.offerSavedAlternates(m.SavedTrackPlayback), false
 			}
-			if m.PendingMedia.Valid() && len(next.MediaQueue) > 0 {
+			if m.PendingMedia.Valid() && (len(next.MediaQueue) > 0 || m.PlayingFromQueue) {
 				next = next.playNextQueuedMedia()
 			}
 			return next, false

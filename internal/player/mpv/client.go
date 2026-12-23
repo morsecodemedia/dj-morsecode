@@ -385,3 +385,19 @@ func (c *Client) Chapters() ([]Chapter, error) {
 func (c *Client) SetSpeed(speed float64) error {
 	return c.setProperty("speed", speed)
 }
+
+func (c *Client) SetAudioLeveling(level int) error {
+	const label = "@dj-morsecode-leveling"
+	var err error
+	switch level {
+	case 0:
+		_, err = c.request("af", "remove", label)
+	case 1:
+		_, err = c.request("af", "add", label+":lavfi=[dynaudnorm=f=150:g=5:m=2:p=0.90]")
+	case 2:
+		_, err = c.request("af", "add", label+":lavfi=[dynaudnorm=f=150:g=5:m=4:p=0.90]")
+	default:
+		return fmt.Errorf("invalid audio leveling strength")
+	}
+	return err
+}

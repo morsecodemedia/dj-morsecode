@@ -11,7 +11,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
@@ -68,12 +67,11 @@ func (m model) scanLocalLibrary(force bool) (tea.Model, tea.Cmd) {
 	var cached map[string]cachedLocalTrack
 	if !force {
 		cached = loadLocalIndex(localIndexPath())
-		m.LibraryPicker.Items = cachedLocalItems(m.MusicDirectory, cached)
+		m.LibraryPicker.Items = m.cachedMusic(cached)
 		slices.SortFunc(m.LibraryPicker.Items, func(a, b source.MediaItem) int { return cmp.Compare(a.Ref.ID, b.Ref.ID) })
 	}
-	catalog := library.MediaCatalog{Directory: m.MusicDirectory}
 	return m, func() tea.Msg {
-		items, err := catalog.Items(ctx)
+		items, err := m.discoverLocalItems(ctx)
 		if err == nil {
 			indexLocalTracks(ctx, items, cached)
 		}
@@ -295,7 +293,7 @@ func (m model) enqueueLibraryGroup(selected source.MediaItem, album bool) model 
 	}
 	var group []source.MediaItem
 	for _, item := range m.LibraryPicker.Items {
-		sameFolder := path.Dir(item.Ref.ID) == path.Dir(selected.Ref.ID)
+		sameFolder := item.Ref.Source == selected.Ref.Source && path.Dir(item.Ref.ID) == path.Dir(selected.Ref.ID)
 		sameAlbum := strings.EqualFold(item.Album, selected.Album) &&
 			strings.EqualFold(albumArtist(item), albumArtist(selected))
 		if (album && sameAlbum) || (!album && sameFolder) {

@@ -86,6 +86,10 @@ func (m model) enqueueMedia(item source.MediaItem) model {
 
 func (m model) playNextQueuedMedia() model {
 	skipped := 0
+	interlude := m.RadioInterlude
+	if m.CurrentStationID != "" {
+		interlude = radioInterlude{StationID: m.CurrentStationID, Intent: m.ActiveIntent}
+	}
 	for len(m.MediaQueue) > 0 {
 		item := m.MediaQueue[0]
 		if _, err := m.mediaPlaybackAddress(item); err != nil {
@@ -102,6 +106,8 @@ func (m model) playNextQueuedMedia() model {
 		m = next
 		if started {
 			m.PlayingFromQueue = true
+			interlude.Ready = false
+			m.RadioInterlude = interlude
 			if skipped > 0 {
 				m.PlaybackStatus = fmt.Sprintf("Skipped %d unavailable queue entries. %s", skipped, m.PlaybackStatus)
 			}
@@ -116,7 +122,7 @@ func (m model) playNextQueuedMedia() model {
 	if skipped > 0 {
 		m.PlaybackStatus = "No queued items could be opened. Press Tab for skipped items."
 	}
-	return m
+	return m.finishRadioInterlude()
 }
 
 func (m model) updateMediaQueue(key string) model {
@@ -136,6 +142,8 @@ func (m model) updateMediaQueue(key string) model {
 		if len(m.MediaQueue) > 0 {
 			return m.openNamedQueues("name")
 		}
+	case "g":
+		return m.openSmartQueues()
 	case "b":
 		return m.openNamedQueues("browse")
 	case "up", "k":
@@ -181,7 +189,7 @@ func (m model) renderMediaQueue() string {
 	var rows []string
 	footer := "enter play • [/] reorder • d remove • tab skipped • esc back"
 	if m.Height <= 0 || m.Height > 9 {
-		footer = "s save • b named queues • " + footer
+		footer = "s save • b named queues • g smart queues • " + footer
 	} else {
 		footer = "b named • s save • " + footer
 	}
@@ -271,6 +279,7 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 		}
 		if m.SleepTimer.RootID == end.RootID {
 			m.SleepTimer = sleepTimer{Open: m.SleepTimer.Open}
+			m = m.clearRadioInterlude()
 			m.PlaybackStatus = "Sleep timer stopped playback."
 		} else {
 			m = m.playNextQueuedMedia()
@@ -280,6 +289,7 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 			m.PlaybackStatus = "Could not play " + item.Ref.Name + "."
 			if fromQueue {
 				m.PlaybackStatus += " See skipped items in the media queue."
+				m = m.finishRadioInterlude()
 			}
 		} else {
 			m = m.playNextQueuedMedia()

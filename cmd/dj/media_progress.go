@@ -37,7 +37,11 @@ func progressKey(item source.MediaItem) string {
 	if id == "" {
 		id = ref.URI
 	}
-	data, _ := json.Marshal([4]string{string(ref.Source.Kind), ref.Source.ID, ref.Source.URI, id})
+	origin := ref.Source.URI
+	if ref.Source.Kind == source.KindLocal && ref.Source.ID != "" {
+		origin = ""
+	}
+	data, _ := json.Marshal([4]string{string(ref.Source.Kind), ref.Source.ID, origin, id})
 	return string(data)
 }
 

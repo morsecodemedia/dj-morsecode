@@ -21,19 +21,23 @@ type podcastSubscription struct {
 }
 
 type podcastView struct {
-	Open           bool
-	Editing        bool
-	New            bool
-	Input          string
-	Index          int
-	Feed           podcast.Feed
-	Status         string
-	Request        uint64
-	Cancel         context.CancelFunc
-	Offline        bool
-	OfflineItems   []source.MediaItem
-	DownloadCancel context.CancelFunc
-	RemoveDownload source.MediaItem
+	Open             bool
+	Editing          bool
+	New              bool
+	Inbox            inboxFilter
+	Input            string
+	Index            int
+	Feed             podcast.Feed
+	Status           string
+	Request          uint64
+	Cancel           context.CancelFunc
+	Offline          bool
+	OfflineItems     []source.MediaItem
+	DownloadCancel   context.CancelFunc
+	DownloadProgress *downloadProgress
+	Cleanup          []source.MediaItem
+	CleanupIndex     int
+	RemoveDownload   source.MediaItem
 }
 
 type podcastFeedMsg struct {
@@ -136,6 +140,9 @@ func (m model) updatePodcastFeed(msg podcastFeedMsg) model {
 
 func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	view := &m.Podcasts
+	if len(view.Cleanup) > 0 {
+		return m.updateOfflineCleanup(key.String()), nil
+	}
 	if view.RemoveDownload.Valid() {
 		switch key.String() {
 		case "y":
@@ -151,6 +158,7 @@ func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if view.DownloadCancel != nil {
 			view.DownloadCancel()
 			view.DownloadCancel = nil
+			view.DownloadProgress = nil
 			view.Status = "Download canceled."
 			return m, nil
 		}
@@ -202,6 +210,9 @@ func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		count = len(episodes)
 	}
 	index := min(view.Index, max(0, count-1))
+	if next, cmd, handled := m.inboxAction(key.String(), episodes, index); handled {
+		return next, cmd
+	}
 	switch key.String() {
 	case "up", "k":
 		view.Index = max(0, index-1)
@@ -215,6 +226,14 @@ func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			view.Offline, view.OfflineItems, view.Index, view.Status = true, items, 0, ""
+		}
+	case "x":
+		if view.Offline && view.DownloadCancel == nil {
+			return m.reviewOfflineCleanup(), nil
+		}
+	case "P":
+		if view.Offline && count > 0 {
+			return m.toggleEpisodeProtection(episodes[index]), nil
 		}
 	case "s":
 		if episodeView && count > 0 && view.DownloadCancel == nil {
@@ -304,6 +323,9 @@ func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m model) renderPodcasts() string {
 	view := m.Podcasts
+	if len(view.Cleanup) > 0 {
+		return m.renderOfflineCleanup()
+	}
 	title, footer := "PODCASTS", "enter episodes • n new • o offline • f follow RSS • d unfollow • esc back"
 	var labels []string
 	if view.Editing {
@@ -312,7 +334,7 @@ func (m model) renderPodcasts() string {
 	} else if view.New || view.Offline || view.Feed.URL != "" {
 		title = view.Feed.Title
 		if view.New {
-			title = "NEW EPISODES"
+			title = "PODCAST INBOX"
 		}
 		if view.Offline {
 			var bytes int64
@@ -320,16 +342,28 @@ func (m model) renderPodcasts() string {
 				_, size := localPodcastEpisode(item)
 				bytes += size
 			}
-			title = fmt.Sprintf("OFFLINE EPISODES · %.1f MiB", float64(bytes)/(1<<20))
+			title = fmt.Sprintf("OFFLINE EPISODES · %.1f / %.0f MiB", float64(bytes)/(1<<20), float64(podcastBudget())/(1<<20))
 		}
 		footer = "enter play • p resume • a queue • m status • s download/remove • r refresh • esc back"
+		if view.New {
+			footer = "tab show • v status • t age • space select • M mark finished • A queue • S download • " + footer
+		}
+		if view.Offline {
+			footer = "P protect • x cleanup • " + footer
+		}
 		for _, episode := range m.podcastEpisodes() {
 			label := episode.Ref.Name + " • " + string(m.episodeState(episode))
 			if _, size := localPodcastEpisode(episode); size > 0 {
 				label += fmt.Sprintf(" • offline %.1f MiB", float64(size)/(1<<20))
 			}
+			if view.Offline && episodeProtected(episode) {
+				label += " • kept"
+			}
 			if view.New {
 				label = episode.PublishedAt.Local().Format("Jan 2") + "  " + episode.Artist + " • " + label
+				if view.Inbox.Selected[progressKey(episode)] {
+					label = "✓ " + label
+				}
 			}
 			if position := m.mediaPosition(episode); position > 0 {
 				label += " • " + position.String()
@@ -342,6 +376,13 @@ func (m model) renderPodcasts() string {
 		}
 	}
 	var rows []string
+	if view.New {
+		age := "Any age"
+		if days := inboxAges[view.Inbox.Age]; days > 0 {
+			age = fmt.Sprintf("Last %d days", days)
+		}
+		rows = append(rows, m.inboxShow()+" · "+inboxStatuses[view.Inbox.Status]+" · "+age)
+	}
 	if len(labels) > 0 {
 		index := min(view.Index, len(labels)-1)
 		if view.Editing {
@@ -358,14 +399,21 @@ func (m model) renderPodcasts() string {
 	} else if view.Offline {
 		rows = append(rows, "No downloaded episodes.")
 	} else if view.New {
-		rows = append(rows, "No dated unfinished episodes from followed feeds.")
+		rows = append(rows, "No episodes match these filters.")
 	} else if view.Feed.URL != "" {
 		rows = append(rows, "No playable audio episodes.")
 	} else {
 		rows = append(rows, "Press f to follow a podcast by RSS URL.")
 	}
 	if view.Status != "" {
-		rows = append(rows, view.Status)
+		status := view.Status
+		if p := view.DownloadProgress; p != nil {
+			status += fmt.Sprintf("  %.1f MiB", float64(p.Written.Load())/(1<<20))
+			if total := p.Expected.Load(); total > 0 {
+				status += fmt.Sprintf(" / %.1f MiB", float64(total)/(1<<20))
+			}
+		}
+		rows = append(rows, status)
 	}
 	return ui.RenderInfoList(title, rows, m.Width, footer)
 }

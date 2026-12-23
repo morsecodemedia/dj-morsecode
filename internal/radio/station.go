@@ -12,6 +12,7 @@ type Station struct {
 	EndpointMetadata       map[string]EndpointMetadata `json:"endpoint_metadata,omitempty"`
 	BackupURLs             []string                    `json:"backup_urls,omitempty"`
 	StreamURL              string                      `json:"stream_url"`
+	ScheduleURL            string                      `json:"schedule_url,omitempty"`
 	Homepage               string                      `json:"homepage,omitempty"`
 	Genre                  string                      `json:"genre,omitempty"`
 	Tags                   []string                    `json:"tags,omitempty"`

@@ -71,8 +71,8 @@ func (m model) exploreStation(action controls.Action) model {
 			}
 		}
 	}
-	station, ok := radio.Explore(kind, *current, m.ActiveIntent.Criteria, m.StationHistory, radio.ChooseOptions{
-		RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: m.automaticExclusions(),
+	station, ok := radio.Explore(kind, *current, m.activeStationCriteria(), m.StationHistory, radio.ChooseOptions{
+		RecentLimit: m.StationVariety.recent(), Chooser: radio.RandomCandidate, ExcludeIDs: m.automaticExclusions(),
 	}, listening)
 	if !ok {
 		m.PlaybackStatus = "No eligible station fits this detour."

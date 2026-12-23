@@ -93,7 +93,11 @@ func TestLiveMPVQueueAndStationFallback(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "first.wav")); err != nil {
 		t.Fatal(err)
 	}
+	m.AudioLeveling = audioLeveling{0, 1, 2}
 	m = m.playNextQueuedMedia()
+	if m.AppliedAudioLevel != 1 || m.AudioLevelStatus != "" {
+		t.Fatalf("could not load gentle audio leveling: %q", m.AudioLevelStatus)
+	}
 	if len(m.SkippedMedia) != 1 || m.PendingMedia.Ref.ID != "second.wav" {
 		t.Fatalf("queue did not continue after missing item: %v", m.PlaybackStatus)
 	}
@@ -125,6 +129,9 @@ func TestLiveMPVQueueAndStationFallback(t *testing.T) {
 	}))
 	defer server.Close()
 	m, _ = m.loadStation(radio.Station{ID: "fixture", StreamURL: server.URL + "/missing", BackupURLs: []string{server.URL + "/working"}})
+	if m.AppliedAudioLevel != 0 || m.AudioLevelStatus != "" {
+		t.Fatalf("could not remove audio leveling for radio: %q", m.AudioLevelStatus)
+	}
 	m.PendingSince = time.Now().Add(-stationTuneGracePeriod)
 	advance(func(current model) bool {
 		return current.CurrentStationID == "fixture" && current.StationEndpoint == server.URL+"/working"

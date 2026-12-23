@@ -107,7 +107,20 @@ func weightedStation(candidates []radio.Station, weightFor func(radio.Station) i
 }
 
 func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (radio.Station, []string, bool) {
-	const recent = 3
+	recent := m.StationVariety.recent()
+	heard := make(map[string]bool)
+	if m.StationVariety.Bias == 2 {
+		for _, tune := range m.StationHistory.Tunes {
+			heard[tune.StationID] = true
+		}
+		if m.ObservationHistory != nil {
+			for _, event := range m.ObservationHistory.StationOutcomes() {
+				if event.Kind == observation.StationTuneConfirmed {
+					heard[event.StationID] = true
+				}
+			}
+		}
+	}
 	var preferences stationPreferences
 	options := radio.ChooseOptions{
 		AllowCurrent: m.CurrentStationID == "", RecentLimit: recent, ExcludeIDs: exclude,
@@ -122,7 +135,8 @@ func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (r
 			}
 			return weightedStation(candidates, func(station radio.Station) int {
 				weight, _ := preferences.weight(station)
-				return weight
+				bonus, _ := m.StationVariety.boost(station, preferences, heard)
+				return weight + bonus
 			}, rand.IntN)
 		},
 	}
@@ -150,14 +164,19 @@ func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (r
 		reasons = append(reasons, "No other eligible station was available during the cooldown.")
 	}
 	switch {
+	case recent == 0:
+		reasons = append(reasons, "The recent-station repeat window is off.")
 	case m.StationHistory.ContainsRecent(station.ID, recent):
 		reasons = append(reasons, fmt.Sprintf("Eligible choices required relaxing the recent-station window to %d.", limit))
 	case len(m.StationHistory.Tunes) > 0:
-		reasons = append(reasons, "This station was outside the last three station visits.")
+		reasons = append(reasons, fmt.Sprintf("This station was outside the last %d station visits.", recent))
 	default:
 		reasons = append(reasons, "There were no recent station visits to skip.")
 	}
 	_, boosts := preferences.weight(station)
+	if _, reason := m.StationVariety.boost(station, preferences, heard); reason != "" {
+		boosts = append(boosts, reason)
+	}
 	if len(boosts) == 0 {
 		boosts = append(boosts, "This station had the base selection weight.")
 	}

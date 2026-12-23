@@ -71,7 +71,10 @@ func RenderIdle(
 		lines = append(lines, Center(style.Render(ansi.Truncate(prefix+item, width, "…")), width))
 	}
 
-	navigation := "↑/↓ or j/k to move • enter to select • h history"
+	navigation := "↑/↓ or j/k to move • enter to select • h history • H customize"
+	if width < ansi.StringWidth(navigation) {
+		navigation = "↑/↓ or j/k to move • enter to select • h history"
+	}
 	if width < ansi.StringWidth(navigation) {
 		navigation = "↑/↓ move • enter • h history"
 	}

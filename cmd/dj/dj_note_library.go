@@ -19,10 +19,11 @@ type djNoteEntry struct {
 }
 
 type djNoteLibrary struct {
-	Open, Detail, Searching, ConfirmDelete, Edition bool
-	Query, Input, Status                            string
-	Index, Offset                                   int
-	Items                                           []djNoteEntry
+	Open, Detail, Searching, ConfirmDelete bool
+	Edition                                int
+	Query, Input, Status                   string
+	Index, Offset                          int
+	Items                                  []djNoteEntry
 }
 
 func (m model) openDJNoteLibrary() model {
@@ -84,13 +85,21 @@ func (e djNoteEntry) label() string {
 func (v djNoteLibrary) filtered() []djNoteEntry {
 	var results []djNoteEntry
 	items := v.Items
-	if v.Edition {
+	if v.Edition == 1 {
 		items = []djNoteEntry{
 			{"d836830d-fb62-41b1-bc2a-fc899d1c99cc", "The Shins", "New Slang", djStories["d836830d-fb62-41b1-bc2a-fc899d1c99cc"], false},
 			{"6d2a3c6b-bc24-46b2-bdac-2a39fae954a1", "Death Cab for Cutie", "El Dorado", djStories["6d2a3c6b-bc24-46b2-bdac-2a39fae954a1"], false},
 			{"576b93a0-74ab-4b53-bb19-aa3da3c783da", "The War on Drugs", "I Don’t Live Here Anymore", djStories["576b93a0-74ab-4b53-bb19-aa3da3c783da"], false},
 		}
 	}
+	if v.Edition == 2 {
+		items = []djNoteEntry{
+			{"ba930f88-6c26-4ca1-9c94-c466feb80798", "Vampire Weekend", "Harmony Hall", djStories["ba930f88-6c26-4ca1-9c94-c466feb80798"], false},
+			{"a1703857-b739-4bba-9842-5d1390c1cbf3", "The National", "Sea of Love", djStories["a1703857-b739-4bba-9842-5d1390c1cbf3"], false},
+			{"d12fbc3d-87d8-4bcb-920a-5b3914c7a8f5", "Fleet Foxes", "Can I Believe You", djStories["d12fbc3d-87d8-4bcb-920a-5b3914c7a8f5"], false},
+		}
+	}
+
 	for _, entry := range items {
 		if matchesDiscovery(v.Query, entry.label(), entry.Note.Text, entry.Note.Source, entry.ID) {
 			results = append(results, entry)
@@ -113,7 +122,7 @@ func (m model) updateDJNoteLibrary(key tea.KeyMsg) model {
 		return m
 	}
 	if key.String() == "tab" && !v.Detail && !v.ConfirmDelete {
-		v.Edition = !v.Edition
+		v.Edition = (v.Edition + 1) % 3
 		v.Index = 0
 		v.Query = ""
 		return m
@@ -191,8 +200,11 @@ func (m model) noteDetailRows(entry djNoteEntry) []string {
 func (m model) renderDJNoteLibrary() string {
 	v := m.NoteLibrary
 	title := "DJ NOTES LIBRARY"
-	if v.Edition {
+	switch v.Edition {
+	case 1:
 		title = "FROM DEMO TO RECORD"
+	case 2:
+		title = "RECORDED TOGETHER"
 	}
 	items := v.filtered()
 	footer := "/ search • enter details • e edit • d delete • tab edition/library • esc back"

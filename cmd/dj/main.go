@@ -42,6 +42,7 @@ const (
 	lyricsUser
 	lyricsSearching
 	lyricsRemote
+	lyricsJellyfin
 	lyricsRejected
 )
 
@@ -59,6 +60,8 @@ func (s lyricsState) String() string {
 
 	case lyricsRemote:
 		return "LRCLIB"
+	case lyricsJellyfin:
+		return "Jellyfin"
 	case lyricsRejected:
 		return "REJECTED"
 
@@ -85,8 +88,15 @@ type model struct {
 	MediaBookmarks               mediaBookmarkView
 	PodcastRelay                 *remote.StreamRelay
 	DJSet                        djSet
+	DJStageEditor                djStageEditor
 	DJSetRecaps                  setRecapView
+	ShowGuide                    showGuide
 	ProviderDiagnostics          providerDiagnostics
+	AudioLeveling                audioLeveling
+	AudioLevelOpen               bool
+	AudioLevelIndex              int
+	AppliedAudioLevel            int
+	AudioLevelStatus             string
 	ProviderConfigErrors         map[string]bool
 	Palette                      commandPalette
 	Discovery                    discoveryView
@@ -120,6 +130,8 @@ type model struct {
 	RadioListening               observation.RadioListening
 	ConfirmedRadioID             string
 	CommandMode                  controls.Mode
+	HomeLayout                   homeLayout
+	HomeLayoutEditor             homeLayoutEditor
 	HomeIndex                    int
 	StationPickerOpen            bool
 	Editor                       stationEditor
@@ -179,11 +191,18 @@ type model struct {
 	VibePickerOpen               bool
 	MoodPickerOpen               bool
 	GenrePickerOpen              bool
+	MusicRoots                   map[string]string
 	MusicDirectory               string
 	Navidrome                    *navidrome.Client
 	Jellyfin                     *jellyfin.Client
 	AppleMusic                   *applemusic.Catalog
 	LibraryPicker                libraryPicker
+	StationVariety               stationVariety
+	VarietyOpen                  bool
+	VarietyField                 int
+	VarietyStatus                string
+	SmartQueues                  smartQueueView
+	RadioInterlude               radioInterlude
 	MediaQueuePath               string
 	MediaQueue                   []source.MediaItem
 	SkippedMedia                 []skippedMedia
@@ -198,6 +217,7 @@ type model struct {
 	PodcastSubscriptions         []podcastSubscription
 	Podcasts                     podcastView
 	ContinueListening            continueListeningView
+	HistoryRetention             historyRetentionView
 	HistoryPrivacy               historyPrivacyView
 	SleepTimer                   sleepTimer
 	EpisodeDownloadRequest       uint64
@@ -474,7 +494,7 @@ func (m model) leaveCommandMode() model {
 
 func (m model) footerText() string {
 	if m.DJSet.active() && m.CommandMode == controls.ModeNone {
-		remaining := max(0, setDurations[m.DJSet.Duration]-time.Since(m.DJSet.Started)).Round(time.Second)
+		remaining := max(0, m.DJSet.length()-time.Since(m.DJSet.Started)).Round(time.Second)
 		return fmt.Sprintf("DJ Set • %s • %s left • c controls • t tune • i info", setStages[m.DJSet.Phase], remaining)
 	}
 
@@ -629,6 +649,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case playbackSampleMsg:
 		return m.updatePlaybackSample(msg)
 
+	case jellyfinLyricsMsg:
+		return m.updateJellyfinLyrics(msg), nil
 	case lrclibSongMsg:
 		return m.updateLyrics(msg)
 
@@ -669,6 +691,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateDirectoryResult(msg), nil
 	case episodeCacheMsg:
 		return m.updateEpisodeCache(msg), nil
+	case smartQueueResult:
+		return m.receiveSmartQueue(msg), nil
+	case scheduleResult:
+		return m.updateShowGuideResult(msg), nil
 	case providerReport:
 		return m.receiveProviderReport(msg), nil
 	case episodeDownloadMsg:
@@ -696,6 +722,21 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
+	if m.VarietyOpen {
+		return m.renderVariety()
+	}
+	if m.SmartQueues.Open {
+		return m.renderSmartQueues()
+	}
+	if m.ShowGuide.Open {
+		return m.renderShowGuide()
+	}
+	if m.AudioLevelOpen {
+		return m.renderAudioLeveling()
+	}
+	if m.HomeLayoutEditor.Open {
+		return m.renderHomeLayout()
+	}
 	if m.Palette.Open {
 		return m.renderPalette()
 	}
@@ -735,6 +776,9 @@ func (m model) renderView() string {
 	}
 	if m.DJSetRecaps.Open {
 		return m.renderSetRecaps()
+	}
+	if m.DJStageEditor.Open {
+		return m.renderDJStageEditor()
 	}
 	if m.DJSet.Open {
 		return m.renderDJSet()
@@ -940,8 +984,8 @@ func (m model) renderView() string {
 
 func main() {
 	if len(os.Args) > 1 {
-		if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[1] == "import-station") &&
-			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor" || os.Args[1] == "dj-note-candidates" || os.Args[1] == "catalog-undo")) &&
+		if len(os.Args) != 3 && !(len(os.Args) == 4 && (os.Args[1] == "import-station" || os.Args[1] == "queue-import-m3u8" || os.Args[1] == "queue-export-m3u8")) &&
+			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor" || os.Args[1] == "dj-note-candidates" || os.Args[1] == "catalog-undo" || os.Args[1] == "catalog-history")) &&
 			!(len(os.Args) == 4 && os.Args[1] == "audit-stations") && os.Args[1] != "find-station" {
 			stationImportUsage()
 		}
@@ -957,6 +1001,12 @@ func main() {
 				stationImportUsage()
 			}
 			err = reportDJNoteCandidates(os.Stdout)
+		case "catalog-history":
+			if err := reviewCatalogHistory(os.Stdin, os.Stdout); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		case "catalog-undo":
 			if len(os.Args) != 2 {
 				stationImportUsage()
@@ -1007,6 +1057,15 @@ func main() {
 				stationImportUsage()
 			}
 			err = findStation(directory, args[0], args[1], os.Stdin, os.Stdout)
+		case "queue-import-m3u8", "queue-export-m3u8":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			if os.Args[1] == "queue-import-m3u8" {
+				err = importQueuePlaylist(os.Args[2], os.Args[3], os.Stdin, os.Stdout)
+			} else {
+				err = exportQueuePlaylist(os.Args[2], os.Args[3], os.Stdout)
+			}
 		case "refresh-m3u":
 			err = refreshStations(os.Args[2], os.Stdin, os.Stdout)
 		default:
@@ -1033,7 +1092,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | dj-note-candidates | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage|catalog] name|genre|country|url|location QUERY | catalog-undo | catalog-export FILE | catalog-import FILE | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | dj-note-candidates | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage|catalog] name|genre|country|url|location QUERY | catalog-undo | catalog-history | queue-import-m3u8 FILE NAME | queue-export-m3u8 NAME FILE | catalog-export FILE | catalog-import FILE | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
 	os.Exit(2)
 }
 
@@ -1105,6 +1164,7 @@ func runDJ(catalogStatus string) error {
 
 	observationSink :=
 		observation.OpenUserListeningSink()
+	retentionErr := applyAutomaticRetention(observationSink)
 	observationSink.SessionID = time.Now().UTC().Format(time.RFC3339Nano)
 
 	observationRecorder :=
@@ -1141,6 +1201,10 @@ func runDJ(catalogStatus string) error {
 	hidden, hiddenErr := radio.OpenUserHiddenStations()
 	pinned, pinnedErr := radio.OpenUserPinnedIntents()
 	sessionPath, savedSession, sessionErr := openProgrammedSession()
+	homeLayout, homeLayoutErr := readHomeLayout()
+	leveling, levelingErr := loadAudioLeveling()
+	roots, rootsErr := configuredLocalLibraries()
+	variety, varietyErr := loadStationVariety()
 	djSetProgressPath, djSetProgress, djSetProgressErr := openDJSetProgress()
 	queuePath, queue, queueErr := openQueueState()
 	progressPath, positions, progressErr := openMediaProgress()
@@ -1162,7 +1226,7 @@ func runDJ(catalogStatus string) error {
 	}
 	appleCatalog, appleErr := applemusic.New(os.Getenv(applemusic.TokenEnv), os.Getenv(applemusic.StorefrontEnv))
 	streamPreference, streamPreferenceErr := radio.ParseStreamPreference(os.Getenv("DJ_RADIO_CODEC"), os.Getenv("DJ_RADIO_BITRATE"))
-	for _, err := range []error{pinnedErr, sessionErr, djSetProgressErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, remoteErr, jellyfinErr, appleErr, streamPreferenceErr} {
+	for _, err := range []error{retentionErr, pinnedErr, homeLayoutErr, levelingErr, rootsErr, varietyErr, sessionErr, djSetProgressErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, remoteErr, jellyfinErr, appleErr, streamPreferenceErr} {
 		if err != nil {
 			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
 		}
@@ -1191,12 +1255,16 @@ func runDJ(catalogStatus string) error {
 		AppleMusic:           appleCatalog,
 		MediaQueue:           queue.Upcoming,
 		SkippedMedia:         queue.Skipped,
+		MusicRoots:           roots,
+		StationVariety:       variety,
 		MusicDirectory:       os.Getenv("DJ_MORSECODE_MUSIC_DIR"),
 		PinnedIntents:        pinned,
 		StreamPreference:     streamPreference,
 		ProviderConfigErrors: map[string]bool{"Jellyfin": jellyfinErr != nil, "Navidrome": remoteErr != nil, "Apple Music": appleErr != nil, "Podcast RSS": podcastErr != nil},
 		Discoverer:           discoverer,
 		SessionPath:          sessionPath,
+		HomeLayout:           homeLayout,
+		AudioLeveling:        leveling,
 		SavedSession:         savedSession,
 		DJSetProgressPath:    djSetProgressPath,
 		SavedDJSetProgress:   djSetProgress,

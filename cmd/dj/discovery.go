@@ -52,7 +52,7 @@ func (m model) discoveryScopes() []string {
 
 func (m model) discoveryProviderNames() []string {
 	var scopes []string
-	if m.MusicDirectory != "" {
+	if m.hasLocalMusic() {
 		scopes = append(scopes, "Local music")
 	}
 	if len(m.PodcastSubscriptions) > 0 {
@@ -157,7 +157,7 @@ func (m model) searchDiscovery() (tea.Model, tea.Cmd) {
 	}
 	var cmds []tea.Cmd
 	var localIndex map[string]cachedLocalTrack
-	if m.MusicDirectory != "" && view.includes("Local music") {
+	if m.hasLocalMusic() && view.includes("Local music") {
 		localIndex = loadLocalIndex(localIndexPath())
 	}
 	for _, name := range m.discoveryProviderNames() {
@@ -166,7 +166,7 @@ func (m model) searchDiscovery() (tea.Model, tea.Cmd) {
 		}
 		state := discoverySourceState{Name: name}
 		if name == "Local music" {
-			cached := cachedLocalItems(m.MusicDirectory, localIndex)
+			cached := m.cachedMusic(localIndex)
 			slices.SortFunc(cached, func(a, b source.MediaItem) int { return strings.Compare(a.Ref.ID, b.Ref.ID) })
 			results := discoveryMedia(cached, query, "Local")
 			state.Count = len(results)

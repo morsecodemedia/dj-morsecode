@@ -65,6 +65,22 @@ var djStories = map[string]metadata.TrackNote{
 		Source: "Song Exploder",
 		URL:    "https://songexploder.net/the-war-on-drugs",
 	},
+	// Recorded Together.
+	"ba930f88-6c26-4ca1-9c94-c466feb80798": {
+		Text:   "Ariel Rechtshaid heard Ezra Koenig’s guitar part and suggested doubling it in harmony. He also helped map the arrangement.",
+		Source: "Song Exploder",
+		URL:    "https://songexploder.net/vampire-weekend",
+	},
+	"a1703857-b739-4bba-9842-5d1390c1cbf3": {
+		Text:   "Bryan Devendorf’s drum part gave the band a direction for the song. Matt Berninger wanted the opening snare to drive it forward.",
+		Source: "Song Exploder",
+		URL:    "https://songexploder.net/the-national",
+	},
+	"d12fbc3d-87d8-4bcb-920a-5b3914c7a8f5": {
+		Text:   "Robin Pecknold built the chorus choir from hundreds of recordings sent by Instagram followers.",
+		Source: "The Ringer",
+		URL:    "https://www.theringer.com/2020/09/28/music/robin-pecknold-fleet-foxes-shore-interview-new-album",
+	},
 }
 
 func curatedDJStory(track metadata.CanonicalTrack) (metadata.TrackNote, bool) {

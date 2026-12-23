@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
@@ -63,6 +64,8 @@ func TestLibraryAndAuthenticatedRangePlayback(t *testing.T) {
 					_, _ = io.WriteString(w, `{"Items":[{"Id":"`+fixtureArtist+`","Type":"MusicArtist","Name":"Artist"}]}`)
 				}
 			}
+		case "/jellyfin/Audio/" + fixtureTrack + "/Lyrics":
+			_, _ = io.WriteString(w, `{"Lyrics":[{"Text":"First line","Start":12500000},{"Text":"Second line","Start":25000000}]}`)
 		case "/jellyfin/Audio/" + fixtureTrack + "/stream":
 			if r.URL.Query().Get("Static") != "true" || r.Header.Get("Range") != "bytes=1-" {
 				http.Error(w, "missing original media or range", 400)
@@ -98,6 +101,10 @@ func TestLibraryAndAuthenticatedRangePlayback(t *testing.T) {
 		t.Fatalf("album order: %+v %v", tracks, err)
 	}
 
+	song, err := c.Lyrics(t.Context(), tracks[0])
+	if err != nil || len(song.Timeline) != 2 || song.Timeline[0].Time != 1250*time.Millisecond {
+		t.Fatalf("server lyrics %+v, %v", song, err)
+	}
 	address, err := c.PlaybackURL(tracks[0])
 	if err != nil || strings.Contains(address, "fixture-token") || tracks[0].Ref.URI != "" {
 		t.Fatalf("unsafe playback address or identity: %v", err)

@@ -137,6 +137,8 @@ func (m model) applyControlAction(
 		return m.openStationDirectory(), nil
 	case controls.ActionProviderDiagnostics:
 		return m.checkProviders()
+	case controls.ActionResumeRadioInterlude:
+		return m.resumeRadioInterlude(), nil
 	case controls.ActionContinueListening:
 		return m.openContinueListening(), nil
 	case controls.ActionOpenPodcasts:
@@ -343,15 +345,15 @@ func (m model) applyControlAction(
 			return m, nil
 		}
 		excluded := m.automaticExclusions()
-		if m.ActiveIntent.Type == radio.IntentCollection {
+		if m.ActiveIntent.Type == radio.IntentCollection || m.DJSet.active() && m.DJSet.Custom[m.DJSet.Phase].Minutes > 0 {
 			for _, station := range radio.Stations {
-				if !m.ActiveIntent.Criteria.Matches(station) {
+				if !m.activeStationCriteria().Matches(station) {
 					excluded = append(excluded, station.ID)
 				}
 			}
 		}
 		station, ok := radio.ChooseSideways(*current, m.StationHistory, radio.ChooseOptions{
-			RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: excluded,
+			RecentLimit: m.StationVariety.recent(), Chooser: radio.RandomCandidate, ExcludeIDs: excluded,
 		})
 		if !ok {
 			m.PlaybackStatus = "No available station in a different genre at similar energy."
@@ -376,8 +378,8 @@ func (m model) applyControlAction(
 			m.PlaybackStatus = "The current station has no energy rating."
 			return m, nil
 		}
-		station, ok := radio.ChooseIntensity(*current, m.ActiveIntent.Criteria, direction, m.StationHistory, radio.ChooseOptions{
-			RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: m.automaticExclusions(),
+		station, ok := radio.ChooseIntensity(*current, m.activeStationCriteria(), direction, m.StationHistory, radio.ChooseOptions{
+			RecentLimit: m.StationVariety.recent(), Chooser: radio.RandomCandidate, ExcludeIDs: m.automaticExclusions(),
 		})
 		if !ok {
 			m.PlaybackStatus = unavailable
@@ -393,7 +395,7 @@ func (m model) applyControlAction(
 		return next, nil
 
 	case controls.ActionStopPlayback:
-		m = m.leaveCommandMode()
+		m = m.leaveCommandMode().clearRadioInterlude()
 		if err := m.Player.Stop(); err != nil {
 			m.PlaybackStatus = err.Error()
 			return m, nil

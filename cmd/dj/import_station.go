@@ -139,9 +139,44 @@ func prepareStationEvidence(rawURL, rawHomepage string, out io.Writer, result *d
 			evidence = append(evidence, page...)
 		}
 	}
+	for _, station := range stations {
+		if station.ID != stationID || station.ScheduleURL == "" {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), stationProbeTimeout)
+		schedule, err := fetchStationSchedule(ctx, station.ScheduleURL)
+		cancel()
+		if err != nil {
+			fmt.Fprintln(out, "Publisher schedule unavailable.")
+			break
+		}
+		for _, program := range schedule.Programs[:min(8, len(schedule.Programs))] {
+			text := cleanStationName(program.Title + " " + program.Description)
+			if text != "" {
+				evidence = append(evidence, stationEvidence{"Publisher schedule", text})
+			}
+		}
+		break
+	}
 	enrichSample := os.Getenv("DJ_MORSECODE_ENRICH_STATION_SAMPLE") == "1"
 	if enrichSample || os.Getenv("DJ_MORSECODE_SAMPLE_STATION") == "1" {
 		samples := sampleStationTracks(address, trust)
+		recurring := make(map[string]int)
+		for _, sample := range samples {
+			artist := strings.ToLower(cleanStationName(sample.Artist))
+			if artist != "" {
+				recurring[artist]++
+			}
+		}
+		for _, sample := range samples {
+			artist := strings.ToLower(cleanStationName(sample.Artist))
+			if recurring[artist] >= 2 {
+				text := fmt.Sprintf("%s appeared on %d sampled tracks", cleanStationName(sample.Artist), recurring[artist])
+				evidence = append(evidence, stationEvidence{"Recurring ICY artist", text})
+				fmt.Fprintln(out, text)
+				delete(recurring, artist)
+			}
+		}
 		for _, sample := range samples {
 			fmt.Fprintf(out, "Observed ICY track %q by %q\n", sample.Title, sample.Artist)
 			if len(samples) >= 2 {

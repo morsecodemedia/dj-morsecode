@@ -8,7 +8,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
@@ -58,10 +57,9 @@ type discoverySourceSearch func(context.Context) ([]discoveryRow, error)
 func (m model) discoverySourceSearch(name, query string) discoverySourceSearch {
 	switch name {
 	case "Local music":
-		directory := m.MusicDirectory
 		return func(ctx context.Context) ([]discoveryRow, error) {
 			cached := loadLocalIndex(localIndexPath())
-			items, err := (library.MediaCatalog{Directory: directory}).Items(ctx)
+			items, err := m.discoverLocalItems(ctx)
 			if err == nil {
 				indexLocalTracks(ctx, items, cached)
 				err = ctx.Err()

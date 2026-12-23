@@ -22,7 +22,7 @@ type HistoryRange struct {
 type HistoryDeletion struct {
 	Count    int
 	snapshot [32]byte
-	window   HistoryRange
+	match    func(listeningRecord) bool
 }
 
 func (r HistoryRange) match(record listeningRecord) bool {
@@ -33,19 +33,23 @@ func (r HistoryRange) match(record listeningRecord) bool {
 }
 
 func (s *ListeningSink) PreviewDeletion(window HistoryRange) (HistoryDeletion, error) {
+	return s.previewHistoryDeletion(window.match)
+}
+
+func (s *ListeningSink) previewHistoryDeletion(match func(listeningRecord) bool) (HistoryDeletion, error) {
 	if s.path == "" {
 		return HistoryDeletion{}, errors.New("history is unavailable")
 	}
-	plan := HistoryDeletion{window: window}
+	plan := HistoryDeletion{match: match}
 	digest := sha256.New()
-	n, err := filterHistory(s.path, window, digest, io.Discard)
+	n, err := filterHistory(s.path, match, digest, io.Discard)
 	copy(plan.snapshot[:], digest.Sum(nil))
 	plan.Count = n
 	return plan, err
 }
 
 func (s *ListeningSink) ApplyDeletion(plan HistoryDeletion) error {
-	if s.path == "" || plan.Count == 0 {
+	if s.path == "" || plan.Count == 0 || plan.match == nil {
 		return errors.New("no reviewed listening entries to delete")
 	}
 	unlock, err := lockJournal(s.path)
@@ -60,7 +64,7 @@ func (s *ListeningSink) ApplyDeletion(plan HistoryDeletion) error {
 	defer os.Remove(file.Name())
 	writer := bufio.NewWriter(file)
 	digest := sha256.New()
-	count, err := filterHistory(s.path, plan.window, digest, writer)
+	count, err := filterHistory(s.path, plan.match, digest, writer)
 	var observed [32]byte
 	copy(observed[:], digest.Sum(nil))
 	if err == nil && (observed != plan.snapshot || count != plan.Count) {
@@ -87,7 +91,7 @@ func (s *ListeningSink) ApplyDeletion(plan HistoryDeletion) error {
 	return nil
 }
 
-func filterHistory(path string, window HistoryRange, digest hash.Hash, output io.Writer) (int, error) {
+func filterHistory(path string, match func(listeningRecord) bool, digest hash.Hash, output io.Writer) (int, error) {
 	file, err := os.Open(path)
 	if os.IsNotExist(err) {
 		return 0, nil
@@ -102,7 +106,7 @@ func filterHistory(path string, window HistoryRange, digest hash.Hash, output io
 		line, readErr := reader.ReadBytes('\n')
 		if len(line) > 0 {
 			record, valid := decodeListeningRecord(line)
-			if valid && window.match(record) {
+			if valid && match(record) {
 				count++
 			} else if _, err := output.Write(line); err != nil {
 				return 0, err
@@ -133,4 +137,21 @@ func lockJournal(path string) (func(), error) {
 		return nil, fmt.Errorf("lock listening journal: %w", err)
 	}
 	return func() { _ = lock.Close() }, nil
+}
+
+type HistoryRetention struct {
+	Stations, Media, Tracks int
+}
+
+func (s *ListeningSink) PreviewRetention(r HistoryRetention, now time.Time) (HistoryDeletion, error) {
+	if r.Stations < 0 || r.Media < 0 || r.Tracks < 0 {
+		return HistoryDeletion{}, errors.New("retention days must be nonnegative")
+	}
+	stationCutoff, mediaCutoff, trackCutoff := now.AddDate(0, 0, -r.Stations), now.AddDate(0, 0, -r.Media), now.AddDate(0, 0, -r.Tracks)
+	matches := func(event listeningRecord) bool {
+		return r.Stations > 0 && event.Station != nil && event.Station.Kind == StationTuneConfirmed && event.Station.ObservedAt.Before(stationCutoff) ||
+			r.Media > 0 && event.Media != nil && event.Media.ObservedAt.Before(mediaCutoff) ||
+			r.Tracks > 0 && event.Track != nil && event.Track.PlayedAt.Before(trackCutoff)
+	}
+	return s.previewHistoryDeletion(matches)
 }

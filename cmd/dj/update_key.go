@@ -14,6 +14,21 @@ func (m model) updateKey(
 ) (tea.Model, tea.Cmd) {
 
 	key := msg.String()
+	if m.VarietyOpen {
+		return m.updateVariety(key), nil
+	}
+	if m.SmartQueues.Open {
+		return m.updateSmartQueues(msg)
+	}
+	if m.ShowGuide.Open {
+		return m.updateShowGuide(key)
+	}
+	if m.AudioLevelOpen {
+		return m.updateAudioLeveling(key), nil
+	}
+	if m.HomeLayoutEditor.Open {
+		return m.updateHomeLayout(key), nil
+	}
 	if m.Palette.Open {
 		return m.updatePalette(msg)
 	}
@@ -54,6 +69,9 @@ func (m model) updateKey(
 	}
 	if m.DJSetRecaps.Open {
 		return m.updateSetRecaps(key), nil
+	}
+	if m.DJStageEditor.Open {
+		return m.updateDJStageEditor(key), nil
 	}
 	if m.DJSet.Open {
 		return m.updateDJSetView(msg), nil
@@ -492,6 +510,8 @@ func (m model) updateKey(
 		items := m.availableHomeItems()
 
 		switch key {
+		case "H":
+			return m.openHomeLayout(), nil
 		case "h":
 			return m.applyControlAction(controls.ActionOpenHistory)
 

@@ -43,17 +43,7 @@ func openEpisodeCache() (string, map[string]podcast.Feed, error) {
 }
 
 func (m model) recentEpisodes() []source.MediaItem {
-	var items []source.MediaItem
-	for _, sub := range m.PodcastSubscriptions {
-		feed := m.EpisodeCache[sub.URL]
-		for _, item := range feed.Episodes {
-			if !item.PublishedAt.IsZero() && m.episodeState(item) != episodeFinished {
-				items = append(items, item)
-			}
-		}
-	}
-	slices.SortStableFunc(items, func(a, b source.MediaItem) int { return b.PublishedAt.Compare(a.PublishedAt) })
-	return items[:min(len(items), 100)]
+	return m.inboxEpisodes(time.Now())
 }
 
 func (m model) refreshNewEpisodes() (tea.Model, tea.Cmd) {

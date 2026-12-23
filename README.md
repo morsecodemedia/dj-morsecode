@@ -301,13 +301,13 @@ Choose **Live news & talk** on Home or press `t`, then `w`. The picker includes 
 
 ### Podcasts
 
-Choose **Podcasts** on Home or press `t`, then `p`. Press `f` to follow a show by its RSS URL, Enter to open its episodes, and `a` to queue an episode. In an episode list, pressing Enter starts from the beginning and `p` resumes a saved position. Press `r` to refresh the feed or `d` on a show to unfollow it. Episodes show a saved status of Unplayed, In progress, or Finished. Playback sets In progress and natural completion sets Finished. Press `m` to cycle the status manually. Press `s` on an episode to download it or review removal of its local copy. Press `o` on the Podcasts screen to browse downloads and see disk usage. Downloaded episodes retain their original positions, statuses, and moments.
+Choose **Podcasts** on Home or press `t`, then `p`. Press `f` to follow a show by its RSS URL, Enter to open its episodes, and `a` to queue an episode. In an episode list, pressing Enter starts from the beginning and `p` resumes a saved position. Press `r` to refresh the feed or `d` on a show to unfollow it. Episodes show a saved status of Unplayed, In progress, or Finished. Playback sets In progress and natural completion sets Finished. Press `m` to cycle the status manually. Press `s` on an episode to download it or review removal of its local copy. Press `o` on the Podcasts screen to browse downloads and see disk usage. Downloaded episodes retain their original positions, statuses, and moments. The offline manager shows transfer progress and disk usage. Press `P` to protect an episode or `x` to review cleanup. Set `DJ_MORSECODE_OFFLINE_BUDGET_MIB` to change the 4 GiB default. In Podcast Inbox, use Tab, `v`, and `t` to filter, Space to select episodes, and `M`, `A`, or `S` to mark finished, queue, or download the selection.
 
 Press `n` in the show list for New Episodes. The view shows dated, unfinished episodes newest first, with cached results available while followed feeds refresh. Home offers to resume the latest unfinished episode with a saved position. Playback starts when you select it.
 
 While a podcast or M4B audiobook plays, press `e`, then `s` to cycle the saved speed through 1×, 1.25×, 1.5×, 1.75×, and 2×. Press `e`, then `h` for chapters. Highlight a chapter and press Enter to jump to it.
 
-During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, media-time TTML, Podcast Namespace JSON, HTML, and plain text. HTML transcripts can follow playback and seek when the publisher provides cue times. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript. Press `/` to search, `n` or `N` to move through matches, or Enter to jump to a timed result. The reader tries other supported versions if the preferred one is unavailable or unreadable. Press `v` to switch versions when the publisher supplies alternatives. Press `b` in a timed transcript to save the current cue or selected search match as a named moment. The cue text supplies the editable name. Press Tab to cycle speakers when the publisher provides labels. Search, seek, and bookmarks continue to use the filtered cues.
+During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, media-time TTML, Podlove XML, Podcast Namespace JSON, HTML, and plain text. HTML transcripts can follow playback and seek when the publisher provides cue times. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript. Press `/` to search, `n` or `N` to move through matches, or Enter to jump to a timed result. The reader tries other supported versions if the preferred one is unavailable or unreadable. Press `v` to switch versions when the publisher supplies alternatives. Press `b` in a timed transcript to save the current cue or selected search match as a named moment. The cue text supplies the editable name. Press Tab to cycle speakers when the publisher provides labels. Search, seek, and bookmarks continue to use the filtered cues.
 
 While a podcast or audiobook plays, press `e`, then `m` for **Saved Moments**. Press `a` to name the current timestamp. Select a moment and press Enter to jump to it. You can also open moments with `m` from the item’s listening history details and start playback at the saved timestamp after a restart. Choose **Saved moments** on Home to search across episodes and books by moment name, title, or show. Press `e` to rename or retime a moment or `d` to review deletion.
 
@@ -321,11 +321,21 @@ After a search, press `r` to see source-by-source results and failures. Select a
 
 Select **Discovery recap** on Home for stations first heard in the past week, recently saved tracks, and sourced DJ Notes on newly qualified plays with an accepted recording match. Use Enter to open or play an entry, or `l` to explore related tracks when available.
 
+### Programming and library options
+
+- Press `H` on Home to pin, reorder, or hide launch actions. Use the command palette with `Ctrl+K` to find hidden actions and settings.
+- Start the media queue during radio to take an interlude. Once the queue ends, **Resume radio** on Home returns to the station or programmed selection. Stop and the sleep timer clear that return.
+- Press `e` in DJ Set to edit stage durations, energy ranges, and station collections. The builder previews candidate stations. **Discovery variety** in the command palette configures station repeats and selection bias. **Audio leveling** has separate strengths for radio, music, and spoken word.
+- Set `DJ_MORSECODE_MUSIC_ROOTS` to a JSON object such as `{"music":"/Volumes/Media/Music","books":"/Volumes/Media/Books"}`. Keep the library IDs when changing paths. `DJ_MORSECODE_MUSIC_DIR` continues to serve the original library and its existing bookmarks.
+- Use `dj queue-import-m3u8 FILE NAME` or `dj queue-export-m3u8 NAME FILE` to exchange local tracks with another player. **Smart queues** saves rules and previews the resulting queue before replacing upcoming items.
+- In the station editor, use `g` to set a public schedule URL. The **Radio show guide** reads JSON with `TimeZone` (an IANA name), `UpdatedAt` (RFC 3339), and `Programs` with `Title`, `Description`, `Start`, and `End` (RFC 3339 times). The entry appears in the command palette.
+- In the M3U feed screen, press `Ctrl+E` to switch to a portable catalog. Review it and press `b` to remember the source or `s` to apply selected changes. Run `dj catalog-history` to review recent edits and selectively restore prior values.
+
 ## Portable listening state
 
 Use `dj catalog-export FILE` to export custom stations and edited built-in entries, including their IDs, endpoints, tags, and provenance. Use `dj catalog-import FILE` to review additions and field changes. Identical entries are skipped, and station IDs stay stable when an approved update replaces a local record. Run `dj catalog-undo` to review and undo the most recent catalog change.
 
-Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, and personal DJ Notes. Import previews name conflicts and keeps existing local sets. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to the library and resolve against `DJ_MORSECODE_MUSIC_DIR` on import. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
+Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, personal DJ Notes, station collections, Music Links collections, and DJ Set recaps. Import previews name conflicts and keeps existing local sets. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to the library and resolve against `DJ_MORSECODE_MUSIC_DIR` on import. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
 
 ## Autonomous Sessions
 
@@ -390,7 +400,7 @@ Listening history is derived from successful playback evidence rather than navig
 
 Radio station back/forward navigation maintains its own browser-style history and cursor. Navigating through previous stations does not redefine listening history.
 
-Raw station, playback, and source-media observations remain available separately for the current session. Press `p` in History for privacy controls. Use `Ctrl+P` there to pause recording for this launch. Select an inclusive date range and entry type, then preview and confirm to delete matching listens.
+Raw station, playback, and source-media observations remain available separately for the current session. Press `p` in History for privacy controls. Press `Ctrl+R` there to preview and save optional retention windows by entry type. Use `Ctrl+P` there to pause recording for this launch. Select an inclusive date range and entry type, then preview and confirm to delete matching listens.
 
 Saved listening history lives in `dj-morsecode/listening-history.jsonl` under the user config directory, such as `~/Library/Application Support` on macOS or `~/.config` by default on Linux.
 
@@ -416,7 +426,7 @@ Run `dj dj-note-candidates` to rank recurring qualified radio recordings for sto
 
 Open the live inspector with `i`, then `p`. Press `x` there to save a shareable diagnostic report without endpoint URLs, file paths, credentials, or raw metadata. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state. Recent endpoint events show the requested URL, which endpoint played, and whether a failure happened during startup, active playback, or recovery.
 
-Now Playing can briefly show a note about a station you last heard at least seven days ago or a confidently matched recording. Track notes can feature a sourced story, a MusicBrainz guest credit, a recording location, a sample or cover, or a matched release and year. Notes share an eight-second display and a 30-minute cooldown. Open Track Context with `e`, then `t`, to read the track notes and see their sources. On a confirmed MusicBrainz recording, press `n` in Track Context to draft a personal note, add a source URL, and preview it before saving locally. Open **DJ Notes** on Home to search personal notes and sourced stories from listening history. Press Enter to inspect a note, `e` to edit a personal note, or `d` to review its deletion. Press Tab to open the From Demo to Record edition.
+Now Playing can briefly show a note about a station you last heard at least seven days ago or a confidently matched recording. Track notes can feature a sourced story, a MusicBrainz guest credit, a recording location, a sample or cover, or a matched release and year. Notes share an eight-second display and a 30-minute cooldown. Open Track Context with `e`, then `t`, to read the track notes and see their sources. On a confirmed MusicBrainz recording, press `n` in Track Context to draft a personal note, add a source URL, and preview it before saving locally. Open **DJ Notes** on Home to search personal notes and sourced stories from listening history. Press Enter to inspect a note, `e` to edit a personal note, or `d` to review its deletion. Press Tab to cycle From Demo to Record and Recorded Together.
 
 ## Lyrics
 
@@ -434,6 +444,8 @@ The current lyric path includes:
 Lyrics are enrichment, not a playback requirement.
 
 Missing lyrics never prevent the music from continuing.
+
+If LRCLIB yields no lyrics for a playing Jellyfin track, DJ MorseCode can use lyrics attached to that exact Jellyfin library item. Track Context identifies the source.
 
 ## Metadata and Enrichment
 

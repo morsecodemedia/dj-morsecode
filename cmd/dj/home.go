@@ -49,14 +49,29 @@ func (m model) homeActive() bool {
 }
 
 func (m model) availableHomeItems() []homeItem {
+	items := m.HomeLayout.arrange(m.homeActions(), false)
+	for i, item := range items {
+		if item.Action == controls.ActionResumeRadioInterlude && i > 0 {
+			copy(items[1:i+1], items[:i])
+			items[0] = item
+			break
+		}
+	}
+	return items
+}
+
+func (m model) homeActions() []homeItem {
 	items := append([]homeItem(nil), homeItems...)
 	items = append(items, homeItem{Label: "Live news & talk", Action: controls.ActionOpenSpokenStations}, homeItem{Label: "Station collections", Action: controls.ActionStationCollections})
 	if saved := m.SavedDJSetProgress; saved.valid() && !m.DJSet.active() {
-		remaining := (saved.Duration - saved.Elapsed).Round(time.Second)
+		remaining := (saved.length() - saved.Elapsed).Round(time.Second)
 		label := fmt.Sprintf("Resume DJ Set · %s · %s left", setStages[saved.Phase], remaining)
 		items = append([]homeItem{{Label: label, Action: controls.ActionResumeDJSet}}, items...)
 	} else if m.SavedSession.Intent.Active() {
 		items = append([]homeItem{{Label: "Resume Last Session", Action: controls.ActionResumeSession}}, items...)
+	}
+	if m.RadioInterlude.Ready {
+		items = append([]homeItem{{Label: "Resume radio", Action: controls.ActionResumeRadioInterlude}}, items...)
 	}
 	if len(m.pinnedIntents()) > 0 {
 		items = append(items, homeItem{Label: "Favorite vibes and moods", Action: controls.ActionOpenPinnedIntents})
@@ -64,7 +79,7 @@ func (m model) availableHomeItems() []homeItem {
 	if m.ObservationHistory != nil && m.ObservationHistory.HasSavedTracks() {
 		items = append(items, homeItem{Label: "Saved tracks", Action: controls.ActionOpenSavedTracks})
 	}
-	if m.MusicDirectory != "" {
+	if m.hasLocalMusic() {
 		items = append(items, homeItem{Label: "Local music", Action: controls.ActionOpenLocalMusic})
 	}
 	items = append(items, homeItem{Label: "DJ Set", Action: controls.ActionDJSet}, homeItem{Label: "Search sources", Action: controls.ActionSearchSources}, homeItem{Label: "Podcasts", Action: controls.ActionOpenPodcasts})

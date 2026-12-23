@@ -25,7 +25,7 @@ type stationEditor struct {
 }
 
 var stationEditorFields = []struct{ Key, Name string }{
-	{"n", "Name"}, {"h", "Homepage"}, {"t", "Tags"}, {"u", "Primary URL"}, {"b", "Backup URLs"},
+	{"n", "Name"}, {"h", "Homepage"}, {"g", "Schedule URL"}, {"t", "Tags"}, {"u", "Primary URL"}, {"b", "Backup URLs"},
 }
 
 func stationEditValue(station radio.Station, key string) string {
@@ -34,6 +34,8 @@ func stationEditValue(station radio.Station, key string) string {
 		return station.Name
 	case "h":
 		return station.Homepage
+	case "g":
+		return station.ScheduleURL
 	case "t":
 		return strings.Join(station.Tags, ", ")
 	case "u":
@@ -76,7 +78,7 @@ func (e *stationEditor) applyField() error {
 			}
 		}
 		e.After.Tags = tags
-	case "u", "h":
+	case "u", "h", "g":
 		if value != "" || e.Field == "u" {
 			address, err := remote.URL(value, nil)
 			if err != nil {
@@ -86,6 +88,8 @@ func (e *stationEditor) applyField() error {
 		}
 		if e.Field == "u" {
 			e.After.StreamURL = value
+		} else if e.Field == "g" {
+			e.After.ScheduleURL = value
 		} else {
 			e.After.Homepage = value
 		}

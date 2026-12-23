@@ -12,6 +12,7 @@ import (
 )
 
 type MediaCatalog struct {
+	ID        string
 	Directory string
 }
 
@@ -64,7 +65,7 @@ func (c MediaCatalog) Items(ctx context.Context) ([]source.MediaItem, error) {
 		items = append(items, source.MediaItem{
 			Kind: kind,
 			Ref: source.ItemRef{
-				Source: source.Source{Kind: source.KindLocal, URI: root},
+				Source: source.Source{Kind: source.KindLocal, ID: c.ID, URI: root},
 				ID:     id, URI: path, Name: id,
 			},
 		})
@@ -82,7 +83,7 @@ func (c MediaCatalog) PlaybackPath(item source.MediaItem) (string, error) {
 		return "", err
 	}
 	relative := filepath.FromSlash(item.Ref.ID)
-	if item.Ref.Source.URI != root || !filepath.IsLocal(relative) || !isAudioFile(relative) {
+	if item.Ref.Source.ID != c.ID || c.ID == "" && item.Ref.Source.URI != root || !filepath.IsLocal(relative) || !isAudioFile(relative) {
 		return "", errors.New("track is outside the configured music library")
 	}
 	path := filepath.Join(root, relative)

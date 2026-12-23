@@ -2,6 +2,8 @@ package observation
 
 import (
 	"bufio"
+	"bytes"
+	"crypto/sha256"
 	"encoding/gob"
 	"errors"
 	"io"
@@ -11,7 +13,7 @@ import (
 )
 
 const checkpointMinSize = 4 << 20
-const checkpointVersion = 1
+const checkpointVersion = 2
 
 type journalVersion struct {
 	Size, Modified int64
@@ -30,6 +32,7 @@ func journalVersionOf(info os.FileInfo) journalVersion {
 type journalCheckpoint struct {
 	Version          int
 	Journal          journalVersion
+	PrefixDigest     [32]byte
 	PreviousStations []StationObservation
 	PreviousMedia    []MediaObservation
 	Tracks           []RadioTrackListen
@@ -49,15 +52,37 @@ func (s *ListeningSink) restoreCheckpoint(journal *os.File) bool {
 	}
 	defer file.Close()
 	var snapshot journalCheckpoint
-	if gob.NewDecoder(bufio.NewReader(io.LimitReader(file, info.Size()*2))).Decode(&snapshot) != nil ||
-		snapshot.Version != checkpointVersion || snapshot.Journal != journalVersionOf(info) {
+	if gob.NewDecoder(bufio.NewReader(io.LimitReader(file, info.Size()*2))).Decode(&snapshot) != nil {
 		return false
 	}
-	if current, err := journal.Stat(); err != nil || journalVersionOf(current) != snapshot.Journal {
+	observed := journalVersionOf(info)
+	if snapshot.Version != 1 && snapshot.Version != checkpointVersion {
 		return false
 	}
+	exact := snapshot.Journal == observed
+	if !exact {
+		prior := snapshot.Journal
+		if snapshot.Version != checkpointVersion || prior.Size <= 0 || observed.Size <= prior.Size || observed.Device != prior.Device || observed.Inode != prior.Inode {
+			return false
+		}
+		boundary := make([]byte, 2)
+		if _, err := journal.ReadAt(boundary, prior.Size-1); err != nil || !bytes.Contains(boundary, []byte{'\n'}) {
+			return false
+		}
+		digest, err := journalPrefixDigest(journal, prior.Size)
+		if err != nil || digest != snapshot.PrefixDigest {
+			return false
+		}
+	}
+	if current, err := journal.Stat(); err != nil || journalVersionOf(current) != observed {
+		return false
+	}
+
 	s.previous.stations, s.previous.media = snapshot.PreviousStations, snapshot.PreviousMedia
 	s.tracks, s.savedTracks, s.intentChoices, s.endpoints = snapshot.Tracks, snapshot.SavedTracks, snapshot.IntentChoices, snapshot.Endpoints
+	if !exact {
+		s.readJournal(io.NewSectionReader(journal, snapshot.Journal.Size, observed.Size-snapshot.Journal.Size))
+	}
 	return true
 }
 
@@ -92,18 +117,35 @@ func (s *ListeningSink) Checkpoint() error {
 		return err
 	}
 	fresh := &ListeningSink{MemorySink: NewMemorySink(), path: s.path}
-	if fresh.restoreCheckpoint(journal) {
-		return nil
+	if !fresh.restoreCheckpoint(journal) {
+		fresh.readJournal(journal)
 	}
-	fresh.readJournal(journal)
 	if fresh.err != nil {
 		return fresh.err
 	}
-	return fresh.writeCheckpoint(journalVersionOf(info))
+	key := journalVersionOf(info)
+	digest, err := journalPrefixDigest(journal, key.Size)
+	if err != nil {
+		return err
+	}
+	return fresh.writeCheckpoint(key, digest)
 }
 
-func (s *ListeningSink) writeCheckpoint(key journalVersion) error {
-	snapshot := journalCheckpoint{Version: checkpointVersion, Journal: key,
+func journalPrefixDigest(journal *os.File, size int64) ([32]byte, error) {
+	var digest [32]byte
+	hash := sha256.New()
+	n, err := io.Copy(hash, io.NewSectionReader(journal, 0, size))
+	if err == nil && n != size {
+		err = io.ErrUnexpectedEOF
+	}
+	if err == nil {
+		copy(digest[:], hash.Sum(nil))
+	}
+	return digest, err
+}
+
+func (s *ListeningSink) writeCheckpoint(key journalVersion, digest [32]byte) error {
+	snapshot := journalCheckpoint{Version: checkpointVersion, Journal: key, PrefixDigest: digest,
 		PreviousStations: s.previous.stations, PreviousMedia: s.previous.media,
 		Tracks: s.tracks, SavedTracks: s.savedTracks, IntentChoices: s.intentChoices, Endpoints: s.endpoints}
 	file, err := os.CreateTemp(filepath.Dir(s.path), ".history-checkpoint-*")

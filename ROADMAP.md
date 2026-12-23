@@ -38,7 +38,7 @@ DJ MorseCode currently provides:
 
 Listening history records confirmed station tunes and explicitly played source media across application sessions while preserving revisits chronologically. Radio tracks enter history after 30 seconds of verified audible playback in one airing.
 
-History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks, with replay and queue actions when the bookmark has a playable source. Saved Tracks can attach local, Navidrome, or Jellyfin copies to a bookmark, designate a primary, and offer approved alternates when that primary fails. Filtered history can be exported as CSV or JSON with display labels and timestamps. Press `p` in History to pause recording for the current launch or review a deletion by date range and entry type. Station failure diagnostics and explicit bookmarks are retained.
+History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks, with replay and queue actions when the bookmark has a playable source. Saved Tracks can attach local, Navidrome, or Jellyfin copies to a bookmark, designate a primary, and offer approved alternates when that primary fails. Filtered history can be exported as CSV or JSON with display labels and timestamps. Press `p` in History to pause recording for the current launch or review a deletion by date range and entry type. Station failure diagnostics and explicit bookmarks are retained. Optional retention windows expire station tunes, radio tracks, and media entries independently at launch. Preview the initial deletion from History Privacy before enabling a window.
 
 ## Session Intelligence
 
@@ -72,7 +72,7 @@ Choose a related station in the same genre at nearby energy, preferring shared t
 
 ### DJ Set
 
-Start a timed set from Home with a preview of three energy stages. It follows the vibe’s range and inherits programmed station selection and recovery. Named sets retain the selected vibe, duration, and stage energies for later use. An interrupted set checkpoints its stage, elapsed time, and station. Home resumes it explicitly with the remaining time. Press `r` in DJ Set for recent recaps with confirmed stations, stage energy, fallbacks, and direct retune.
+Start a timed set from Home with a preview of three energy stages. It follows the vibe’s range and inherits programmed station selection and recovery. Named sets retain the selected vibe, duration, and stage energies for later use. An interrupted set checkpoints its stage, elapsed time, and station. Home resumes it explicitly with the remaining time. Edit stage durations, energy ranges, and optional station collections from the DJ Set builder and preview matching stations for each stage. Press `r` in DJ Set for recent recaps with confirmed stations, stage energy, fallbacks, and direct retune.
 
 ## Personalization
 
@@ -82,19 +82,21 @@ Home can resume the last confirmed programmed session at its saved intensity. Fa
 
 Qualified listens on other stations can boost stations with a shared genre or tag, including unheard stations. Why This Station shows the criteria, recency policy, and preference signals behind normal programmed choices. Home can suggest a vibe or mood based on repeated explicit choices in the same part of the day.
 
+Discovery Variety configures the recent-station window and selection bias toward favorites, unfamiliar stations, or a balance. Why This Station describes the applied preference.
+
 Listeners can give reversible Less like this feedback from the station picker or Why This Station. It reduces a station’s programmed selection weight.
 
 ## Station Health
 
 Station Health persists confirmed and failed tunes across sessions. Open it from Info with `s` to see stations with five or more consecutive failed attempts. A successful tune clears the warning. For 30 minutes after a flagged station’s latest failure, programmed selection favors other eligible stations. Select a flagged station to inspect its latest outcomes and press Enter to retry. Station Health searches the full catalog by name, ID, genre, or tag, with Warnings, All, and Unobserved filters.
 
-From Station Health, review durable endpoint outcomes, test a replacement primary URL, or verify and promote a configured backup under the same station ID. The endpoint comparison view previews each endpoint and shows its latest recorded outcome before reviewing a new order. Confirmed live streams attempt to recover through their remaining endpoints after a drop. Programmed sessions can then continue on another eligible station. Duplicate review shows stations with a shared configured URL or redirect destination, their endpoints, favorite status, and last confirmed listen. A reviewed hide retains the station identity and history. Duplicate reconciliation can choose a primary station while retaining alternate stream endpoints and resolving earlier station IDs in favorites and history.
+From Station Health, review durable endpoint outcomes, test a replacement primary URL, or verify and promote a configured backup under the same station ID. The endpoint comparison view previews each endpoint and shows its latest recorded outcome before reviewing a new order. Confirmed live streams attempt to recover through their remaining endpoints after a drop. Programmed sessions can then continue on another eligible station. Duplicate review shows stations with a shared configured URL or redirect destination, their endpoints, favorite status, and last confirmed listen. A reviewed hide retains the station identity and history. The Radio Show Guide displays current and upcoming programs from configured publisher schedules and can tune the selected station. Duplicate reconciliation can choose a primary station while retaining alternate stream endpoints and resolving earlier station IDs in favorites and history.
 
 ## DJ Notes
 
 Inspired by VH1 Pop-Up Video.
 
-Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Twelve stories draw on firsthand artist interviews, each matched to a MusicBrainz recording. The latest three form the From Demo to Record edition. Open DJ Notes from Home and press Tab to browse the edition. [The Shins](https://songexploder.net/the-shins), [Death Cab for Cutie](https://songexploder.net/death-cab-for-cutie), [The War on Drugs](https://songexploder.net/the-war-on-drugs). Track Context retains the recording notes and their sources. The local `dj-note-candidates` report ranks recurring qualified recordings for source research. Additional curated stories remain open as eligible recordings emerge. Track Context also supports reviewed personal notes with a source URL, stored locally against a confirmed recording. The Home library searches personal notes and sourced stories from qualified listening history, and supports editing and deleting personal notes.
+Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Fifteen stories draw on firsthand interviews and recording research, each matched to a MusicBrainz recording. Open DJ Notes from Home and press Tab to cycle the editions. Recorded Together highlights how collaborators shaped three album tracks. From Demo to Record remains available. [The Shins](https://songexploder.net/the-shins), [Death Cab for Cutie](https://songexploder.net/death-cab-for-cutie), [The War on Drugs](https://songexploder.net/the-war-on-drugs). Track Context retains the recording notes and their sources. The local `dj-note-candidates` report ranks recurring qualified recordings for source research. Additional curated stories remain open as eligible recordings emerge. Track Context also supports reviewed personal notes with a source URL, stored locally against a confirmed recording. The Home library searches personal notes and sourced stories from qualified listening history, and supports editing and deleting personal notes.
 
 ### Examples:
 
@@ -116,11 +118,14 @@ Current integrations include:
 
 - built-in radio stations
 - M3U station catalogs and proposals
-- curated YouTube media and one configured local music folder with cached tag search and ordered album or folder queueing
+- curated YouTube media and configured local music folders with stable library IDs, cached tag search and ordered album or folder queueing
 - one configured Navidrome server and one configured Jellyfin account with music search, album queueing, and replay from history
 - searchable and editable Spotify and YouTube Music links with reviewed bulk import, named collections, URL export, and reviewed browser searches from Music Links or the current track context
 - Apple Music storefront catalog search with browser handoff
 - a reorderable, persistent queue with a retry list, searchable named queue snapshots with reviewed additions, removals, and reordering, and seek and resume for finite media
+- named queue exchange through reviewed local M3U8 imports and exports, plus saved rules for smart queues
+- radio interludes that offer to return to the previous station or intent after a finite queue ends
+- opt-in audio leveling with separate settings for radio, music, and spoken word
 - followed podcast RSS feeds with episode playback and publisher transcripts
 - Last.fm related tracks from Now Playing and track history
 
@@ -156,10 +161,10 @@ Current enrichment includes:
 - an on-demand view with recording confidence, source links, and plain or synchronized lyric provenance
 - album- and duration-aware LRCLIB matching with alternate selection and reversible version-specific rejection
 - a collaborator browser with recording roles, artist profiles, and MusicBrainz links
+- Jellyfin library lyrics for the exact server item when LRCLIB has no match
 
 Potential future enhancements include:
 
-- additional lyric providers
 - additional publisher transcript formats
 - additional artist facts and sources
 
@@ -169,7 +174,7 @@ The lyrics panel should default to hidden while still exposing whether lyrics ar
 
 ## Catalogs
 
-New stations from local or remote M3U feeds can be selected and reviewed in Tune. Saved feeds can be refreshed with a reviewed diff from Tune or the CLI. Tune supports selecting changes individually and confirming missing-station removals. A separate reviewed catalog transfer preserves stable IDs, endpoints, tags, and provenance for custom stations and edited built-ins. Stations can use ordered backup endpoints within a single tune attempt. Run `dj catalog-undo` to preview and undo the latest catalog change. A catalog modified since the saved change requires a fresh review.
+New stations from local or remote M3U feeds can be selected and reviewed in Tune. Saved feeds can be refreshed with a reviewed diff from Tune or the CLI. Tune supports selecting changes individually and confirming missing-station removals. A separate reviewed catalog transfer preserves stable IDs, endpoints, tags, and provenance for custom stations and edited built-ins. Stations can use ordered backup endpoints within a single tune attempt. Run `dj catalog-undo` to preview and undo the latest catalog change. Run `dj catalog-history` to review recent changes and restore selected fields when the later value still matches.
 
 The catalog audit can check configured endpoints for reachability, redirects, and failures. Stations with labeled endpoints can prefer a codec or bitrate before trying the other endpoints in catalog order. Selected stations can also be checked for audio playback with a bounded mpv probe. The audit flags stations that share a configured URL or redirect destination for review.
 
@@ -181,7 +186,7 @@ DJ MorseCode should make adding and maintaining stations substantially easier th
 
 The single-stream importer uses ICY metadata and optional homepage title, description, Open Graph description, and station JSON-LD to suggest catalog genres, tags, moods, and contexts. An optional bounded ICY sample collects distinct artist–title pairs and shows which observations support the suggestions. A further opt-in resolves sampled recordings with MusicBrainz and can use track-level Last.fm tag evidence when configured. Directory reviews can preview audio before saving. Review the evidence and edit individual fields before saving. The catalog retains the original stream URL and evidence for the saved values. The station editor can refresh that evidence and review classification updates under the existing ID.
 
-Future classification can use additional evidence:
+Classification can use publisher schedule descriptions and recurring artists from opted-in track samples. Other evidence sources to explore include:
 
 - stream metadata and ICY headers
 - station name and description
@@ -198,7 +203,7 @@ Imports should be reviewable before becoming part of the active catalog.
 
 Generated values should retain enough provenance to understand why they were selected.
 
-Radio Browser, Icecast / Xiph, and OpenStations are searchable from the Tune menu and CLI. A homepage lookup finds audio and playlist links published in the page. The station editor reviews changes under the original station ID. Combined search groups duplicate stream URLs and displays every matching directory. Results go through Assisted Station Import before saving. External catalog browses a portable version 1 station catalog from a local file or public HTTP(S) URL. Set `DJ_MORSECODE_STATION_CATALOG` for name searches, or enter `LOCATION | WORDS` in the location field. Selecting a result opens the standard import review.
+Radio Browser, Icecast / Xiph, and OpenStations are searchable from the Tune menu and CLI. A homepage lookup finds audio and playlist links published in the page. The station editor reviews changes under the original station ID. Combined search groups duplicate stream URLs and displays every matching directory. Results go through Assisted Station Import before saving. External catalog browses a portable version 1 station catalog from a local file or public HTTP(S) URL. Set `DJ_MORSECODE_STATION_CATALOG` for name searches, or enter `LOCATION | WORDS` in the location field. Selecting a result opens the standard import review. The station feed review can also remember multiple external catalogs and review their additions, edits, and missing entries before applying a refresh.
 
 ## Observability and Diagnostics
 
@@ -222,13 +227,13 @@ The inspector uses the playback snapshot from the normal application tick. Press
 
 ## Release and reliability
 
-The app has a dependency doctor, tagged macOS and Linux archives, a shareable redacted Inspector report, and CI for tests, vet, vulnerability scanning, and real-mpv playback. Playback sampling runs off the interface update loop. History projections are reused until new listening data arrives. Journals of at least 4 MiB can reopen from a rebuildable checkpoint when the file still matches. Appends and interrupted writes fall back to journal replay. New Episodes uses conditional feed refreshes.
+The app has a dependency doctor, tagged macOS and Linux archives, a shareable redacted Inspector report, and CI for tests, vet, vulnerability scanning, and real-mpv playback. Playback sampling runs off the interface update loop. History projections are reused until new listening data arrives. Journals of at least 4 MiB can reopen from a rebuildable checkpoint. For an append, DJ MorseCode verifies the saved prefix and replays only the tail. A replaced journal or invalid checkpoint triggers full replay. New Episodes uses conditional feed refreshes.
 
-A reviewed portable state import can merge favorites, pinned intents, Saved Tracks, upcoming media, resume positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, and personal DJ Notes. Podcast subscriptions can move via OPML.
+A reviewed portable state import can merge favorites, pinned intents, Saved Tracks, upcoming media, resume positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, personal DJ Notes, station collections, Music Links collections, and DJ Set recaps. Podcast subscriptions can move via OPML.
 
 ## Interface
 
-Home offers quick-start listening choices, favorite stations, and up to three recent listening entries. Press `h` on Home to open the full history.
+Home offers quick-start listening choices, favorite stations, and up to three recent listening entries. Customize Home with `H` to pin, reorder, or hide launch actions. Press `h` on Home to open the full history.
 
 Station Health on Home is deferred. The Station Health view is available through Info with `i`, then `s`.
 
@@ -240,7 +245,7 @@ It should still feel like another pane in tmux rather than another application.
 
 ## Other Media
 
-Followed RSS podcasts support episode status, a cached New Episodes view, a Continue Listening shelf shared with audiobooks, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML and TTML transcripts support search and timed navigation when cue times are present. TTML currently supports media-time captions with parallel timing and speaker metadata. [BBC News Labs TTML sample](https://github.com/bbc/subtitles-generator/blob/master/example-output/test-premiere.xml). The transcript reader falls back between published formats and lets listeners choose another available version and filter by publisher-provided speaker labels. Podcasts and audiobooks can save multiple named moments independently of resume progress. Timed transcript cues can create moments directly, and a searchable library on Home opens, renames, retimes, and deletes moments across episodes and books. Press `s` in a podcast episode list to manage its download or `o` on the Podcasts screen for offline episodes and disk usage. Open the sleep timer with `Ctrl+T` and choose a duration, the end of the episode or book, or the end of the current chapter when chapter timing is available.
+Followed RSS podcasts support episode status, a cached New Episodes view, a Continue Listening shelf shared with audiobooks, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML, TTML, and Podlove XML transcripts support search and timed navigation when cue times are present. TTML currently supports media-time captions with parallel timing and speaker metadata. [BBC News Labs TTML sample](https://github.com/bbc/subtitles-generator/blob/master/example-output/test-premiere.xml). The transcript reader falls back between published formats and lets listeners choose another available version and filter by publisher-provided speaker labels. Podcasts and audiobooks can save multiple named moments independently of resume progress. Timed transcript cues can create moments directly, and a searchable library on Home opens, renames, retimes, and deletes moments across episodes and books. The podcast inbox filters by show, status, and age and supports batch marking, queueing, and downloading. The offline manager shows progress and disk usage, enforces a storage budget, and previews cleanup while honoring protected episodes. Press `s` in an episode list to manage an individual download or `o` on Podcasts to open the offline manager. Open the sleep timer with `Ctrl+T` and choose a duration, the end of the episode or book, or the end of the current chapter when chapter timing is available.
 
 Those modes should earn their way into the product rather than complicating the radio experience prematurely.
 

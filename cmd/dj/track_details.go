@@ -188,6 +188,8 @@ func (m model) lyricDetails() []string {
 		origin = "LRCLIB local cache"
 	case lyricsRemote:
 		origin = "LRCLIB provider"
+	case lyricsJellyfin:
+		origin = "Jellyfin library"
 	case lyricsSearching:
 		return []string{"Lyrics  Searching LRCLIB"}
 	case lyricsRejected:

@@ -138,6 +138,12 @@ func ValidateStation(station Station) error {
 	if strings.TrimSpace(station.Name) == "" || strings.ContainsFunc(station.Name, unicode.IsControl) {
 		return fmt.Errorf("station %q needs a name", station.ID)
 	}
+	if station.ScheduleURL != "" {
+		url, err := ParseStreamURL(station.ScheduleURL)
+		if err != nil || url.User != nil {
+			return fmt.Errorf("station %q has an invalid publisher schedule URL", station.ID)
+		}
+	}
 	if _, err := ParseStreamURL(station.StreamURL); err != nil {
 		return fmt.Errorf("station %q: %w", station.ID, err)
 	}
@@ -369,7 +375,7 @@ func (c *Catalog) RefreshFeed(origin string, upserts []Station, removals []strin
 		}
 		records = append(records, data)
 	}
-	if err := c.saveRecords(records); err != nil {
+	if err := c.saveRecordsFrom(records, "Feed refresh"); err != nil {
 		return err
 	}
 	c.stations = slices.DeleteFunc(c.stations, func(station Station) bool {
@@ -381,6 +387,10 @@ func (c *Catalog) RefreshFeed(origin string, upserts []Station, removals []strin
 }
 
 func (c *Catalog) saveRecords(records []json.RawMessage) error {
+	return c.saveRecordsFrom(records, "Reviewed catalog edit")
+}
+
+func (c *Catalog) saveRecordsFrom(records []json.RawMessage, source string) error {
 	unlock, err := lockCatalog(c.path)
 	if err != nil {
 		return err
@@ -409,6 +419,7 @@ func (c *Catalog) saveRecords(records []json.RawMessage) error {
 		if err := writeCatalogFile(c.path, data); err != nil {
 			return err
 		}
+		_ = recordCatalogChange(c.path, source, current, data)
 	}
 	c.original, c.overrides = data, records
 	return nil

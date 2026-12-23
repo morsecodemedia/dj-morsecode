@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,17 +21,24 @@ type savedMomentsView struct {
 	Query, Draft, Status string
 	Index                int
 	Items                []mediaBookmark
+	Editing              string
+	Target               mediaBookmark
 }
 
 func (m model) openSavedMoments() model {
 	m = m.leaveCommandMode()
 	m.SavedMoments = savedMomentsView{Open: true}
+	return m.refreshSavedMoments()
+}
+
+func (m model) refreshSavedMoments() model {
 	root, err := mediaBookmarksRoot()
 	if err != nil {
 		m.SavedMoments.Status = err.Error()
 		return m
 	}
 	m.SavedMoments.Items, err = readSavedMoments(root, m.legacyMomentItems())
+	m.SavedMoments.Index = min(m.SavedMoments.Index, max(0, len(m.SavedMoments.filtered())-1))
 	if err != nil {
 		m.SavedMoments.Status = err.Error()
 	}
@@ -106,6 +114,9 @@ func (s savedMomentsView) filtered() []mediaBookmark {
 
 func (m model) updateSavedMoments(key tea.KeyMsg) model {
 	v := &m.SavedMoments
+	if v.Editing != "" {
+		return m.editSavedMoment(key)
+	}
 	if v.Searching {
 		switch key.String() {
 		case "esc":
@@ -121,6 +132,15 @@ func (m model) updateSavedMoments(key tea.KeyMsg) model {
 	switch key.String() {
 	case "esc":
 		v.Open = false
+	case "e", "d":
+		if len(items) > 0 {
+			v.Target = items[v.Index]
+			v.Draft = v.Target.Name
+			v.Editing = "rename"
+			if key.String() == "d" {
+				v.Editing = "delete"
+			}
+		}
 	case "/":
 		v.Searching, v.Draft = true, v.Query
 	case "up", "k":
@@ -146,8 +166,11 @@ func (m model) updateSavedMoments(key tea.KeyMsg) model {
 
 func (m model) renderSavedMoments() string {
 	v := m.SavedMoments
-	footer := "/ search • enter jump • ↑/↓ select • esc back"
+	footer := "/ search • e edit • d delete • enter jump • ↑/↓ select • esc back"
 	var rows []string
+	if v.Editing != "" {
+		return m.renderEditSavedMoment()
+	}
 	if v.Searching {
 		rows = append(rows, "Search  "+v.Draft+"▏")
 		footer = "enter search • esc cancel"
@@ -181,4 +204,83 @@ func (m model) renderSavedMoments() string {
 		rows = append(rows, v.Status)
 	}
 	return ui.RenderWrappedControls("SAVED MOMENTS LIBRARY", rows, m.Width, footer)
+}
+
+func (m model) editSavedMoment(key tea.KeyMsg) model {
+	v := &m.SavedMoments
+	if key.String() == "esc" {
+		v.Editing = ""
+		return m
+	}
+	if v.Editing == "rename" {
+		if key.String() != "enter" {
+			v.Draft = editLine(v.Draft, key)
+			return m
+		}
+		name := cleanStationName(v.Draft)
+		if !validQueueName(name) {
+			v.Status = "Enter a name between 1 and 100 characters."
+			return m
+		}
+		v.Draft, v.Editing = name, "time"
+		return m
+	}
+	if v.Editing == "time" && key.String() != "enter" {
+		switch key.String() {
+		case "left":
+			v.Target.Position = max(0, v.Target.Position-time.Second)
+		case "right":
+			v.Target.Position += time.Second
+		case "down":
+			v.Target.Position = max(0, v.Target.Position-15*time.Second)
+		case "up":
+			v.Target.Position += 15 * time.Second
+		}
+		return m
+	}
+	if v.Editing == "delete" && key.String() != "y" {
+		return m
+	}
+	dir, err := mediaBookmarksDir(v.Target.Item)
+	if err == nil {
+		path := filepath.Join(dir, v.Target.File)
+		if _, err = os.Stat(path); err == nil {
+			if v.Editing == "delete" {
+				err = os.Remove(path)
+			} else {
+				v.Target.Name = v.Draft
+				err = saveStateJSON(path, v.Target)
+			}
+		}
+	}
+	if err != nil {
+		v.Status = err.Error()
+		return m
+	}
+	v.Status = "Moment updated."
+	if v.Editing == "delete" {
+		v.Status = "Moment removed."
+	}
+	v.Editing = ""
+	return m.refreshSavedMoments()
+}
+
+func (m model) renderEditSavedMoment() string {
+	v := m.SavedMoments
+	rows := []string{v.Target.Item.Title}
+	footer := "enter timestamp • esc cancel"
+	switch v.Editing {
+	case "rename":
+		rows = append(rows, v.Draft+"▏")
+	case "time":
+		rows = append(rows, v.Draft+" · "+v.Target.Position.String())
+		footer = "←/→ 1s • ↑/↓ 15s • enter save • esc cancel"
+	case "delete":
+		rows = append(rows, fmt.Sprintf("Delete %s at %s?", v.Target.Name, v.Target.Position))
+		footer = "y delete • esc cancel"
+	}
+	if v.Status != "" {
+		rows = append(rows, v.Status)
+	}
+	return ui.RenderWrappedControls("EDIT SAVED MOMENT", rows, m.Width, footer)
 }

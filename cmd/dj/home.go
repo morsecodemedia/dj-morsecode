@@ -50,7 +50,7 @@ func (m model) homeActive() bool {
 
 func (m model) availableHomeItems() []homeItem {
 	items := append([]homeItem(nil), homeItems...)
-	items = append(items, homeItem{Label: "Live news & talk", Action: controls.ActionOpenSpokenStations})
+	items = append(items, homeItem{Label: "Live news & talk", Action: controls.ActionOpenSpokenStations}, homeItem{Label: "Station collections", Action: controls.ActionStationCollections})
 	if saved := m.SavedDJSetProgress; saved.valid() && !m.DJSet.active() {
 		remaining := (saved.Duration - saved.Elapsed).Round(time.Second)
 		label := fmt.Sprintf("Resume DJ Set · %s · %s left", setStages[saved.Phase], remaining)
@@ -71,8 +71,8 @@ func (m model) availableHomeItems() []homeItem {
 	if m.ObservationHistory != nil {
 		items = append(items, homeItem{Label: "Discovery recap", Action: controls.ActionDiscoveryRecap})
 	}
-	if episode := m.unfinishedEpisode(); episode.Valid() {
-		items = append([]homeItem{{Label: "Resume " + episode.Ref.Name + " · " + m.mediaPosition(episode).String(), Action: controls.ActionResumeEpisode}}, items...)
+	if len(m.unfinishedMedia()) > 0 {
+		items = append([]homeItem{{Label: "Continue listening", Action: controls.ActionContinueListening}}, items...)
 	}
 	if m.Jellyfin != nil {
 		items = append(items, homeItem{Label: "Jellyfin", Action: controls.ActionOpenJellyfin})

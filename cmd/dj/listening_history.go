@@ -73,11 +73,14 @@ func (m model) maxListeningHistoryOffset() int {
 }
 
 func (m model) renderListeningHistory() string {
+	if m.HistoryPrivacy.Open {
+		return m.renderHistoryPrivacy()
+	}
 	if m.HistoryExport.Open {
 		return m.renderHistoryExport()
 	}
 	entries := m.filteredListeningEntries()
-	const footer = "/ search • enter details • tab filter • x export • esc back"
+	const footer = "/ search • enter details • tab filter • x export • p privacy • esc back"
 	status := ""
 	if m.ObservationHistory != nil && m.ObservationHistory.Err() != nil {
 		status = "History storage error: " + m.ObservationHistory.Err().Error()

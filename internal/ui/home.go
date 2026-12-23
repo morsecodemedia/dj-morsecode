@@ -55,7 +55,11 @@ func RenderIdle(
 	}
 	footerLines = footerLines[:min(len(footerLines), max(0, height-len(lines)-2))]
 
-	visible := min(len(items), max(1, height-len(lines)-len(footerLines)-1))
+	reserve := 0
+	if len(historyEntries) > 0 && height >= 18 {
+		reserve = 1 + min(recentListeningLimit, len(historyEntries))
+	}
+	visible := min(len(items), max(1, height-len(lines)-len(footerLines)-1-reserve))
 	start := min(max(0, selected-visible/2), len(items)-visible)
 	for i, item := range items[start : start+visible] {
 		prefix := "  "

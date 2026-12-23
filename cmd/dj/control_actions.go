@@ -79,6 +79,8 @@ func (m model) applyControlAction(
 
 		return m, nil
 
+	case controls.ActionStationCollections:
+		return m.openStationCollections(), nil
 	case controls.ActionOpenStations, controls.ActionOpenFavoriteStations, controls.ActionOpenHiddenStations, controls.ActionOpenSpokenStations:
 
 		m = m.leaveCommandMode()
@@ -133,6 +135,10 @@ func (m model) applyControlAction(
 		return m.openStationFeedImport(), nil
 	case controls.ActionStationDirectory:
 		return m.openStationDirectory(), nil
+	case controls.ActionProviderDiagnostics:
+		return m.checkProviders()
+	case controls.ActionContinueListening:
+		return m.openContinueListening(), nil
 	case controls.ActionOpenPodcasts:
 		return m.openPodcasts()
 	case controls.ActionDJNoteLibrary:
@@ -336,8 +342,16 @@ func (m model) applyControlAction(
 			m.PlaybackStatus = "Start a vibe, mood, or genre to take a sideways turn."
 			return m, nil
 		}
+		excluded := m.automaticExclusions()
+		if m.ActiveIntent.Type == radio.IntentCollection {
+			for _, station := range radio.Stations {
+				if !m.ActiveIntent.Criteria.Matches(station) {
+					excluded = append(excluded, station.ID)
+				}
+			}
+		}
 		station, ok := radio.ChooseSideways(*current, m.StationHistory, radio.ChooseOptions{
-			RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: m.automaticExclusions(),
+			RecentLimit: 3, Chooser: radio.RandomCandidate, ExcludeIDs: excluded,
 		})
 		if !ok {
 			m.PlaybackStatus = "No available station in a different genre at similar energy."

@@ -6,6 +6,7 @@ import (
 )
 
 type Station struct {
+	Aliases                []string                    `json:"aliases,omitempty"`
 	ID                     string                      `json:"id"`
 	Name                   string                      `json:"name"`
 	EndpointMetadata       map[string]EndpointMetadata `json:"endpoint_metadata,omitempty"`
@@ -642,7 +643,7 @@ func Find(id string) (*Station, bool) {
 
 	for i := range Stations {
 
-		if Stations[i].ID == id {
+		if Stations[i].ID == id || slices.Contains(Stations[i].Aliases, id) {
 			return &Stations[i], true
 		}
 

@@ -1,12 +1,16 @@
 package radio
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 type Criteria struct {
-	Genres   []string
-	Tags     []string
-	Moods    []string
-	Contexts []string
+	StationIDs []string `json:",omitempty"`
+	Genres     []string
+	Tags       []string
+	Moods      []string
+	Contexts   []string
 
 	MinEnergy int
 	MaxEnergy int
@@ -25,6 +29,9 @@ func Match(criteria Criteria) []Station {
 }
 
 func (criteria Criteria) Matches(station Station) bool {
+	if criteria.StationIDs != nil && !slices.Contains(criteria.StationIDs, station.ID) && !slices.ContainsFunc(station.Aliases, func(alias string) bool { return slices.Contains(criteria.StationIDs, alias) }) {
+		return false
+	}
 	musicSession := len(criteria.Moods) > 0 || len(criteria.Contexts) > 0 || criteria.MinEnergy > 0 || criteria.MaxEnergy > 0
 	if musicSession && len(criteria.Genres) == 0 && len(criteria.Tags) == 0 && station.SpokenWord() {
 		return false

@@ -161,6 +161,13 @@ func (m model) updateLocalLibrary(msg tea.KeyMsg) model {
 
 	items := p.matches()
 	switch msg.String() {
+	case "P", "D":
+		if p.Matches && p.Index < len(items) {
+			if msg.String() == "P" {
+				return m.setSavedCopy(items[p.Index], true)
+			}
+			return m.removeSavedAlternate(items[p.Index])
+		}
 	case "s":
 		if p.Matches && p.Index < len(items) {
 			return m.attachSavedMedia(items[p.Index])
@@ -260,7 +267,7 @@ func (m model) renderLocalLibrary() string {
 		footer = "enter done • ctrl+u clear • esc back to list"
 	}
 	if p.Matches {
-		return ui.RenderWrappedControls("PLAYABLE MATCHES", rows, m.Width, "enter play • a queue • s attach copy • esc back")
+		return ui.RenderWrappedControls("PLAYABLE MATCHES", rows, m.Width, "enter play • a queue • s attach • P primary • D remove alternate • esc back")
 	}
 	if p.Remote != "" {
 		footer = "/ search • enter open/play • a queue track/album • esc back"

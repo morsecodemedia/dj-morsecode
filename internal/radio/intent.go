@@ -3,10 +3,11 @@ package radio
 type IntentType string
 
 const (
-	IntentNone  IntentType = ""
-	IntentVibe  IntentType = "vibe"
-	IntentMood  IntentType = "mood"
-	IntentGenre IntentType = "genre"
+	IntentCollection IntentType = "collection"
+	IntentNone       IntentType = ""
+	IntentVibe       IntentType = "vibe"
+	IntentMood       IntentType = "mood"
+	IntentGenre      IntentType = "genre"
 )
 
 type Intent struct {

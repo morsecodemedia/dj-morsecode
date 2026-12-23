@@ -167,4 +167,21 @@ func TestLiveMPVQueueAndStationFallback(t *testing.T) {
 		return current.SourceMedia.Ref == item.Ref && snapshotPlayback(current.Player).Position >= position-time.Second/4
 	})
 
+	// The publisher is offline before a fresh model loads the downloaded episode.
+	episode := source.MediaItem{Kind: source.MediaEpisode, Ref: source.ItemRef{
+		Source: source.Source{Kind: source.KindPodcast, URI: server.URL},
+		ID:     "offline-fixture", URI: server.URL + "/working", Name: "Offline episode",
+	}}
+	if err := savePodcastDownload(t.Context(), episode); err != nil {
+		t.Fatal(err)
+	}
+	server.Close()
+	m = model{Player: launch(filepath.Join(dir, "offline"))}
+	var started bool
+	m, started = m.loadSourceMedia(episode)
+	if !started {
+		t.Fatalf("offline load failed: %s", m.PlaybackStatus)
+	}
+	advance(func(current model) bool { return current.SourceMedia.Ref == episode.Ref })
+
 }

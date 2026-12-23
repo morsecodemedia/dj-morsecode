@@ -168,6 +168,8 @@ func Resolve(
 	case ModeInfo:
 
 		switch key {
+		case "d":
+			return ActionProviderDiagnostics
 		case "t":
 			return ActionOpenListeningTrends
 		case "b":

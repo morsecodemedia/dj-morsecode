@@ -127,6 +127,8 @@ func (m model) updateDJSetView(key tea.KeyMsg) model {
 		return m
 	}
 	switch key.String() {
+	case "r":
+		return m.openSetRecaps()
 	case "s":
 		s.Naming = true
 		m.PlaybackStatus = ""

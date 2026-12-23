@@ -20,6 +20,10 @@ type stationDuplicateReview struct {
 	ConfirmID, Status string
 	Cancel            context.CancelFunc
 	Request           uint64
+	ReconcileCatalog  *radio.Catalog
+	Primary           radio.Station
+	ReconcileIDs      []string
+	Offset            int
 }
 
 type stationDuplicateResults struct {
@@ -40,6 +44,26 @@ func (m model) openStationDuplicates() model {
 
 func (m model) updateStationDuplicates(key string) (tea.Model, tea.Cmd) {
 	v := &m.DuplicateReview
+	if v.ReconcileCatalog != nil {
+		switch key {
+		case "esc":
+			v.ReconcileCatalog = nil
+		case "up", "k":
+			v.Offset = max(0, v.Offset-1)
+		case "down", "j":
+			v.Offset = min(v.Offset+1, len(v.Primary.BackupURLs)+len(v.Primary.Aliases))
+		case "y":
+			if err := v.ReconcileCatalog.ReconcileStations(v.Primary.ID, v.ReconcileIDs); err != nil {
+				v.Status = err.Error()
+			} else {
+				radio.Stations = v.ReconcileCatalog.Stations()
+				name := v.Primary.Name
+				m = m.openStationDuplicates()
+				m.DuplicateReview.Status = "Reconciled stations under " + name + "."
+			}
+		}
+		return m, nil
+	}
 	if v.ConfirmID != "" {
 		switch key {
 		case "esc":
@@ -85,6 +109,24 @@ func (m model) updateStationDuplicates(key string) (tea.Model, tea.Cmd) {
 		if len(v.Groups) > 0 {
 			v.Row = min(v.Row+1, len(v.Groups[v.Group].IDs)-1)
 		}
+	case "m":
+		if len(v.Groups) > 0 {
+			if v.Cancel != nil {
+				v.Cancel()
+				v.Cancel = nil
+				v.Request = 0
+			}
+			ids := slices.Clone(v.Groups[v.Group].IDs)
+			catalog, err := radio.OpenUserCatalog()
+			if err == nil {
+				v.Primary, err = catalog.PlanStationReconciliation(ids[v.Row], ids)
+			}
+			if err != nil {
+				v.Status = err.Error()
+				return m, nil
+			}
+			v.ReconcileCatalog, v.ReconcileIDs, v.Offset, v.Status = catalog, ids, 0, ""
+		}
 	case "h":
 		if len(v.Groups) > 0 {
 			id := v.Groups[v.Group].IDs[v.Row]
@@ -101,7 +143,23 @@ func (m model) updateStationDuplicates(key string) (tea.Model, tea.Cmd) {
 func (m model) renderStationDuplicates() string {
 	v := m.DuplicateReview
 	const title = "REVIEW STATION DUPLICATES"
-	footer := "[/] group • ↑/↓ station • h hide • r check redirects • esc back"
+	if v.ReconcileCatalog != nil {
+		footer := "y reconcile • ↑/↓ scroll • esc back"
+		details := []string{"Keep " + v.Primary.Name + " [" + v.Primary.ID + "]", "Existing favorites and history follow these aliases."}
+		for _, id := range v.Primary.Aliases {
+			details = append(details, "Alias · "+id)
+		}
+		for _, address := range v.Primary.BackupURLs {
+			details = append(details, "Backup · "+address)
+		}
+		if v.Status != "" {
+			details = append(details, v.Status)
+		}
+		count := m.visibleListRows(footer, 0)
+		start := min(v.Offset, max(0, len(details)-count))
+		return ui.RenderWrappedControls(title, details[start:min(start+count, len(details))], m.Width, footer)
+	}
+	footer := "[/] group • ↑/↓ station • h hide • m reconcile • r check redirects • esc back"
 	if v.ConfirmID != "" {
 		name := v.ConfirmID
 		if station, ok := radio.Find(v.ConfirmID); ok {

@@ -249,6 +249,8 @@ DJ MorseCode uses a filtered version of the [OpenStations station list](https://
 
 Select **Station homepage** in the directory picker or run `dj find-station --directory homepage url HOMEPAGE`. Choose an audio or playlist link explicitly published by the page, then preview and review it as a station candidate. The app reads the HTML and leaves page scripts alone.
 
+Select **External catalog** to browse a portable version 1 station catalog before importing a result. Enter a local path or public URL in the location field, optionally followed by ` | ` and a filter. Set `DJ_MORSECODE_STATION_CATALOG` to reuse a catalog with the name field.
+
 The review can propose an ICY homepage, a codec, a bitrate, and a possible backup from results with a matching name and stream host. Review the evidence and toggle each proposal separately with `h`, `l`, `i`, or `b`.
 
 Preview a station from a single HTTP(S) stream URL:
@@ -299,19 +301,21 @@ Choose **Live news & talk** on Home or press `t`, then `w`. The picker includes 
 
 ### Podcasts
 
-Choose **Podcasts** on Home or press `t`, then `p`. Press `f` to follow a show by its RSS URL, Enter to open its episodes, and `a` to queue an episode. In an episode list, pressing Enter starts from the beginning and `p` resumes a saved position. Press `r` to refresh the feed or `d` on a show to unfollow it. Episodes show a saved status of Unplayed, In progress, or Finished. Playback sets In progress and natural completion sets Finished. Press `m` to cycle the status manually.
+Choose **Podcasts** on Home or press `t`, then `p`. Press `f` to follow a show by its RSS URL, Enter to open its episodes, and `a` to queue an episode. In an episode list, pressing Enter starts from the beginning and `p` resumes a saved position. Press `r` to refresh the feed or `d` on a show to unfollow it. Episodes show a saved status of Unplayed, In progress, or Finished. Playback sets In progress and natural completion sets Finished. Press `m` to cycle the status manually. Press `s` on an episode to download it or review removal of its local copy. Press `o` on the Podcasts screen to browse downloads and see disk usage. Downloaded episodes retain their original positions, statuses, and moments.
 
 Press `n` in the show list for New Episodes. The view shows dated, unfinished episodes newest first, with cached results available while followed feeds refresh. Home offers to resume the latest unfinished episode with a saved position. Playback starts when you select it.
 
 While a podcast or M4B audiobook plays, press `e`, then `s` to cycle the saved speed through 1×, 1.25×, 1.5×, 1.75×, and 2×. Press `e`, then `h` for chapters. Highlight a chapter and press Enter to jump to it.
 
-During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, Podcast Namespace JSON, HTML, and plain text. HTML transcripts can follow playback and seek when the publisher provides cue times. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript. Press `/` to search, `n` or `N` to move through matches, or Enter to jump to a timed result. The reader tries other supported versions if the preferred one is unavailable or unreadable. Press `v` to switch versions when the publisher supplies alternatives. Press `b` in a timed transcript to save the current cue or selected search match as a named moment. The cue text supplies the editable name. Press Tab to cycle speakers when the publisher provides labels. Search, seek, and bookmarks continue to use the filtered cues.
+During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, media-time TTML, Podcast Namespace JSON, HTML, and plain text. HTML transcripts can follow playback and seek when the publisher provides cue times. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript. Press `/` to search, `n` or `N` to move through matches, or Enter to jump to a timed result. The reader tries other supported versions if the preferred one is unavailable or unreadable. Press `v` to switch versions when the publisher supplies alternatives. Press `b` in a timed transcript to save the current cue or selected search match as a named moment. The cue text supplies the editable name. Press Tab to cycle speakers when the publisher provides labels. Search, seek, and bookmarks continue to use the filtered cues.
 
-While a podcast or audiobook plays, press `e`, then `m` for **Saved Moments**. Press `a` to name the current timestamp. Select a moment and press Enter to jump to it. You can also open moments with `m` from the item’s listening history details and start playback at the saved timestamp after a restart. Choose **Saved moments** on Home to search across episodes and books by moment name, title, or show.
+While a podcast or audiobook plays, press `e`, then `m` for **Saved Moments**. Press `a` to name the current timestamp. Select a moment and press Enter to jump to it. You can also open moments with `m` from the item’s listening history details and start playback at the saved timestamp after a restart. Choose **Saved moments** on Home to search across episodes and books by moment name, title, or show. Press `e` to rename or retime a moment or `d` to review deletion.
+
+**Continue listening** on Home lists in-progress podcasts and audiobooks with their saved positions. Press `Ctrl+T` to see or set the sleep timer. Choose a duration, the end of the episode or book, or the end of the current chapter after opening Chapters.
 
 ## Search and Discovery Recap
 
-Press `/` from Home or Now Playing to search stations, indexed local music, Navidrome, Jellyfin, followed podcasts, and listening history. Results display their source as they arrive. Press Tab while entering a query to select a source. **Local only** searches the station catalog, listening history, and configured local files without sending the query to remote providers. Press Enter to tune, play, or open a result, `a` to queue a playable item, and `d` for details.
+Press `/` from Home or Now Playing to search stations, indexed local music, Navidrome, Jellyfin, followed podcasts, and listening history. Results display their source as they arrive. Cached local matches appear first while the folder refreshes in the background. Press `Ctrl+K` from Home or Now Playing to search and run commands. Press Tab while entering a query to select a source. **Local only** searches the station catalog, listening history, and configured local files without sending the query to remote providers. Press Enter to tune, play, or open a result, `a` to queue a playable item, and `d` for details.
 
 After a search, press `r` to see source-by-source results and failures. Select a failed source and press Enter to retry it. Esc returns to the same result row.
 
@@ -319,7 +323,7 @@ Select **Discovery recap** on Home for stations first heard in the past week, re
 
 ## Portable listening state
 
-Use `dj catalog-export FILE` to export custom stations and edited built-in entries, including their IDs, endpoints, tags, and provenance. Use `dj catalog-import FILE` to review additions and field changes. Identical entries are skipped, and station IDs stay stable when an approved update replaces a local record.
+Use `dj catalog-export FILE` to export custom stations and edited built-in entries, including their IDs, endpoints, tags, and provenance. Use `dj catalog-import FILE` to review additions and field changes. Identical entries are skipped, and station IDs stay stable when an approved update replaces a local record. Run `dj catalog-undo` to review and undo the most recent catalog change.
 
 Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, and personal DJ Notes. Import previews name conflicts and keeps existing local sets. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to the library and resolve against `DJ_MORSECODE_MUSIC_DIR` on import. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
 
@@ -366,7 +370,7 @@ Press `r` on a flagged station to enter a replacement primary URL. Enter checks 
 
 In the All and Unobserved filters, the selected station shows its configured endpoints and their latest outcomes where available. Press `p` to select a backup, check it for audio, and preview the new order. Save to make the verified backup primary and retain the former primary as the first backup.
 
-Press `d` to review stations with matching configured endpoints. In that view, `r` checks for shared redirect destinations. Groups show endpoints, favorite status, and the last confirmed listen. Select a station and press `h`, then `y` to hide it while keeping its identity, favorite, and history.
+Press `d` to review stations with matching configured endpoints. In that view, `r` checks for shared redirect destinations. Groups show endpoints, favorite status, and the last confirmed listen. Select a station and press `h`, then `y` to hide it while keeping its identity, favorite, and history. Press `m` to review reconciliation using the selected station as primary. Existing station IDs still resolve and distinct endpoints become backups.
 
 Tune and endpoint outcomes persist across launches in the same local file as listening history. Each accepted tune that remains idle past the grace period contributes one failure. A paused tune gets a fresh grace period on resume.
 
@@ -386,7 +390,9 @@ Listening history is derived from successful playback evidence rather than navig
 
 Radio station back/forward navigation maintains its own browser-style history and cursor. Navigating through previous stations does not redefine listening history.
 
-Raw station, playback, and source-media observations remain available separately for the current session. Saved listening history lives in `dj-morsecode/listening-history.jsonl` under the user config directory, such as `~/Library/Application Support` on macOS or `~/.config` by default on Linux.
+Raw station, playback, and source-media observations remain available separately for the current session. Press `p` in History for privacy controls. Use `Ctrl+P` there to pause recording for this launch. Select an inclusive date range and entry type, then preview and confirm to delete matching listens.
+
+Saved listening history lives in `dj-morsecode/listening-history.jsonl` under the user config directory, such as `~/Library/Application Support` on macOS or `~/.config` by default on Linux.
 
 Radio track entries include the artist, title, and station and use the time the counted listening began. The timer pauses during silence, buffering, pauses, and gaps in usable metadata. Switching stations, retuning, changing tracks, or encountering a recognized ad, station ID, or program ends the airing. A later airing can qualify again.
 
@@ -394,7 +400,7 @@ Radio track entries include the artist, title, and station and use the time the 
 
 - In history, press `/` to find an artist, track, or station. Use `from:YYYY-MM-DD` and `to:YYYY-MM-DD` for inclusive local dates. Press Enter to apply the search. The existing entry-type filter still applies.
 - Press `i`, then `t`, for Listening Trends. Tab switches between 7 and 30 calendar days. Top stations use confirmed tune counts, top artists use qualified radio listens, and discoveries count stations first confirmed in the selected period.
-- Press `e`, then `b`, in Now Playing or `f` in a track’s history details to save it. Open Saved Tracks from Home or with `i`, then `b`. From that list, press `l` for related tracks or `d` to remove a bookmark. Press `f` to find exact artist and title matches in configured local music, Navidrome, and Jellyfin. Press `s` on a playable match to attach it to the original bookmark. For entries saved with a playable source, press Enter to play or `a` to queue.
+- Press `e`, then `b`, in Now Playing or `f` in a track’s history details to save it. Open Saved Tracks from Home or with `i`, then `b`. From that list, press `l` for related tracks or `d` to remove a bookmark. Press `f` to find exact artist and title matches in configured local music, Navidrome, and Jellyfin. Press `s` on a playable match to attach it to the original bookmark. Press `F` in Saved Tracks to view approved copies, `P` on a copy to make it primary, or `D` to remove an alternate. For entries saved with a playable source, press Enter to play or `a` to queue.
 
 ### Why This Station?
 
@@ -410,7 +416,7 @@ Run `dj dj-note-candidates` to rank recurring qualified radio recordings for sto
 
 Open the live inspector with `i`, then `p`. Press `x` there to save a shareable diagnostic report without endpoint URLs, file paths, credentials, or raw metadata. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state. Recent endpoint events show the requested URL, which endpoint played, and whether a failure happened during startup, active playback, or recovery.
 
-Now Playing can briefly show a note about a station you last heard at least seven days ago or a confidently matched recording. Track notes can feature a sourced story, a MusicBrainz guest credit, a recording location, a sample or cover, or a matched release and year. Notes share an eight-second display and a 30-minute cooldown. Open Track Context with `e`, then `t`, to read the track notes and see their sources. On a confirmed MusicBrainz recording, press `n` in Track Context to draft a personal note, add a source URL, and preview it before saving locally. Open **DJ Notes** on Home to search personal notes and sourced stories from listening history. Press Enter to inspect a note, `e` to edit a personal note, or `d` to review its deletion.
+Now Playing can briefly show a note about a station you last heard at least seven days ago or a confidently matched recording. Track notes can feature a sourced story, a MusicBrainz guest credit, a recording location, a sample or cover, or a matched release and year. Notes share an eight-second display and a 30-minute cooldown. Open Track Context with `e`, then `t`, to read the track notes and see their sources. On a confirmed MusicBrainz recording, press `n` in Track Context to draft a personal note, add a source URL, and preview it before saving locally. Open **DJ Notes** on Home to search personal notes and sourced stories from listening history. Press Enter to inspect a note, `e` to edit a personal note, or `d` to review its deletion. Press Tab to open the From Demo to Record edition.
 
 ## Lyrics
 

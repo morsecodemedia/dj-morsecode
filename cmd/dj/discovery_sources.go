@@ -62,10 +62,9 @@ func (m model) discoverySourceSearch(name, query string) discoverySourceSearch {
 		return func(ctx context.Context) ([]discoveryRow, error) {
 			cached := loadLocalIndex(localIndexPath())
 			items, err := (library.MediaCatalog{Directory: directory}).Items(ctx)
-			for i, item := range items {
-				if value, ok := cached[item.Ref.URI]; ok {
-					items[i] = value.Item
-				}
+			if err == nil {
+				indexLocalTracks(ctx, items, cached)
+				err = ctx.Err()
 			}
 			return discoveryMedia(items, query, "Local"), err
 		}
@@ -134,6 +133,43 @@ func (m model) updateDiscoveryResults(msg discoveryResultsMsg) model {
 	}
 	state := &view.Sources[index]
 	state.Loading, state.Failed = false, msg.Err != nil
+	var selected discoveryRow
+	if len(view.Rows) > 0 {
+		selected = view.Rows[min(view.Index, len(view.Rows)-1)]
+	}
+	if msg.Source == "Local music" && msg.Err == nil {
+		rows := make([]discoveryRow, 0, len(view.Rows)+len(msg.Rows))
+		replaced := false
+		for _, row := range view.Rows {
+			if row.Group != "Local" {
+				rows = append(rows, row)
+				continue
+			}
+			if !replaced {
+				rows = append(rows, msg.Rows...)
+				replaced = true
+			}
+		}
+		if !replaced {
+			rows = append(rows, msg.Rows...)
+		}
+		view.Rows, state.Count = rows, len(msg.Rows)
+		msg.Rows = nil
+		if selected.Media.Valid() {
+			index := slices.IndexFunc(rows, func(row discoveryRow) bool {
+				return row.Group == selected.Group && row.Media.Valid() && progressKey(row.Media) == progressKey(selected.Media)
+			})
+			if index >= 0 {
+				view.Index = index
+			}
+		} else if selected.Label != "" {
+			index := slices.IndexFunc(rows, func(row discoveryRow) bool { return row.Group == selected.Group && row.Label == selected.Label })
+			if index >= 0 {
+				view.Index = index
+			}
+		}
+		view.Index = min(view.Index, max(0, len(rows)-1))
+	}
 	for _, row := range msg.Rows {
 		exists := slices.ContainsFunc(view.Rows, func(current discoveryRow) bool {
 			if current.Group != row.Group {

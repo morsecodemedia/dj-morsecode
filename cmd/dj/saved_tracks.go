@@ -23,7 +23,14 @@ func (m model) saveTrack(artist, title string, item source.MediaItem) model {
 		m.PlaybackStatus = "Already saved: " + title
 		return m
 	}
-	if err := m.ObservationHistory.SaveTrack(observation.SavedTrack{Artist: artist, Title: title, SavedAt: time.Now(), Media: item}); err != nil {
+	track, found := m.ObservationHistory.SavedTrack(artist, title)
+	if !found {
+		track = observation.SavedTrack{Artist: artist, Title: title, SavedAt: time.Now()}
+	}
+	if !track.Media.Valid() {
+		track.Media = item
+	}
+	if err := m.ObservationHistory.SaveTrack(track); err != nil {
 		m.PlaybackStatus = err.Error()
 	} else {
 		m.PlaybackStatus = "Saved " + title + "."
@@ -48,7 +55,7 @@ func (m model) updateSavedTracks(key string) (tea.Model, tea.Cmd) {
 		m.SavedTracksIndex = max(0, index-1)
 	case "down", "j":
 		m.SavedTracksIndex = min(index+1, max(0, len(tracks)-1))
-	case "l", "d", "enter", "a", "f", "w":
+	case "l", "d", "enter", "a", "f", "F", "w":
 		if len(tracks) == 0 {
 			break
 		}
@@ -58,6 +65,8 @@ func (m model) updateSavedTracks(key string) (tea.Model, tea.Cmd) {
 			return m.openTrackBrowserSearch(track.Artist, track.Title), nil
 		case "f":
 			return m.findSavedMedia(track)
+		case "F":
+			return m.openSavedCopies(track), nil
 		case "l":
 			return m.openRelatedTracks(track.Artist, track.Title)
 		case "enter", "a":
@@ -65,12 +74,22 @@ func (m model) updateSavedTracks(key string) (tea.Model, tea.Cmd) {
 				m.PlaybackStatus = "No playable source saved for this track."
 				break
 			}
+			if _, err := m.mediaPlaybackAddress(track.Media); err != nil && len(track.Alternates) > 0 {
+				next := m.openSavedCopies(track)
+				next.LibraryPicker.Status = "Primary copy unavailable. Choose an alternate."
+				return next, nil
+			}
 			if key == "a" {
 				return m.enqueueMedia(track.Media), nil
 			}
 			next, started := m.loadSourceMedia(track.Media)
 			if started {
 				next.SavedTracksOpen = false
+				if len(track.Alternates) > 0 {
+					next.SavedTrackPlayback = &track
+				}
+			} else if len(track.Alternates) > 0 {
+				return next.offerSavedAlternates(&track), nil
 			}
 			return next, nil
 		}
@@ -109,9 +128,21 @@ func (m model) renderSavedTracks() string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	footer := "↑/↓ select • f find playable • l related • w music search • d remove • esc back"
+	footer := "↑/↓ select • f find playable • F saved copies • l related • w music search • d remove • esc back"
 	if len(tracks) > 0 && tracks[selected].Media.Valid() {
 		footer = "enter play • a queue • " + footer
 	}
 	return ui.RenderWrappedControls("SAVED TRACKS", rows, m.Width, footer)
+}
+
+func (m model) offerSavedAlternates(track *observation.SavedTrack) model {
+	if track == nil {
+		return m
+	}
+	m = m.openSavedCopies(*track)
+	if len(m.LibraryPicker.Items) > 1 {
+		m.LibraryPicker.Index = 1
+	}
+	m.LibraryPicker.Status = "Primary copy unavailable. Choose an alternate."
+	return m
 }

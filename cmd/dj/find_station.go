@@ -106,7 +106,8 @@ var radioDirectories = []directoryProvider{
 
 var stationDirectories = append(slices.Clone(radioDirectories),
 	directoryProvider{"all", "All radio directories", "", []string{"name", "genre", "country"}, searchAllDirectories},
-	directoryProvider{"homepage", "Station homepage", "", []string{"url"}, searchStationHomepage})
+	directoryProvider{"homepage", "Station homepage", "", []string{"url"}, searchStationHomepage},
+	directoryProvider{"catalog", "External catalog", "", []string{"location", "name"}, searchExternalCatalog})
 
 func (p directoryProvider) search(ctx context.Context, field, query string) (directoryResults, error) {
 	if !slices.Contains(p.Fields, field) || strings.TrimSpace(query) == "" {

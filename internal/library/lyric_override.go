@@ -39,17 +39,47 @@ func (o LyricOverride) Song() music.Song {
 	return song
 }
 
+type LyricIdentity struct {
+	Artist, Title, RecordingID, Album string
+	Duration                          time.Duration
+}
+
+func (id LyricIdentity) Scope() string {
+	if id.RecordingID != "" {
+		return "Confirmed recording"
+	}
+	if id.Album != "" || id.Duration > 0 {
+		return "Album and duration"
+	}
+	return "Artist and title"
+}
+
 func LyricOverridePath(artist, title string) (string, error) {
+	return (LyricIdentity{Artist: artist, Title: title}).Path()
+}
+
+func (id LyricIdentity) Path() (string, error) {
 	root, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	name := fmt.Sprintf("%x.json", sha256.Sum256([]byte(strings.TrimSpace(artist)+"\x00"+strings.TrimSpace(title))))
+	key := strings.TrimSpace(id.Artist) + "\x00" + strings.TrimSpace(id.Title)
+	switch id.Scope() {
+	case "Confirmed recording":
+		key = "recording\x00" + strings.ToLower(id.RecordingID)
+	case "Album and duration":
+		key += "\x00" + strings.ToLower(strings.TrimSpace(id.Album)) + "\x00" + id.Duration.Round(time.Second).String()
+	}
+	name := fmt.Sprintf("%x.json", sha256.Sum256([]byte(key)))
 	return filepath.Join(root, "dj-morsecode", "lyric-overrides", name), nil
 }
 
 func loadLyricOverride(artist, title string) (music.Song, bool) {
-	path, err := LyricOverridePath(artist, title)
+	return (LyricIdentity{Artist: artist, Title: title}).Load()
+}
+
+func (id LyricIdentity) Load() (music.Song, bool) {
+	path, err := id.Path()
 	if err != nil {
 		return music.Song{}, false
 	}

@@ -10,10 +10,11 @@ import (
 )
 
 type SavedTrack struct {
-	Artist  string
-	Title   string
-	SavedAt time.Time
-	Media   source.MediaItem `json:",omitzero"`
+	Artist     string
+	Title      string
+	SavedAt    time.Time
+	Media      source.MediaItem   `json:",omitzero"`
+	Alternates []source.MediaItem `json:",omitempty"`
 }
 
 type savedTrackChange struct {
@@ -47,7 +48,7 @@ func (s *ListeningSink) applySavedTrack(change savedTrackChange) {
 
 func (s *ListeningSink) SaveTrack(track SavedTrack) error {
 	if existing, ok := s.savedTracks[savedTrackKey(track.Artist, track.Title)]; ok {
-		if !track.Media.Valid() || existing.Media == track.Media {
+		if !track.Media.Valid() || existing.Media == track.Media && slices.Equal(existing.Alternates, track.Alternates) {
 			return nil
 		}
 		track.SavedAt = existing.SavedAt
@@ -65,6 +66,12 @@ func (s *ListeningSink) changeSavedTrack(change savedTrackChange) error {
 	}
 	s.applySavedTrack(change)
 	return nil
+}
+
+func (s *ListeningSink) SavedTrack(artist, title string) (SavedTrack, bool) {
+	track, ok := s.savedTracks[savedTrackKey(artist, title)]
+	track.Alternates = slices.Clone(track.Alternates)
+	return track, ok
 }
 
 func (s *ListeningSink) IsTrackSaved(artist, title string) bool {

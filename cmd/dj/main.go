@@ -70,6 +70,7 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
+	StationCollections           stationCollectionsView
 	HistoryExport                historyExportView
 	LocalLyric                   localLyricImport
 	NoteLibrary                  djNoteLibrary
@@ -84,6 +85,10 @@ type model struct {
 	MediaBookmarks               mediaBookmarkView
 	PodcastRelay                 *remote.StreamRelay
 	DJSet                        djSet
+	DJSetRecaps                  setRecapView
+	ProviderDiagnostics          providerDiagnostics
+	ProviderConfigErrors         map[string]bool
+	Palette                      commandPalette
 	Discovery                    discoveryView
 	ListeningProjection          *listeningProjection
 	Width                        int
@@ -148,6 +153,7 @@ type model struct {
 	TrendsMonth                  bool
 	TrendsOffset                 int
 	MusicLinks                   musicLinksView
+	SavedTrackPlayback           *observation.SavedTrack
 	SavedTracksOpen              bool
 	SavedTracksIndex             int
 	StationReasonsOpen           bool
@@ -191,6 +197,10 @@ type model struct {
 	PodcastPath                  string
 	PodcastSubscriptions         []podcastSubscription
 	Podcasts                     podcastView
+	ContinueListening            continueListeningView
+	HistoryPrivacy               historyPrivacyView
+	SleepTimer                   sleepTimer
+	EpisodeDownloadRequest       uint64
 	Transcript                   transcriptView
 	Chapters                     chapterView
 	SpokenSpeedPath              string
@@ -508,7 +518,7 @@ func (m model) footerText() string {
 
 	case controls.ModeInfo:
 
-		return "INFO • o observations • h history • s station health\np playback • u sessions • f follow mode\nw why this station • t trends • b saved tracks • esc cancel"
+		return "INFO • o observations • h history • s station health\np playback • u sessions • f follow mode\nw why this station • t trends • b saved tracks • d providers • esc cancel"
 
 	default:
 
@@ -659,6 +669,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateDirectoryResult(msg), nil
 	case episodeCacheMsg:
 		return m.updateEpisodeCache(msg), nil
+	case providerReport:
+		return m.receiveProviderReport(msg), nil
+	case episodeDownloadMsg:
+		return m.receiveEpisodeDownload(msg), nil
 	case podcastFeedMsg:
 		return m.updatePodcastFeed(msg), nil
 	case chaptersMsg:
@@ -682,6 +696,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
+	if m.Palette.Open {
+		return m.renderPalette()
+	}
 	if m.HelpOpen {
 		return m.renderKeyHelp()
 	}
@@ -698,6 +715,9 @@ func (m model) View() string {
 }
 
 func (m model) renderView() string {
+	if m.StationCollections.Open {
+		return m.renderStationCollections()
+	}
 	if m.NoteLibrary.Open {
 		if m.PersonalNoteEditor.Library {
 			return m.renderPersonalDJNote()
@@ -709,6 +729,12 @@ func (m model) renderView() string {
 	}
 	if m.MusicLinks.Open {
 		return m.renderMusicLinks()
+	}
+	if m.ProviderDiagnostics.Open {
+		return m.renderProviderDiagnostics()
+	}
+	if m.DJSetRecaps.Open {
+		return m.renderSetRecaps()
 	}
 	if m.DJSet.Open {
 		return m.renderDJSet()
@@ -730,6 +756,12 @@ func (m model) renderView() string {
 	}
 	if m.Transcript.Open {
 		return m.renderTranscript()
+	}
+	if m.SleepTimer.Open {
+		return m.renderSleepTimer()
+	}
+	if m.ContinueListening.Open {
+		return m.renderContinueListening()
 	}
 	if m.Podcasts.Open {
 		return m.renderPodcasts()
@@ -909,7 +941,7 @@ func (m model) renderView() string {
 func main() {
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[1] == "import-station") &&
-			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor" || os.Args[1] == "dj-note-candidates")) &&
+			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor" || os.Args[1] == "dj-note-candidates" || os.Args[1] == "catalog-undo")) &&
 			!(len(os.Args) == 4 && os.Args[1] == "audit-stations") && os.Args[1] != "find-station" {
 			stationImportUsage()
 		}
@@ -925,6 +957,11 @@ func main() {
 				stationImportUsage()
 			}
 			err = reportDJNoteCandidates(os.Stdout)
+		case "catalog-undo":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = undoStationCatalog(os.Stdin, os.Stdout)
 		case "catalog-export":
 			err = exportCatalog(os.Args[2])
 		case "catalog-import":
@@ -996,7 +1033,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | dj-note-candidates | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage] name|genre|country|url QUERY | catalog-export FILE | catalog-import FILE | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | dj-note-candidates | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage|catalog] name|genre|country|url|location QUERY | catalog-undo | catalog-export FILE | catalog-import FILE | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
 	os.Exit(2)
 }
 
@@ -1157,6 +1194,7 @@ func runDJ(catalogStatus string) error {
 		MusicDirectory:       os.Getenv("DJ_MORSECODE_MUSIC_DIR"),
 		PinnedIntents:        pinned,
 		StreamPreference:     streamPreference,
+		ProviderConfigErrors: map[string]bool{"Jellyfin": jellyfinErr != nil, "Navidrome": remoteErr != nil, "Apple Music": appleErr != nil, "Podcast RSS": podcastErr != nil},
 		Discoverer:           discoverer,
 		SessionPath:          sessionPath,
 		SavedSession:         savedSession,
@@ -1177,6 +1215,7 @@ func runDJ(catalogStatus string) error {
 	})
 
 	final, err := p.Run()
+	_ = observationSink.Checkpoint()
 	if state, ok := final.(model); ok {
 		state.stopStationPreview()
 		if saved := state.saveDJSetProgress(time.Now(), true); saved.PlaybackStatus != state.PlaybackStatus {

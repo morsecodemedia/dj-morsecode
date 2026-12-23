@@ -69,7 +69,22 @@ func openStationMarks(dir, label string) (*StationMarks, error) {
 }
 
 func (f *StationMarks) Contains(stationID string) bool {
-	return f != nil && f.ids[stationID]
+	if f == nil {
+		return false
+	}
+	if f.ids[stationID] {
+		return true
+	}
+	if f.label == "favorite" {
+		if station, ok := Find(stationID); ok {
+			for _, alias := range station.Aliases {
+				if f.ids[alias] {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (f *StationMarks) Toggle(stationID string) error {
@@ -78,10 +93,21 @@ func (f *StationMarks) Toggle(stationID string) error {
 	}
 	path := filepath.Join(f.dir, stationID)
 	if f.Contains(stationID) {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove %s: %w", f.label, err)
+		ids := []string{stationID}
+		if f.label == "favorite" {
+			if station, ok := Find(stationID); ok {
+				ids = append(ids, station.Aliases...)
+			}
 		}
-		delete(f.ids, stationID)
+		for _, id := range ids {
+			if !f.ids[id] {
+				continue
+			}
+			if err := os.Remove(filepath.Join(f.dir, id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("remove %s: %w", f.label, err)
+			}
+			delete(f.ids, id)
+		}
 		return nil
 	}
 

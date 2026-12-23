@@ -28,6 +28,9 @@ func (s *ListeningSink) applyEndpoint(event EndpointOutcome) {
 }
 
 func (s *ListeningSink) RecordEndpoint(event EndpointOutcome) {
+	if s.Paused && event.Status == "playing" {
+		return
+	}
 	s.applyEndpoint(event)
 	_ = s.save(listeningRecord{Endpoint: &event})
 }

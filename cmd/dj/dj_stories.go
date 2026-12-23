@@ -49,6 +49,22 @@ var djStories = map[string]metadata.TrackNote{
 		Source: "Song Exploder",
 		URL:    "https://songexploder.net/fleetwood-mac",
 	},
+	// From Demo to Record. IDs refer to the album recordings.
+	"d836830d-fb62-41b1-bc2a-fc899d1c99cc": {
+		Text:   "Sub Pop released James Mercer’s demo as a single before he made this album version in his Albuquerque apartment.",
+		Source: "Song Exploder",
+		URL:    "https://songexploder.net/the-shins",
+	},
+	"6d2a3c6b-bc24-46b2-bdac-2a39fae954a1": {
+		Text:   "Ben Gibbard sang against a riff he had written on a Fender Mustang, and the two parts became the song’s melody.",
+		Source: "Song Exploder",
+		URL:    "https://songexploder.net/death-cab-for-cutie",
+	},
+	"576b93a0-74ab-4b53-bb19-aa3da3c783da": {
+		Text:   "Adam Granduciel found the first two chords while playing guitar beside his six-week-old son.",
+		Source: "Song Exploder",
+		URL:    "https://songexploder.net/the-war-on-drugs",
+	},
 }
 
 func curatedDJStory(track metadata.CanonicalTrack) (metadata.TrackNote, bool) {

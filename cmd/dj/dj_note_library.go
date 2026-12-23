@@ -19,10 +19,10 @@ type djNoteEntry struct {
 }
 
 type djNoteLibrary struct {
-	Open, Detail, Searching, ConfirmDelete bool
-	Query, Input, Status                   string
-	Index, Offset                          int
-	Items                                  []djNoteEntry
+	Open, Detail, Searching, ConfirmDelete, Edition bool
+	Query, Input, Status                            string
+	Index, Offset                                   int
+	Items                                           []djNoteEntry
 }
 
 func (m model) openDJNoteLibrary() model {
@@ -83,7 +83,15 @@ func (e djNoteEntry) label() string {
 
 func (v djNoteLibrary) filtered() []djNoteEntry {
 	var results []djNoteEntry
-	for _, entry := range v.Items {
+	items := v.Items
+	if v.Edition {
+		items = []djNoteEntry{
+			{"d836830d-fb62-41b1-bc2a-fc899d1c99cc", "The Shins", "New Slang", djStories["d836830d-fb62-41b1-bc2a-fc899d1c99cc"], false},
+			{"6d2a3c6b-bc24-46b2-bdac-2a39fae954a1", "Death Cab for Cutie", "El Dorado", djStories["6d2a3c6b-bc24-46b2-bdac-2a39fae954a1"], false},
+			{"576b93a0-74ab-4b53-bb19-aa3da3c783da", "The War on Drugs", "I Don’t Live Here Anymore", djStories["576b93a0-74ab-4b53-bb19-aa3da3c783da"], false},
+		}
+	}
+	for _, entry := range items {
 		if matchesDiscovery(v.Query, entry.label(), entry.Note.Text, entry.Note.Source, entry.ID) {
 			results = append(results, entry)
 		}
@@ -102,6 +110,12 @@ func (m model) updateDJNoteLibrary(key tea.KeyMsg) model {
 		default:
 			v.Input = editLine(v.Input, key)
 		}
+		return m
+	}
+	if key.String() == "tab" && !v.Detail && !v.ConfirmDelete {
+		v.Edition = !v.Edition
+		v.Index = 0
+		v.Query = ""
 		return m
 	}
 	items := v.filtered()
@@ -176,9 +190,12 @@ func (m model) noteDetailRows(entry djNoteEntry) []string {
 
 func (m model) renderDJNoteLibrary() string {
 	v := m.NoteLibrary
-	const title = "DJ NOTES LIBRARY"
+	title := "DJ NOTES LIBRARY"
+	if v.Edition {
+		title = "FROM DEMO TO RECORD"
+	}
 	items := v.filtered()
-	footer := "/ search • enter details • e edit • d delete • esc back"
+	footer := "/ search • enter details • e edit • d delete • tab edition/library • esc back"
 	var rows []string
 	switch {
 	case v.Searching:

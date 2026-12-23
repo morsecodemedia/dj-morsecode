@@ -22,12 +22,14 @@ func (m model) keyHelpRows() []string {
 	case m.MediaQueueOpen && m.SkippedQueueOpen:
 		return []string{"↑/↓ or j/k   Move", "r   Return item to queue", "d   Remove item", "Tab   Upcoming queue", "Esc   Back"}
 	case m.MediaQueueOpen:
-		return []string{"↑/↓ or j/k   Move", "Enter   Start queue", "[ or ]   Reorder", "d   Remove", "Tab   Skipped items", "Esc   Back"}
+		return []string{"↑/↓ or j/k   Move", "Enter   Start queue", "[ or ]   Reorder", "d   Remove", "s   Save named queue", "b   Browse named queues", "Tab   Skipped items", "Esc   Back"}
+	case m.SavedMoments.Open:
+		return []string{"/   Search moments, episodes, books, and shows", "↑/↓   Select", "Enter   Jump to saved timestamp", "Esc   Back"}
 	case m.SavedTracksOpen:
 		return []string{"↑/↓ or j/k   Move", "Enter   Play saved source", "a   Queue saved source",
-			"l   Related tracks", "f   Find playable copies", "d   Remove", "Esc   Back"}
+			"l   Related tracks", "f   Find playable copies", "w   Browser music search", "d   Remove", "Esc   Back"}
 	case m.HistoryDetail != nil:
-		return []string{"r   Replay or retune", "a   Queue media", "f   Save track", "l   Related tracks", "Esc   Back"}
+		return []string{"r   Replay or retune", "a   Queue media", "f   Save track", "l   Related tracks", "w   Browser music search", "Esc   Back"}
 	case m.ListeningHistoryOpen:
 		return []string{"↑/↓ or j/k   Move", "/   Search history", "Tab   Filter entry type", "Enter   Entry details", "Esc   Back"}
 	case m.StationPickerOpen:

@@ -20,6 +20,9 @@ func (m model) updateKey(
 		}
 		return m.updateStationEditor(msg), nil
 	}
+	if m.PersonalNoteEditor.Step != "" {
+		return m.updatePersonalDJNote(msg), nil
+	}
 	if m.MusicLinks.Open {
 		return m.updateMusicLinks(msg)
 	}
@@ -31,6 +34,9 @@ func (m model) updateKey(
 	}
 	if m.Directory.Open {
 		return m.updateDirectoryKey(msg)
+	}
+	if m.SavedMoments.Open {
+		return m.updateSavedMoments(msg), nil
 	}
 	if m.MediaBookmarks.Open {
 		return m.updateMediaBookmarks(msg), nil
@@ -284,6 +290,9 @@ func (m model) updateKey(
 	}
 	if m.HistoryDetail != nil {
 		switch key {
+		case "w":
+			artist, title := m.historyRelatedTrack()
+			m = m.openTrackBrowserSearch(artist, title)
 		case "m":
 			m = m.openMediaBookmarks(m.HistoryDetail.Media)
 		case "esc", "h":
@@ -373,6 +382,9 @@ func (m model) updateKey(
 		return m.updateLocalLibrary(msg), nil
 	}
 	if m.MediaQueueOpen {
+		if m.NamedQueues.Mode != "" {
+			return m.updateNamedQueues(msg), nil
+		}
 		return m.updateMediaQueue(key), nil
 	}
 

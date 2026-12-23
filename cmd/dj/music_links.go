@@ -142,8 +142,11 @@ func readMusicLinks(dir string) ([]musicLink, error) {
 }
 
 type musicLinksView struct {
-	Open                   bool
+	Open, ContextSearch    bool
 	Index                  int
+	Provider, Kind         int
+	BrowserProvider        int
+	Query                  string
 	Dir                    string
 	Editing, Input, Status string
 	Draft                  musicLink
@@ -197,6 +200,40 @@ func planMusicLinkImport(dir string, incoming []musicLink) ([]musicLink, int, er
 	return additions, skipped, nil
 }
 
+var musicLinkProviders = []string{"All providers", "Spotify", "YouTube Music"}
+var musicLinkKinds = []string{"All types", "track", "album", "playlist"}
+
+func (v musicLinksView) filtered() []musicLink {
+	if v.Provider == 0 && v.Kind == 0 && v.Query == "" {
+		return v.Links
+	}
+	var links []musicLink
+	for _, link := range v.Links {
+		if (v.Provider == 0 || link.provider == musicLinkProviders[v.Provider]) &&
+			(v.Kind == 0 || link.kind == musicLinkKinds[v.Kind]) &&
+			matchesDiscovery(v.Query, link.Label, link.provider, link.kind, link.id) {
+			links = append(links, link)
+		}
+	}
+	return links
+}
+
+func (m model) openTrackBrowserSearch(artist, title string) model {
+	if strings.TrimSpace(artist+title) == "" {
+		return m.leaveCommandMode()
+	}
+	m = m.leaveCommandMode()
+	m.MusicLinks = musicLinksView{Open: true, ContextSearch: true, Editing: "browser", Input: cleanStationName(artist + " " + title)}
+	return m
+}
+
+func musicBrowserSearchURL(provider int, query string) string {
+	if provider == 1 {
+		return "https://music.youtube.com/search?" + url.Values{"q": {query}}.Encode()
+	}
+	return "https://open.spotify.com/search/" + url.PathEscape(query)
+}
+
 func (v *musicLinksView) refresh() {
 	links, err := readMusicLinks(v.Dir)
 	if err != nil {
@@ -204,11 +241,12 @@ func (v *musicLinksView) refresh() {
 		return
 	}
 	v.Links = links
-	v.Index = min(v.Index, max(0, len(v.Links)-1))
+	v.Index = min(v.Index, max(0, len(v.filtered())-1))
 }
 
 type musicLinkOpenedMsg struct {
-	err error
+	err           error
+	ContextSearch bool
 }
 
 func openMusicLinkInBrowser(address string) tea.Msg {
@@ -231,9 +269,34 @@ func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	v := &m.MusicLinks
 	if v.Editing != "" {
 		switch key.String() {
+		case "tab":
+			if v.Editing == "browser" {
+				v.BrowserProvider = 1 - v.BrowserProvider
+			}
 		case "esc":
+			if v.ContextSearch {
+				v.Open = false
+			}
 			v.Editing, v.Input, v.Status = "", "", ""
 		case "enter":
+			switch v.Editing {
+			case "filter":
+				v.Query, v.Editing, v.Index = strings.TrimSpace(v.Input), "", 0
+				return m, nil
+			case "browser":
+				query := cleanStationName(v.Input)
+				if query == "" || utf8.RuneCountInString(query) > 250 {
+					v.Status = "Use a search query between 1 and 250 characters."
+					return m, nil
+				}
+				address := musicBrowserSearchURL(v.BrowserProvider, query)
+				contextSearch := v.ContextSearch
+				if contextSearch {
+					v.Open = false
+				}
+				v.Editing, v.Input, v.Status = "", "", ""
+				return m, func() tea.Msg { return musicLinkOpenedMsg{err: openInBrowser(address), ContextSearch: contextSearch} }
+			}
 			if v.Editing == "url" {
 				link, err := parseMusicLink(v.Input)
 				if err != nil {
@@ -244,7 +307,7 @@ func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 				v.Editing, v.Input, v.Status = "label", "", ""
 				break
 			}
-			label := strings.TrimSpace(v.Input)
+			label := cleanStationName(v.Input)
 			if utf8.RuneCountInString(label) > musicLinkLabelLimit {
 				v.Status = "Labels can be up to 120 characters."
 				break
@@ -258,7 +321,7 @@ func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			v.Editing, v.Input, v.Status = "", "", "Link saved."
 			v.refresh()
-			if index := slices.IndexFunc(v.Links, func(saved musicLink) bool { return saved.URL == link.URL }); index >= 0 {
+			if index := slices.IndexFunc(v.filtered(), func(saved musicLink) bool { return saved.URL == link.URL }); index >= 0 {
 				v.Index = index
 			}
 		default:
@@ -267,9 +330,23 @@ func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	links := v.filtered()
 	switch key.String() {
 	case "esc":
 		v.Open = false
+	case "/":
+		v.Editing, v.Input, v.Status = "filter", v.Query, ""
+	case "tab":
+		v.Provider, v.Index = (v.Provider+1)%len(musicLinkProviders), 0
+	case "f":
+		v.Kind, v.Index = (v.Kind+1)%len(musicLinkKinds), 0
+	case "w":
+		v.Editing, v.Input, v.Status = "browser", "", ""
+	case "r":
+		if v.Dir != "" && len(links) > 0 {
+			v.Draft = links[v.Index]
+			v.Editing, v.Input, v.Status = "label", v.Draft.Label, ""
+		}
 	case "a":
 		if v.Dir != "" {
 			v.Editing, v.Input, v.Status = "url", "", ""
@@ -277,10 +354,10 @@ func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "up", "k":
 		v.Index = max(0, v.Index-1)
 	case "down", "j":
-		v.Index = min(v.Index+1, max(0, len(v.Links)-1))
+		v.Index = min(v.Index+1, max(0, len(links)-1))
 	case "d":
-		if len(v.Links) > 0 {
-			if err := os.Remove(filepath.Join(v.Dir, v.Links[v.Index].filename())); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if len(links) > 0 {
+			if err := os.Remove(filepath.Join(v.Dir, links[v.Index].filename())); err != nil && !errors.Is(err, os.ErrNotExist) {
 				v.Status = fmt.Sprintf("Remove music link: %v", err)
 				break
 			}
@@ -288,8 +365,8 @@ func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			v.refresh()
 		}
 	case "enter":
-		if len(v.Links) > 0 {
-			address := v.Links[v.Index].URL
+		if len(links) > 0 {
+			address := links[v.Index].URL
 			return m, func() tea.Msg { return openMusicLinkInBrowser(address) }
 		}
 	}
@@ -299,34 +376,50 @@ func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m model) renderMusicLinks() string {
 	v := m.MusicLinks
 	var rows []string
-	footer := "a add link • esc back"
+	var footer string
 	if v.Editing != "" {
 		prompt := "Paste a Spotify or YouTube Music link"
-		if v.Editing == "label" {
-			prompt = "Name this link (optional)"
+		footer = "enter continue • esc cancel"
+		switch v.Editing {
+		case "label":
+			prompt, footer = "Name this link (optional)", "enter save • esc cancel"
+		case "filter":
+			prompt, footer = "Search saved links", "enter filter • esc cancel"
+		case "browser":
+			prompt = "Search " + musicLinkProviders[v.BrowserProvider+1] + " in browser"
+			footer = "tab provider • enter open search • esc cancel"
 		}
 		rows = append(rows, prompt, v.Input+"▏")
-		footer = "enter continue • ctrl+u clear • esc cancel"
-		if v.Editing == "label" {
-			footer = "enter save • ctrl+u clear • esc cancel"
-		}
-	} else if len(v.Links) > 0 {
-		count := max(1, m.infoListRows()-2)
-		start := min(max(0, v.Index-count/2), max(0, len(v.Links)-count))
-		for index, link := range v.Links[start:min(start+count, len(v.Links))] {
-			label := link.display()
-			if index+start == v.Index {
-				label = "▶ " + label
-			}
-			rows = append(rows, label)
-		}
-		rows = append(rows, v.Links[v.Index].URL)
-		footer = "enter open in browser • a add link • d remove • esc back"
 	} else {
-		rows = append(rows, "Save Spotify and YouTube Music links to open in your browser.")
+		links := v.filtered()
+		footer = "/ filter • tab provider • f type • w web search • a add • esc back"
+		header := musicLinkProviders[v.Provider] + " · " + musicLinkKinds[v.Kind]
+		if v.Query != "" {
+			header += " · " + v.Query
+		}
+		rows = append(rows, header)
+		if len(links) == 0 {
+			rows = append(rows, "No matching saved links.")
+		} else {
+			footer = "enter open in browser • r rename • d remove • " + footer
+			reserved := 2
+			if v.Status != "" {
+				reserved++
+			}
+			count := m.visibleListRows(footer, reserved)
+			start := min(max(0, v.Index-count/2), max(0, len(links)-count))
+			for index, link := range links[start:min(start+count, len(links))] {
+				label := link.display()
+				if index+start == v.Index {
+					label = "▶ " + label
+				}
+				rows = append(rows, label)
+			}
+			rows = append(rows, links[v.Index].URL)
+		}
 	}
 	if v.Status != "" {
 		rows = append(rows, v.Status)
 	}
-	return ui.RenderInfoList("MUSIC LINKS", rows, m.Width, footer)
+	return ui.RenderWrappedControls("MUSIC LINKS", rows, m.Width, footer)
 }

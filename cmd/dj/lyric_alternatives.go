@@ -33,6 +33,8 @@ func (m model) updateTrackContextKey(key string) (tea.Model, tea.Cmd) {
 		return m.updateLyricPickerKey(key), nil
 	}
 	switch key {
+	case "n":
+		return m.openPersonalDJNote(), nil
 	case "c":
 		if len(m.TrackContext.Credits) > 0 {
 			m.ArtistCredits = artistCreditsView{Open: true, TrackID: m.LastTrack, Request: m.ArtistCredits.Request + 1}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -103,7 +104,11 @@ func (m model) trackDetailsRows() []string {
 		}
 		rows = append(rows, strings.Split(ansi.Hardwrap(artist.URL, width, true), "\n")...)
 	}
-	for _, note := range m.TrackContext.Notes {
+	notes := m.TrackContext.Notes
+	if m.PersonalTrackNote.Text != "" {
+		notes = append(slices.Clone(notes), m.PersonalTrackNote)
+	}
+	for _, note := range notes {
 		text := ui.PlainLine("DJ Note  " + note.Text)
 		rows = append(rows, strings.Split(ansi.Wrap(text, width, ""), "\n")...)
 		rows = append(rows, "Source  "+note.Source)
@@ -127,6 +132,9 @@ func (m model) trackDetailsRows() []string {
 }
 
 func (m model) renderTrackDetails() string {
+	if m.PersonalNoteEditor.Step != "" {
+		return m.renderPersonalDJNote()
+	}
 	if m.ArtistCredits.Open && m.ArtistCredits.TrackID == m.LastTrack {
 		return m.renderArtistCredits()
 	}
@@ -142,8 +150,11 @@ func (m model) renderTrackDetails() string {
 
 func (m model) trackDetailsControls() string {
 	footer := "↑/↓ scroll • esc back"
+	if m.EnrichmentStatus == metadata.MatchAccepted && musicBrainzRecordingID(m.EnrichmentMatch.Track) != "" {
+		footer = "n personal note • " + footer
+	}
 	if m.LyricsState == lyricsLocal || m.LyricsState == lyricsRemote {
-		footer = "x reject lyrics • ↑/↓ scroll • esc back"
+		footer = "x reject lyrics • " + footer
 	}
 	if m.Song.Title != "" && m.Song.Artist != "" && m.LyricsState != lyricsUser {
 		footer = "a alternate lyrics • " + footer

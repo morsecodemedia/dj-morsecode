@@ -143,6 +143,8 @@ func Resolve(
 	case ModeEnhancements:
 
 		switch key {
+		case "w":
+			return ActionTrackBrowserSearch
 		case "h":
 			return ActionOpenChapters
 		case "m":

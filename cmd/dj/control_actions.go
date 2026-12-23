@@ -119,6 +119,8 @@ func (m model) applyControlAction(
 	case controls.ActionResumeEpisode:
 		next, _ := m.resumeMedia(m.unfinishedEpisode())
 		return next, nil
+	case controls.ActionResumeDJSet:
+		return m.resumeDJSet(time.Now()), nil
 	case controls.ActionDJSet:
 		m = m.leaveCommandMode()
 		m.DJSet.Open = true
@@ -133,6 +135,8 @@ func (m model) applyControlAction(
 		return m.openStationDirectory(), nil
 	case controls.ActionOpenPodcasts:
 		return m.openPodcasts()
+	case controls.ActionSavedMoments:
+		return m.openSavedMoments(), nil
 	case controls.ActionOpenMediaBookmarks:
 		return m.openMediaBookmarks(m.SourceMedia), nil
 	case controls.ActionOpenChapters:
@@ -184,6 +188,8 @@ func (m model) applyControlAction(
 		m.TrendsOffset = 0
 		return m.leaveCommandMode(), nil
 
+	case controls.ActionTrackBrowserSearch:
+		return m.openTrackBrowserSearch(m.Song.Artist, m.Song.Title), nil
 	case controls.ActionOpenMusicLinks:
 		return m.openMusicLinks(), nil
 
@@ -377,7 +383,7 @@ func (m model) applyControlAction(
 			return m, nil
 		}
 		m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
-		m = m.clearLoadedPlayback()
+		m = m.clearLoadedPlayback().cancelActiveDJSet()
 		m.LastPlayback = playbackSnapshot{IsIdle: true}
 		m.ActiveIntent = radio.Intent{}
 		m.FailedStationIDs = nil

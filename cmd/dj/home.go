@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
@@ -50,7 +51,11 @@ func (m model) homeActive() bool {
 func (m model) availableHomeItems() []homeItem {
 	items := append([]homeItem(nil), homeItems...)
 	items = append(items, homeItem{Label: "Live news & talk", Action: controls.ActionOpenSpokenStations})
-	if m.SavedSession.Intent.Active() {
+	if saved := m.SavedDJSetProgress; saved.valid() && !m.DJSet.active() {
+		remaining := (saved.Duration - saved.Elapsed).Round(time.Second)
+		label := fmt.Sprintf("Resume DJ Set · %s · %s left", setStages[saved.Phase], remaining)
+		items = append([]homeItem{{Label: label, Action: controls.ActionResumeDJSet}}, items...)
+	} else if m.SavedSession.Intent.Active() {
 		items = append([]homeItem{{Label: "Resume Last Session", Action: controls.ActionResumeSession}}, items...)
 	}
 	if len(m.pinnedIntents()) > 0 {
@@ -75,7 +80,7 @@ func (m model) availableHomeItems() []homeItem {
 	if m.Navidrome != nil {
 		items = append(items, homeItem{Label: "Navidrome", Action: controls.ActionOpenNavidrome})
 	}
-	items = append(items, homeItem{Label: "Music links", Action: controls.ActionOpenMusicLinks})
+	items = append(items, homeItem{Label: "Music links", Action: controls.ActionOpenMusicLinks}, homeItem{Label: "Saved moments", Action: controls.ActionSavedMoments})
 	if len(m.MediaQueue) > 0 || len(m.SkippedMedia) > 0 {
 		items = append(items, homeItem{Label: "Media queue", Action: controls.ActionOpenMediaQueue})
 	}

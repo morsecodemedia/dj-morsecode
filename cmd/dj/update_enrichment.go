@@ -26,6 +26,12 @@ func (m model) updateEnrichment(
 	}
 
 	m.EnrichmentMatch = msg.Match
+	if id := musicBrainzRecordingID(msg.Match.Track); id != "" {
+		if note, err := loadPersonalDJNote(id); err == nil && note.Text != "" {
+			m.PersonalTrackNote = note
+			m.showTrackNote(note.Text, time.Now())
+		}
+	}
 	if story, ok := curatedDJStory(msg.Match.Track); ok {
 		m.TrackContext = metadata.MergeTrackContext(m.TrackContext, metadata.TrackContext{Notes: []metadata.TrackNote{story}})
 		m.showTrackNote(story.Text, time.Now())

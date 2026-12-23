@@ -100,6 +100,11 @@ func (m model) updateTranscript(msg transcriptMsg) model {
 }
 
 func (m model) transcriptRows() ([]string, int, []int, []int) {
+	rows, active, matches, matchCues, _ := m.transcriptLayout()
+	return rows, active, matches, matchCues
+}
+
+func (m model) transcriptLayout() ([]string, int, []int, []int, []int) {
 	view := m.Transcript
 	active := -1
 	if view.Data.Timed {
@@ -111,8 +116,9 @@ func (m model) transcriptRows() ([]string, int, []int, []int) {
 	}
 	var rows []string
 	activeRow := 0
-	var matchRows, matchCues []int
+	var matchRows, matchCues, cueRows []int
 	for i, cue := range view.Data.Cues {
+		cueRows = append(cueRows, len(rows))
 		label := ui.PlainLine(cue.Text)
 		if view.Query != "" && strings.Contains(strings.ToLower(label), strings.ToLower(view.Query)) {
 			if view.Match == len(matchRows) {
@@ -130,7 +136,7 @@ func (m model) transcriptRows() ([]string, int, []int, []int) {
 		}
 		rows = append(rows, strings.Split(ansi.Hardwrap(label, max(1, width), false), "\n")...)
 	}
-	return rows, activeRow, matchRows, matchCues
+	return rows, activeRow, matchRows, matchCues, cueRows
 }
 
 func (m model) updateTranscriptKey(msg tea.KeyMsg) model {
@@ -156,6 +162,8 @@ func (m model) updateTranscriptKey(msg tea.KeyMsg) model {
 	case "/":
 		view.Searching = true
 		view.Draft = view.Query
+	case "b":
+		return m.bookmarkTranscriptCue()
 	case "n", "N", "enter":
 		_, _, rows, cues := m.transcriptRows()
 		if len(rows) == 0 {
@@ -236,12 +244,12 @@ func (m model) transcriptControls() string {
 	}
 	if m.Transcript.Query != "" {
 		if m.Transcript.Data.Timed {
-			return "n next • N previous • enter seek • / search" + versions + " • esc back"
+			return "n next • N previous • enter seek • b save moment • / search" + versions + " • esc back"
 		}
 		return "n next • N previous • / search" + versions + " • esc back"
 	}
 	if m.Transcript.Data.Timed {
-		return "/ search • f follow • ↑/↓ scroll" + versions + " • esc back"
+		return "/ search • f follow • b save moment • ↑/↓ scroll" + versions + " • esc back"
 	}
 	return "/ search • ↑/↓ scroll" + versions + " • esc back"
 }
@@ -255,4 +263,31 @@ func (m model) transcriptVisibleRows() int {
 		reserved++
 	}
 	return m.visibleListRows(m.transcriptControls(), reserved)
+}
+
+func (m model) bookmarkTranscriptCue() model {
+	view := m.Transcript
+	if !view.Data.Timed || len(view.Data.Cues) == 0 || view.RootID != m.PlayingEntryID ||
+		m.PlayingEntryID == 0 || !m.SourceMedia.Valid() || !isSpokenWord(m.SourceMedia) {
+		return m
+	}
+	_, active, _, matches, rows := m.transcriptLayout()
+	var index int
+	switch {
+	case view.Query != "" && view.Match < len(matches):
+		index = matches[view.Match]
+	case view.Follow:
+		index = max(0, sort.Search(len(rows), func(i int) bool { return rows[i] > active })-1)
+	default:
+		index = max(0, sort.Search(len(rows), func(i int) bool { return rows[i] > view.Offset })-1)
+	}
+	cue := view.Data.Cues[index]
+	m = m.openMediaBookmarks(m.SourceMedia)
+	if m.MediaBookmarks.Dir != "" {
+		label := []rune(cleanStationName(cue.Text))
+		m.MediaBookmarks.Naming = true
+		m.MediaBookmarks.Position = cue.Start
+		m.MediaBookmarks.Name = string(label[:min(len(label), 100)])
+	}
+	return m
 }

@@ -106,6 +106,7 @@ func (m model) startIntent(intent radio.Intent, preferredID string) model {
 	if loaded {
 		next.StationReasons = reasons
 		next.ActiveIntent = intent
+		next = next.cancelActiveDJSet()
 		next.DJSet = djSet{}
 		next.VibePickerOpen = false
 		next.MoodPickerOpen = false

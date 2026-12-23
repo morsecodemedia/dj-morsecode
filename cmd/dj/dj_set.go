@@ -94,6 +94,7 @@ func (m model) updateDJSetKey(key string) model {
 			next.DJSet.Open = false
 			next.DJSet.Started = time.Now()
 			next.StationReasons = reasons
+			next = next.saveDJSetProgress(next.DJSet.Started, true)
 		}
 		m = next
 	}
@@ -106,8 +107,7 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 		return m, false
 	}
 	if m.ActiveIntent.ID != s.Intent.ID || !m.ActiveIntent.Active() {
-		m.DJSet = djSet{}
-		return m, false
+		return m.cancelActiveDJSet(), false
 	}
 	elapsed := max(0, now.Sub(s.Started))
 	length := setDurations[s.Duration]
@@ -119,7 +119,7 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 			}
 		}
 		m = m.clearLoadedPlayback()
-		m.DJSet = djSet{}
+		m = m.cancelActiveDJSet()
 		m.ActiveIntent = radio.Intent{}
 		m.LastPlayback = playbackSnapshot{IsIdle: true}
 		m.PlaybackStatus = "DJ Set complete."

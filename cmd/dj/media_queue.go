@@ -132,6 +132,12 @@ func (m model) updateMediaQueue(key string) model {
 	switch key {
 	case "esc":
 		m.MediaQueueOpen = false
+	case "s":
+		if len(m.MediaQueue) > 0 {
+			return m.openNamedQueues("name")
+		}
+	case "b":
+		return m.openNamedQueues("browse")
 	case "up", "k":
 		m.MediaQueueIndex = max(0, index-1)
 	case "down", "j":
@@ -166,11 +172,19 @@ func (m model) updateMediaQueue(key string) model {
 }
 
 func (m model) renderMediaQueue() string {
+	if m.NamedQueues.Mode != "" {
+		return m.renderNamedQueues()
+	}
 	if m.SkippedQueueOpen {
 		return m.renderSkippedQueue()
 	}
 	var rows []string
-	const footer = "enter play • [/] reorder • d remove • tab skipped • esc back"
+	footer := "enter play • [/] reorder • d remove • tab skipped • esc back"
+	if m.Height <= 0 || m.Height > 9 {
+		footer = "s save • b named queues • " + footer
+	} else {
+		footer = "b named • s save • " + footer
+	}
 	current := m.SourceMedia
 	if m.PendingMedia.Valid() {
 		current = m.PendingMedia

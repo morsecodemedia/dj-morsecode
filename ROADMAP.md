@@ -72,7 +72,7 @@ Choose a related station in the same genre at nearby energy, preferring shared t
 
 ### DJ Set
 
-Start a timed set from Home with a preview of three energy stages. It follows the vibe’s range and inherits programmed station selection and recovery. Named sets retain the selected vibe, duration, and stage energies for later use.
+Start a timed set from Home with a preview of three energy stages. It follows the vibe’s range and inherits programmed station selection and recovery. Named sets retain the selected vibe, duration, and stage energies for later use. An interrupted set checkpoints its stage, elapsed time, and station. Home resumes it explicitly with the remaining time.
 
 ## Personalization
 
@@ -94,7 +94,7 @@ From Station Health, review durable endpoint outcomes, test a replacement primar
 
 Inspired by VH1 Pop-Up Video.
 
-Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Nine stories draw on firsthand artist interviews, each matched to a MusicBrainz recording. The latest additions use qualified listening history to select recordings. Track Context retains the recording notes and their sources. The local `dj-note-candidates` report ranks recurring qualified recordings for source research. Additional curated stories remain open as eligible recordings emerge.
+Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Nine stories draw on firsthand artist interviews, each matched to a MusicBrainz recording. The latest additions use qualified listening history to select recordings. Track Context retains the recording notes and their sources. The local `dj-note-candidates` report ranks recurring qualified recordings for source research. Additional curated stories remain open as eligible recordings emerge. Track Context also supports reviewed personal notes with a source URL, stored locally against a confirmed recording.
 
 ### Examples:
 
@@ -118,9 +118,9 @@ Current integrations include:
 - M3U station catalogs and proposals
 - curated YouTube media and one configured local music folder with cached tag search and ordered album or folder queueing
 - one configured Navidrome server and one configured Jellyfin account with music search, album queueing, and replay from history
-- saved Spotify and YouTube Music track, album, and playlist links that open in the browser
+- searchable and editable Spotify and YouTube Music links, with reviewed browser searches from Music Links or the current track context
 - Apple Music storefront catalog search with browser handoff
-- a reorderable, persistent queue with a retry list and seek and resume for finite media
+- a reorderable, persistent queue with a retry list, named queue snapshots, and seek and resume for finite media
 - followed podcast RSS feeds with episode playback and publisher transcripts
 - Last.fm related tracks from Now Playing and track history
 
@@ -128,9 +128,8 @@ The [MusicKit playback probe](docs/MUSICKIT-PROBE.md) exercises macOS authorizat
 
 ### Spotify and YouTube Music backlog
 
-- **Music Links improvements.** Add provider filters and text search over saved links. Add explicit browser search handoff for each service, with the query visible before opening it.
 - **Spotify platform approval.** Ask Spotify which catalog metadata and Connect controls it permits for an app that also plays radio and other services. If approved, validate the access tier and device controls in a separate probe before proposing terminal playback controls. [Spotify Developer Policy](https://developer.spotify.com/policy)
-- **YouTube Music discovery.** Improve YouTube Music browser search and playlist handoff. Keep an official visible video player as a separate future product decision. The public search API returns videos, channels, and playlists. YouTube’s API policies restrict separating audio and playing from a background player. [YouTube Data API search](https://developers.google.com/youtube/v3/docs/search/list), [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies)
+- **YouTube Music discovery.** Consider additional playlist handoff and an official visible video player as separate future product decisions. The public search API returns videos, channels, and playlists. YouTube’s API policies restrict separating audio and playing from a background player. [YouTube Data API search](https://developers.google.com/youtube/v3/docs/search/list), [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies)
 
 Spotify and YouTube Music playback uses browser handoff today.
 
@@ -170,7 +169,7 @@ The lyrics panel should default to hidden while still exposing whether lyrics ar
 
 ## Catalogs
 
-New stations from local or remote M3U feeds can be selected and reviewed in Tune. Saved feeds can be refreshed with a reviewed diff. Stations can use ordered backup endpoints within a single tune attempt.
+New stations from local or remote M3U feeds can be selected and reviewed in Tune. Saved feeds can be refreshed with a reviewed diff from Tune or the CLI. A separate reviewed catalog transfer preserves stable IDs, endpoints, tags, and provenance for custom stations and edited built-ins. Stations can use ordered backup endpoints within a single tune attempt.
 
 The catalog audit can check configured endpoints for reachability, redirects, and failures. Stations with labeled endpoints can prefer a codec or bitrate before trying the other endpoints in catalog order. Selected stations can also be checked for audio playback with a bounded mpv probe. The audit flags stations that share a configured URL or redirect destination for review.
 
@@ -180,7 +179,7 @@ DJ MorseCode should make adding and maintaining stations substantially easier th
 
 ### Assisted Station Import
 
-The single-stream importer uses ICY metadata and optional homepage title, description, Open Graph description, and station JSON-LD to suggest catalog genres, tags, moods, and contexts. An optional bounded ICY sample collects distinct artist–title pairs and shows which observations support the suggestions. Directory reviews can preview audio before saving. Review the evidence and edit individual fields before saving. The catalog retains the original stream URL and evidence for the saved values.
+The single-stream importer uses ICY metadata and optional homepage title, description, Open Graph description, and station JSON-LD to suggest catalog genres, tags, moods, and contexts. An optional bounded ICY sample collects distinct artist–title pairs and shows which observations support the suggestions. A further opt-in resolves sampled recordings with MusicBrainz and can use track-level Last.fm tag evidence when configured. Directory reviews can preview audio before saving. Review the evidence and edit individual fields before saving. The catalog retains the original stream URL and evidence for the saved values.
 
 Future classification can use additional evidence:
 
@@ -243,7 +242,7 @@ It should still feel like another pane in tmux rather than another application.
 
 ## Other Media
 
-Followed RSS podcasts support episode status, a cached New Episodes view, Home resume, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML transcripts support search and timed navigation when cue times are present. The transcript reader falls back between published formats and lets listeners choose another available version. Podcasts and audiobooks can save multiple named moments independently of resume progress.
+Followed RSS podcasts support episode status, a cached New Episodes view, Home resume, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML transcripts support search and timed navigation when cue times are present. The transcript reader falls back between published formats and lets listeners choose another available version. Podcasts and audiobooks can save multiple named moments independently of resume progress. Timed transcript cues can create moments directly, and a searchable library on Home opens moments across episodes and books.
 
 Those modes should earn their way into the product rather than complicating the radio experience prematurely.
 

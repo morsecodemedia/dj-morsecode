@@ -39,7 +39,7 @@ func (m model) renderHistoryDetail() string {
 		rows = append(rows, "Station ID  "+entry.StationID)
 	}
 	if artist, title := m.historyRelatedTrack(); artist != "" && title != "" {
-		footer = "l related tracks • " + footer
+		footer = "w music search • l related tracks • " + footer
 	}
 	if artist, title := m.historyRelatedTrack(); entry.Kind == history.KindMedia || (artist != "" && title != "") {
 		footer = "f save track • " + footer

@@ -12,6 +12,11 @@ import (
 // LoadUserLyrics looks up an explicitly managed Artist - Title.lrc file.
 func LoadUserLyrics(artist, title string) (music.Song, bool) {
 	artist, title = strings.TrimSpace(artist), strings.TrimSpace(title)
+	if artist != "" && title != "" {
+		if song, ok := loadLyricOverride(artist, title); ok {
+			return song, true
+		}
+	}
 	name := artist + " - " + title + ".lrc"
 	if artist == "" || title == "" || !filepath.IsLocal(name) || strings.ContainsAny(name, "/\\") {
 		return music.Song{}, false

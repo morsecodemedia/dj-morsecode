@@ -36,6 +36,10 @@ type stationImportDraft struct {
 }
 
 func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *directoryStation) (stationImportDraft, error) {
+	return prepareStationEvidence(rawURL, rawHomepage, out, result, "")
+}
+
+func prepareStationEvidence(rawURL, rawHomepage string, out io.Writer, result *directoryStation, stationID string) (stationImportDraft, error) {
 	stream, err := remote.URL(rawURL, nil)
 	if err != nil {
 		return stationImportDraft{}, err
@@ -56,7 +60,7 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 
 	stations := catalog.Stations()
 	for _, station := range stations {
-		if existing, err := radio.ParseStreamURL(station.StreamURL); err == nil && existing.String() == address {
+		if existing, err := radio.ParseStreamURL(station.StreamURL); stationID == "" && err == nil && existing.String() == address {
 			return stationImportDraft{}, fmt.Errorf("stream is already in the catalog as %q (%s)", station.Name, station.ID)
 		}
 	}

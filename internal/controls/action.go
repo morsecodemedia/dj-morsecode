@@ -70,6 +70,7 @@ const (
 	ActionOpenChapters
 	ActionOpenMediaBookmarks
 	ActionSavedMoments
+	ActionDJNoteLibrary
 	ActionSpokenSpeed
 	ActionSearchSources
 	ActionDiscoveryRecap

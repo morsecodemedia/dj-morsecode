@@ -13,7 +13,7 @@ func (m model) keyHelpRows() []string {
 	case m.Discovery.Open && !m.Discovery.Recap:
 		return []string{"/   Search again", "Tab   Change scope while editing", "r   Source status and retry", "Enter   Play or open", "Esc   Back"}
 	case m.LibraryPicker.Open && m.LibraryPicker.Matches:
-		return []string{"↑/↓ or j/k   Move", "Enter   Play copy", "a   Queue copy", "Esc   Back"}
+		return []string{"↑/↓ or j/k   Move", "Enter   Play copy", "a   Queue copy", "s   Attach copy", "Esc   Back"}
 	case m.LibraryPicker.Open && m.LibraryPicker.Remote != "":
 		return []string{"↑/↓ or j/k   Move", "/   Search " + m.LibraryPicker.remoteLabel(), "Enter   Open artist/album or play track", "a   Queue track or album", "Esc   Back"}
 	case m.LibraryPicker.Open:
@@ -31,7 +31,7 @@ func (m model) keyHelpRows() []string {
 	case m.HistoryDetail != nil:
 		return []string{"r   Replay or retune", "a   Queue media", "f   Save track", "l   Related tracks", "w   Browser music search", "Esc   Back"}
 	case m.ListeningHistoryOpen:
-		return []string{"↑/↓ or j/k   Move", "/   Search history", "Tab   Filter entry type", "Enter   Entry details", "Esc   Back"}
+		return []string{"↑/↓ or j/k   Move", "/   Search history", "Tab   Filter entry type", "Enter   Entry details", "x   Export filtered history", "Esc   Back"}
 	case m.StationPickerOpen:
 		rows := []string{"↑/↓ or j/k   Move", "/   Search stations", "Enter   Tune"}
 		if m.HiddenStationsOnly {

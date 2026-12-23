@@ -15,8 +15,8 @@ import (
 )
 
 type Cue struct {
-	Start time.Duration
-	Text  string
+	Start         time.Duration
+	Text, Speaker string
 }
 
 type Transcript struct {
@@ -37,6 +37,8 @@ func transcriptPriority(kind string) int {
 	}
 	return 0
 }
+
+var voiceTag = regexp.MustCompile(`(?i)<v(?:\.[^\s>]+)*[ \t]+([^>]+)>`)
 
 var markup = regexp.MustCompile(`<[^>]*>`)
 
@@ -117,6 +119,7 @@ func parseTranscript(data, kind string) (Transcript, error) {
 			Segments []struct {
 				StartTime float64
 				Body      string
+				Speaker   string
 			}
 		}
 		if err := json.Unmarshal([]byte(content), &doc); err != nil {
@@ -124,7 +127,7 @@ func parseTranscript(data, kind string) (Transcript, error) {
 		}
 		for _, segment := range doc.Segments {
 			if segment.StartTime >= 0 && segment.StartTime < 1e8 && strings.TrimSpace(segment.Body) != "" {
-				result.Cues = append(result.Cues, Cue{Start: time.Duration(segment.StartTime * float64(time.Second)), Text: segment.Body})
+				result.Cues = append(result.Cues, Cue{Start: time.Duration(segment.StartTime * float64(time.Second)), Text: segment.Body, Speaker: strings.TrimSpace(segment.Speaker)})
 			}
 		}
 	} else if result.Timed {
@@ -139,9 +142,16 @@ func parseTranscript(data, kind string) (Transcript, error) {
 					continue
 				}
 				at, ok := parseCueTime(strings.TrimSpace(start))
-				text := strings.TrimSpace(html.UnescapeString(markup.ReplaceAllString(strings.Join(lines[i+1:], " "), "")))
+				content := strings.Join(lines[i+1:], " ")
+				speaker := ""
+				if kind == "text/vtt" {
+					if voice := voiceTag.FindStringSubmatch(content); len(voice) > 1 {
+						speaker = strings.TrimSpace(html.UnescapeString(voice[1]))
+					}
+				}
+				text := strings.TrimSpace(html.UnescapeString(markup.ReplaceAllString(content, "")))
 				if ok && text != "" {
-					result.Cues = append(result.Cues, Cue{Start: at, Text: text})
+					result.Cues = append(result.Cues, Cue{Start: at, Text: text, Speaker: speaker})
 				}
 				break
 			}

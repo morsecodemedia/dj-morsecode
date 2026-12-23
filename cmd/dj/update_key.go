@@ -15,13 +15,22 @@ func (m model) updateKey(
 
 	key := msg.String()
 	if m.Editor.Catalog != nil {
+		if m.Editor.Classification.Open || key == "r" && !m.Editor.Compare && !m.Editor.Review && m.Editor.Field == "" {
+			return m.updateStationClassification(key)
+		}
 		if m.Editor.Compare {
 			return m.updateEndpointComparison(key)
 		}
 		return m.updateStationEditor(msg), nil
 	}
+	if m.LocalLyric.Mode != "" {
+		return m.updateLocalLyricImport(msg)
+	}
 	if m.PersonalNoteEditor.Step != "" {
 		return m.updatePersonalDJNote(msg), nil
+	}
+	if m.NoteLibrary.Open {
+		return m.updateDJNoteLibrary(msg), nil
 	}
 	if m.MusicLinks.Open {
 		return m.updateMusicLinks(msg)
@@ -318,11 +327,16 @@ func (m model) updateKey(
 	}
 
 	if m.ListeningHistoryOpen {
+		if m.HistoryExport.Open {
+			return m.updateHistoryExport(msg), nil
+		}
 		if m.HistorySearchOpen {
 			return m.updateHistorySearch(msg), nil
 		}
 
 		switch key {
+		case "x":
+			m = m.openHistoryExport()
 		case "/":
 			m.HistorySearchOpen = true
 			m.HistorySearchDraft = m.HistorySearch.Query

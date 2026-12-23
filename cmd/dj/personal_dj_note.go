@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/remote"
@@ -17,8 +18,10 @@ import (
 )
 
 type personalDJNoteEditor struct {
-	Step, ID, Path    string
-	Text, URL, Status string
+	Step, ID, Path, Label string
+	Library               bool
+	Artist, Title         string
+	Text, URL, Status     string
 }
 
 func personalDJNotePath(id string) (string, error) {
@@ -29,31 +32,42 @@ func personalDJNotePath(id string) (string, error) {
 	return filepath.Join(dir, "dj-morsecode", "personal-dj-notes", strings.ToLower(id)+".json"), err
 }
 
+type personalNoteRecord struct {
+	metadata.TrackNote
+	Artist string `json:",omitempty"`
+	Title  string `json:",omitempty"`
+}
+
 func loadPersonalDJNote(id string) (metadata.TrackNote, error) {
+	record, err := loadPersonalDJNoteRecord(id)
+	return record.TrackNote, err
+}
+
+func loadPersonalDJNoteRecord(id string) (personalNoteRecord, error) {
 	path, err := personalDJNotePath(id)
 	if err != nil {
-		return metadata.TrackNote{}, err
+		return personalNoteRecord{}, err
 	}
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return metadata.TrackNote{}, nil
+		return personalNoteRecord{}, nil
 	}
 	if err != nil {
-		return metadata.TrackNote{}, err
+		return personalNoteRecord{}, err
 	}
 	defer file.Close()
 	data, err := remote.ReadLimit(file, 8<<10)
 	if err != nil {
-		return metadata.TrackNote{}, err
+		return personalNoteRecord{}, err
 	}
-	var note metadata.TrackNote
+	var note personalNoteRecord
 	if err := json.Unmarshal(data, &note); err != nil {
-		return metadata.TrackNote{}, err
+		return personalNoteRecord{}, err
 	}
 	note.Text = cleanStationName(note.Text)
 	source, err := remote.URL(note.URL, nil)
 	if err != nil || !validPersonalNoteText(note.Text) {
-		return metadata.TrackNote{}, fmt.Errorf("invalid personal DJ Note for %s", id)
+		return personalNoteRecord{}, fmt.Errorf("invalid personal DJ Note for %s", id)
 	}
 	note.Source, note.URL = "Personal DJ Note · "+source.Hostname(), source.String()
 	return note, nil
@@ -78,13 +92,13 @@ func (m model) openPersonalDJNote() model {
 		m.PlaybackStatus = err.Error()
 		return m
 	}
-	m.PersonalNoteEditor = personalDJNoteEditor{Step: "text", ID: id, Path: path, Text: note.Text, URL: note.URL}
+	m.PersonalNoteEditor = personalDJNoteEditor{Step: "text", ID: id, Path: path, Text: note.Text, URL: note.URL, Artist: m.EnrichmentMatch.Track.Artist, Title: m.EnrichmentMatch.Track.Title}
 	return m
 }
 
 func (m model) updatePersonalDJNote(key tea.KeyMsg) model {
 	v := &m.PersonalNoteEditor
-	if v.ID != musicBrainzRecordingID(m.EnrichmentMatch.Track) || m.EnrichmentStatus != metadata.MatchAccepted {
+	if !v.Library && (v.ID != musicBrainzRecordingID(m.EnrichmentMatch.Track) || m.EnrichmentStatus != metadata.MatchAccepted) {
 		*v = personalDJNoteEditor{}
 		return m
 	}
@@ -125,13 +139,19 @@ func (m model) updatePersonalDJNote(key tea.KeyMsg) model {
 		if key.String() == "s" {
 			link, _ := remote.URL(v.URL, nil)
 			note := metadata.TrackNote{Text: v.Text, Source: "Personal DJ Note · " + link.Hostname(), URL: v.URL}
-			if err := saveStateJSON(v.Path, note); err != nil {
+			if err := saveStateJSON(v.Path, personalNoteRecord{TrackNote: note, Artist: v.Artist, Title: v.Title}); err != nil {
 				v.Status = err.Error()
 				return m
 			}
-			m.PersonalTrackNote = note
+			if v.ID == musicBrainzRecordingID(m.EnrichmentMatch.Track) && m.EnrichmentStatus == metadata.MatchAccepted {
+				m.PersonalTrackNote = note
+				m.showTrackNote(note.Text, time.Now())
+			}
+			fromLibrary := v.Library
 			*v = personalDJNoteEditor{}
-			m.showTrackNote(note.Text, time.Now())
+			if fromLibrary {
+				return m.reloadDJNoteLibrary()
+			}
 		}
 	}
 	return m
@@ -139,7 +159,11 @@ func (m model) updatePersonalDJNote(key tea.KeyMsg) model {
 
 func (m model) renderPersonalDJNote() string {
 	v := m.PersonalNoteEditor
-	rows := []string{m.EnrichmentMatch.Track.Artist + " — " + m.EnrichmentMatch.Track.Title}
+	label := v.Label
+	if !v.Library {
+		label = m.EnrichmentMatch.Track.Artist + " — " + m.EnrichmentMatch.Track.Title
+	}
+	rows := []string{label}
 	footer := "enter continue • esc back"
 	switch v.Step {
 	case "text":
@@ -154,4 +178,13 @@ func (m model) renderPersonalDJNote() string {
 		rows = append(rows, v.Status)
 	}
 	return ui.RenderWrappedControls("PERSONAL DJ NOTE", rows, m.Width, footer)
+}
+
+func wrapNoteRows(note metadata.TrackNote, width int) []string {
+	if width <= 0 {
+		width = 72
+	}
+	rows := strings.Split(ansi.Wrap(ui.PlainLine(note.Text), width, ""), "\n")
+	rows = append(rows, note.Source)
+	return append(rows, strings.Split(ansi.Hardwrap(ui.PlainLine(note.URL), width, false), "\n")...)
 }

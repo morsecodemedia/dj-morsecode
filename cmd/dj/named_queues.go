@@ -25,7 +25,8 @@ type namedQueue struct {
 
 type namedQueueView struct {
 	Mode, Name, Status string
-	Dir                string
+	Dir, Query         string
+	Target             namedQueue
 	Index, Offset      int
 	Queues             []namedQueue
 	Reviewed           []source.MediaItem
@@ -93,6 +94,56 @@ func (m model) openNamedQueues(mode string) model {
 	return m
 }
 
+func (v namedQueueView) filtered() []namedQueue {
+	if v.Query == "" {
+		return v.Queues
+	}
+	var queues []namedQueue
+	for _, queue := range v.Queues {
+		if matchesDiscovery(v.Query, queue.Name) {
+			queues = append(queues, queue)
+		}
+	}
+	return queues
+}
+
+func (v *namedQueueView) refresh() {
+	queues, err := readNamedQueues(v.Dir)
+	if err != nil {
+		v.Status = err.Error()
+		return
+	}
+	v.Queues = queues
+	v.Index = min(v.Index, max(0, len(v.filtered())-1))
+}
+
+func renameNamedQueue(dir string, before namedQueue, name string) error {
+	if !validQueueName(name) {
+		return fmt.Errorf("use a name between 1 and 100 characters")
+	}
+	after := namedQueue{Name: name, Items: before.Items}
+	old, next := filepath.Join(dir, before.filename()), filepath.Join(dir, after.filename())
+	queues, err := readNamedQueues(dir)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(queues, func(queue namedQueue) bool {
+		return queue.Name == before.Name && slices.Equal(queue.Items, before.Items)
+	}) {
+		return fmt.Errorf("the saved queue changed; reopen it and try again")
+	}
+	if old == next {
+		return saveStateJSON(old, after)
+	}
+	if err := writeStateJSON(next, after, false); err != nil {
+		return err
+	}
+	if err := os.Remove(old); err != nil {
+		return errors.Join(err, os.Remove(next))
+	}
+	return nil
+}
+
 func (m model) reviewNamedQueue(queue namedQueue) ([]source.MediaItem, []string) {
 	var items []source.MediaItem
 	var rows []string
@@ -114,7 +165,7 @@ func (m model) reviewNamedQueue(queue namedQueue) ([]source.MediaItem, []string)
 func (m model) updateNamedQueues(key tea.KeyMsg) model {
 	v := &m.NamedQueues
 	if key.String() == "esc" {
-		if v.Mode == "review" {
+		if v.Mode != "browse" && v.Mode != "name" {
 			v.Mode, v.Status = "browse", ""
 		} else {
 			*v = namedQueueView{}
@@ -122,6 +173,30 @@ func (m model) updateNamedQueues(key tea.KeyMsg) model {
 		return m
 	}
 	switch v.Mode {
+	case "search":
+		if key.String() == "enter" {
+			v.Mode, v.Query, v.Index = "browse", strings.TrimSpace(v.Name), 0
+		} else {
+			v.Name = editLine(v.Name, key)
+		}
+	case "rename":
+		if key.String() != "enter" {
+			v.Name = editLine(v.Name, key)
+		} else if err := renameNamedQueue(v.Dir, v.Target, cleanStationName(v.Name)); err != nil {
+			v.Status = err.Error()
+		} else {
+			v.Mode, v.Status = "browse", "Queue renamed."
+			v.refresh()
+		}
+	case "delete":
+		if key.String() == "y" {
+			if err := os.Remove(filepath.Join(v.Dir, v.Target.filename())); err != nil && !os.IsNotExist(err) {
+				v.Status = err.Error()
+			} else {
+				v.Mode, v.Status = "browse", "Saved queue removed."
+				v.refresh()
+			}
+		}
 	case "name":
 		if key.String() != "enter" {
 			v.Name = editLine(v.Name, key)
@@ -143,14 +218,26 @@ func (m model) updateNamedQueues(key tea.KeyMsg) model {
 			m.PlaybackStatus = "Saved queue " + queue.Name + "."
 		}
 	case "browse":
+		queues := v.filtered()
 		switch key.String() {
+		case "/":
+			v.Mode, v.Name, v.Status = "search", v.Query, ""
+		case "r", "d":
+			if len(queues) > 0 {
+				v.Target, v.Name, v.Status = queues[v.Index], queues[v.Index].Name, ""
+				v.Mode = "rename"
+				if key.String() == "d" {
+					v.Mode = "delete"
+				}
+			}
 		case "up", "k":
 			v.Index = max(0, v.Index-1)
 		case "down", "j":
-			v.Index = min(v.Index+1, max(0, len(v.Queues)-1))
+			v.Index = min(v.Index+1, max(0, len(queues)-1))
 		case "enter":
-			if len(v.Queues) > 0 {
-				v.Reviewed, v.Rows = m.reviewNamedQueue(v.Queues[v.Index])
+			if len(queues) > 0 {
+				v.Target = queues[v.Index]
+				v.Reviewed, v.Rows = m.reviewNamedQueue(v.Target)
 				v.Mode, v.Offset, v.Status = "review", 0, ""
 			}
 		}
@@ -161,7 +248,7 @@ func (m model) updateNamedQueues(key tea.KeyMsg) model {
 		case "down", "j":
 			v.Offset = min(v.Offset+1, max(0, len(v.Rows)-1))
 		case "a", "r":
-			queue := v.Queues[v.Index]
+			queue := v.Target
 			usable, rows := m.reviewNamedQueue(queue)
 			if !slices.Equal(usable, v.Reviewed) {
 				v.Reviewed, v.Rows = usable, rows
@@ -192,16 +279,27 @@ func (m model) renderNamedQueues() string {
 	title, footer := "NAMED QUEUES", "enter review • ↑/↓ select • esc back"
 	var rows []string
 	switch v.Mode {
+	case "search", "rename":
+		title, footer = "SEARCH NAMED QUEUES", "enter apply • esc cancel"
+		if v.Mode == "rename" {
+			title = "RENAME QUEUE"
+		}
+		rows = append(rows, v.Name+"▏")
+	case "delete":
+		title, footer = "DELETE SAVED QUEUE", "y delete • esc cancel"
+		rows = append(rows, fmt.Sprintf("%s · %d items", v.Target.Name, len(v.Target.Items)))
 	case "name":
 		title, footer = "SAVE QUEUE", "enter save • esc cancel"
 		rows = append(rows, v.Name+"▏")
 	case "browse":
-		if len(v.Queues) == 0 {
+		footer = "/ search • r rename • d delete • " + footer
+		queues := v.filtered()
+		if len(queues) == 0 {
 			rows = append(rows, "No named queues.")
 		}
 		count := m.visibleListRows(footer, 1)
-		start := min(max(0, v.Index-count/2), max(0, len(v.Queues)-count))
-		for i, queue := range v.Queues[start:min(len(v.Queues), start+count)] {
+		start := min(max(0, v.Index-count/2), max(0, len(queues)-count))
+		for i, queue := range queues[start:min(len(queues), start+count)] {
 			label := fmt.Sprintf("%s · %d items", queue.Name, len(queue.Items))
 			if i+start == v.Index {
 				label = "▶ " + label
@@ -209,7 +307,7 @@ func (m model) renderNamedQueues() string {
 			rows = append(rows, label)
 		}
 	case "review":
-		title, footer = "REVIEW QUEUE · "+v.Queues[v.Index].Name, "a append • r replace upcoming • ↑/↓ scroll • esc back"
+		title, footer = "REVIEW QUEUE · "+v.Target.Name, "a append • r replace upcoming • ↑/↓ scroll • esc back"
 		count := m.visibleListRows(footer, 2)
 		start := min(v.Offset, max(0, len(v.Rows)-count))
 		rows = append(rows, fmt.Sprintf("%d available · %d unavailable", len(v.Reviewed), len(v.Rows)-len(v.Reviewed)))

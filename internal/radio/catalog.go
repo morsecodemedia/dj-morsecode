@@ -70,6 +70,13 @@ func LoadCatalog(path string, builtins []Station) (*Catalog, error) {
 			station.EndpointMetadata = maps.Clone(station.EndpointMetadata)
 			station.ClassificationEvidence = maps.Clone(station.ClassificationEvidence)
 		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(record, &fields); err != nil {
+			return nil, err
+		}
+		if _, supplied := fields["classification_evidence"]; supplied {
+			station.ClassificationEvidence = nil
+		}
 		decoder := json.NewDecoder(bytes.NewReader(record))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&station); err != nil {
@@ -229,7 +236,10 @@ func (c *Catalog) EditStation(before, after Station) error {
 		old, next any
 	}{
 		{"name", before.Name, after.Name}, {"homepage", before.Homepage, after.Homepage},
-		{"tags", before.Tags, after.Tags}, {"stream_url", before.StreamURL, after.StreamURL},
+		{"tags", before.Tags, after.Tags},
+		{"genre", before.Genre, after.Genre}, {"moods", before.Moods, after.Moods},
+		{"contexts", before.Contexts, after.Contexts}, {"energy", before.Energy, after.Energy},
+		{"classification_evidence", before.ClassificationEvidence, after.ClassificationEvidence}, {"stream_url", before.StreamURL, after.StreamURL},
 		{"backup_urls", before.BackupURLs, after.BackupURLs},
 		{"endpoint_metadata", before.EndpointMetadata, after.EndpointMetadata},
 	} {
@@ -249,6 +259,10 @@ func (c *Catalog) EditStation(before, after Station) error {
 	updated := before
 	updated.Tags = slices.Clone(before.Tags)
 	updated.BackupURLs = slices.Clone(before.BackupURLs)
+	if _, changed := fields["classification_evidence"]; changed {
+		updated.ClassificationEvidence = nil
+	}
+	updated.Moods, updated.Contexts = slices.Clone(before.Moods), slices.Clone(before.Contexts)
 	if _, changed := fields["endpoint_metadata"]; changed {
 		updated.EndpointMetadata = nil
 	}

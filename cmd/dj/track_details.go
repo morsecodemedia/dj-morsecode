@@ -132,6 +132,9 @@ func (m model) trackDetailsRows() []string {
 }
 
 func (m model) renderTrackDetails() string {
+	if m.LocalLyric.Mode != "" {
+		return m.renderLocalLyricImport()
+	}
 	if m.PersonalNoteEditor.Step != "" {
 		return m.renderPersonalDJNote()
 	}
@@ -150,6 +153,9 @@ func (m model) renderTrackDetails() string {
 
 func (m model) trackDetailsControls() string {
 	footer := "↑/↓ scroll • esc back"
+	if m.Song.Artist != "" && m.Song.Title != "" {
+		footer = "i import LRC • " + footer
+	}
 	if m.EnrichmentStatus == metadata.MatchAccepted && musicBrainzRecordingID(m.EnrichmentMatch.Track) != "" {
 		footer = "n personal note • " + footer
 	}

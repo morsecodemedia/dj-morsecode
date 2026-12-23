@@ -33,6 +33,8 @@ func (m model) updateTrackContextKey(key string) (tea.Model, tea.Cmd) {
 		return m.updateLyricPickerKey(key), nil
 	}
 	switch key {
+	case "i":
+		return m.openLocalLyricImport(), nil
 	case "n":
 		return m.openPersonalDJNote(), nil
 	case "c":

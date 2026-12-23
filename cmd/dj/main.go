@@ -70,167 +70,171 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
-	DJSetProgressPath       string
-	DJSetSavedAt            time.Time
-	SavedDJSetProgress      djSetProgress
-	SavedMoments            savedMomentsView
-	NamedQueues             namedQueueView
-	PersonalNoteEditor      personalDJNoteEditor
-	PersonalTrackNote       metadata.TrackNote
-	MediaBookmarks          mediaBookmarkView
-	PodcastRelay            *remote.StreamRelay
-	DJSet                   djSet
-	Discovery               discoveryView
-	ListeningProjection     *listeningProjection
-	Width                   int
-	Height                  int
-	Song                    music.Song
-	OnAir                   bool
-	CurrentCue              int
-	Player                  *player.Player
-	NowPlaying              string
-	LastTrack               string
-	PlaybackItem            metadata.PlaybackItem
-	SourceMedia             source.MediaItem
-	LyricsState             lyricsState
-	LyricsLookupDuration    time.Duration
-	LyricsVisible           bool
-	EnrichmentService       *enrichment.Service
-	EnrichmentMatch         metadata.EnrichmentMatch
-	EnrichmentStatus        metadata.MatchStatus
-	TrackDetailsOpen        bool
-	TrackDetailsOffset      int
-	Discoverer              source.Discoverer
-	RelatedTracks           relatedTracksView
-	FollowMode              bool
-	StreamPreference        radio.StreamPreference
-	TrackContext            metadata.TrackContext
-	ContextService          *trackcontext.Service
-	ObservationService      *observation.Service
-	ObservationHistory      *observation.ListeningSink
-	RadioListening          observation.RadioListening
-	ConfirmedRadioID        string
-	CommandMode             controls.Mode
-	HomeIndex               int
-	StationPickerOpen       bool
-	Editor                  stationEditor
-	LyricPicker             lyricPicker
-	ArtistCredits           artistCreditsView
-	ArtistProfiles          *musicbrainz.ArtistContextProvider
-	ReducedStations         *radio.StationMarks
-	StationSearch           string
-	EditingStationSearch    bool
-	HiddenStationsOnly      bool
-	HiddenStations          *radio.StationMarks
-	HiddenStationsError     error
-	FavoriteStationsOnly    bool
-	SpokenStationsOnly      bool
-	Favorites               *radio.Favorites
-	FavoritesError          error
-	PinnedIntents           *radio.StationMarks
-	PinnedPickerOpen        bool
-	PinnedIndex             int
-	SessionPath             string
-	SavedSession            programmedSession
-	PlaybackInspectorOpen   bool
-	PlaybackInspectorOffset int
-	ListeningHistoryFilter  int
-	HistoryDetail           *history.Entry
-	HistorySearch           historySearch
-	HistorySearchOpen       bool
-	HistorySearchDraft      string
-	HistorySearchError      string
-	TrendsOpen              bool
-	TrendsMonth             bool
-	TrendsOffset            int
-	MusicLinks              musicLinksView
-	SavedTracksOpen         bool
-	SavedTracksIndex        int
-	StationReasonsOpen      bool
-	StationReasonsOffset    int
-	StationReasons          []string
-	SessionSummariesOpen    bool
-	SessionSummariesOffset  int
-	ListeningHistoryOpen    bool
-	ListeningHistoryOffset  int
-	ObservationHistoryOpen  bool
-	StationHealthOpen       bool
-	EndpointHealthOpen      bool
-	UnobservedHealthOnly    bool
-	HealthSearchOpen        bool
-	HealthSearch            string
-	HealthSearchDraft       string
-	DuplicateReview         stationDuplicateReview
-	DuplicateReviewRequest  uint64
-	FeedImport              stationFeedImport
-	StationRepair           stationRepair
-	StationRepairRequest    uint64
-	StationHealthIndex      int
-	VibePickerOpen          bool
-	MoodPickerOpen          bool
-	GenrePickerOpen         bool
-	MusicDirectory          string
-	Navidrome               *navidrome.Client
-	Jellyfin                *jellyfin.Client
-	AppleMusic              *applemusic.Catalog
-	LibraryPicker           libraryPicker
-	MediaQueuePath          string
-	MediaQueue              []source.MediaItem
-	SkippedMedia            []skippedMedia
-	SkippedQueueOpen        bool
-	PlayingFromQueue        bool
-	Directory               stationDirectory
-	EpisodeCachePath        string
-	EpisodeCache            map[string]podcast.Feed
-	EpisodeStatusPath       string
-	EpisodeRecords          map[string]episodeRecord
-	PodcastPath             string
-	PodcastSubscriptions    []podcastSubscription
-	Podcasts                podcastView
-	Transcript              transcriptView
-	Chapters                chapterView
-	SpokenSpeedPath         string
-	SpokenSpeed             float64
-	AppliedSpeed            float64
-	MediaProgressPath       string
-	MediaPositions          map[string]time.Duration
-	MediaProgressAt         time.Time
-	MediaProgressStarted    bool
-	PendingMediaOffset      time.Duration
-	HelpOpen                bool
-	HelpOffset              int
-	MediaQueueOpen          bool
-	MediaQueueIndex         int
-	MediaIdleSince          time.Time
-	YouTubePickerOpen       bool
-	YouTubeIndex            int
-	MoodIndex               int
-	GenreIndex              int
-	VibeIndex               int
-	StationIndex            int
-	CurrentStationID        string
-	PlaybackGeneration      uint64
-	StationHistory          radio.History
-	ActiveIntent            radio.Intent
-	LastPlayback            playbackSnapshot
-	DJNote                  string
-	DJNoteForTrack          bool
-	LastDJNote              time.Time
-	PlaybackStatus          string
-	PlayingEntryID          int64
-	PendingNavigation       *radio.History
-	StationEndpoints        []string
-	StationEndpoint         string
-	StationIdleSince        time.Time
-	RecoveringStation       bool
-	EndpointEvents          []string
-	PendingEnergy           int
-	LastStationConfirmedAt  time.Time
-	PendingEntryID          int64
-	PendingMedia            source.MediaItem
-	PendingStationID        string
-	PendingSince            time.Time
-	FailedStationIDs        []string
+	HistoryExport                historyExportView
+	LocalLyric                   localLyricImport
+	NoteLibrary                  djNoteLibrary
+	StationClassificationRequest uint64
+	DJSetProgressPath            string
+	DJSetSavedAt                 time.Time
+	SavedDJSetProgress           djSetProgress
+	SavedMoments                 savedMomentsView
+	NamedQueues                  namedQueueView
+	PersonalNoteEditor           personalDJNoteEditor
+	PersonalTrackNote            metadata.TrackNote
+	MediaBookmarks               mediaBookmarkView
+	PodcastRelay                 *remote.StreamRelay
+	DJSet                        djSet
+	Discovery                    discoveryView
+	ListeningProjection          *listeningProjection
+	Width                        int
+	Height                       int
+	Song                         music.Song
+	OnAir                        bool
+	CurrentCue                   int
+	Player                       *player.Player
+	NowPlaying                   string
+	LastTrack                    string
+	PlaybackItem                 metadata.PlaybackItem
+	SourceMedia                  source.MediaItem
+	LyricsState                  lyricsState
+	LyricsLookupDuration         time.Duration
+	LyricsVisible                bool
+	EnrichmentService            *enrichment.Service
+	EnrichmentMatch              metadata.EnrichmentMatch
+	EnrichmentStatus             metadata.MatchStatus
+	TrackDetailsOpen             bool
+	TrackDetailsOffset           int
+	Discoverer                   source.Discoverer
+	RelatedTracks                relatedTracksView
+	FollowMode                   bool
+	StreamPreference             radio.StreamPreference
+	TrackContext                 metadata.TrackContext
+	ContextService               *trackcontext.Service
+	ObservationService           *observation.Service
+	ObservationHistory           *observation.ListeningSink
+	RadioListening               observation.RadioListening
+	ConfirmedRadioID             string
+	CommandMode                  controls.Mode
+	HomeIndex                    int
+	StationPickerOpen            bool
+	Editor                       stationEditor
+	LyricPicker                  lyricPicker
+	ArtistCredits                artistCreditsView
+	ArtistProfiles               *musicbrainz.ArtistContextProvider
+	ReducedStations              *radio.StationMarks
+	StationSearch                string
+	EditingStationSearch         bool
+	HiddenStationsOnly           bool
+	HiddenStations               *radio.StationMarks
+	HiddenStationsError          error
+	FavoriteStationsOnly         bool
+	SpokenStationsOnly           bool
+	Favorites                    *radio.Favorites
+	FavoritesError               error
+	PinnedIntents                *radio.StationMarks
+	PinnedPickerOpen             bool
+	PinnedIndex                  int
+	SessionPath                  string
+	SavedSession                 programmedSession
+	PlaybackInspectorOpen        bool
+	PlaybackInspectorOffset      int
+	ListeningHistoryFilter       int
+	HistoryDetail                *history.Entry
+	HistorySearch                historySearch
+	HistorySearchOpen            bool
+	HistorySearchDraft           string
+	HistorySearchError           string
+	TrendsOpen                   bool
+	TrendsMonth                  bool
+	TrendsOffset                 int
+	MusicLinks                   musicLinksView
+	SavedTracksOpen              bool
+	SavedTracksIndex             int
+	StationReasonsOpen           bool
+	StationReasonsOffset         int
+	StationReasons               []string
+	SessionSummariesOpen         bool
+	SessionSummariesOffset       int
+	ListeningHistoryOpen         bool
+	ListeningHistoryOffset       int
+	ObservationHistoryOpen       bool
+	StationHealthOpen            bool
+	EndpointHealthOpen           bool
+	UnobservedHealthOnly         bool
+	HealthSearchOpen             bool
+	HealthSearch                 string
+	HealthSearchDraft            string
+	DuplicateReview              stationDuplicateReview
+	DuplicateReviewRequest       uint64
+	FeedImport                   stationFeedImport
+	StationRepair                stationRepair
+	StationRepairRequest         uint64
+	StationHealthIndex           int
+	VibePickerOpen               bool
+	MoodPickerOpen               bool
+	GenrePickerOpen              bool
+	MusicDirectory               string
+	Navidrome                    *navidrome.Client
+	Jellyfin                     *jellyfin.Client
+	AppleMusic                   *applemusic.Catalog
+	LibraryPicker                libraryPicker
+	MediaQueuePath               string
+	MediaQueue                   []source.MediaItem
+	SkippedMedia                 []skippedMedia
+	SkippedQueueOpen             bool
+	PlayingFromQueue             bool
+	Directory                    stationDirectory
+	EpisodeCachePath             string
+	EpisodeCache                 map[string]podcast.Feed
+	EpisodeStatusPath            string
+	EpisodeRecords               map[string]episodeRecord
+	PodcastPath                  string
+	PodcastSubscriptions         []podcastSubscription
+	Podcasts                     podcastView
+	Transcript                   transcriptView
+	Chapters                     chapterView
+	SpokenSpeedPath              string
+	SpokenSpeed                  float64
+	AppliedSpeed                 float64
+	MediaProgressPath            string
+	MediaPositions               map[string]time.Duration
+	MediaProgressAt              time.Time
+	MediaProgressStarted         bool
+	PendingMediaOffset           time.Duration
+	HelpOpen                     bool
+	HelpOffset                   int
+	MediaQueueOpen               bool
+	MediaQueueIndex              int
+	MediaIdleSince               time.Time
+	YouTubePickerOpen            bool
+	YouTubeIndex                 int
+	MoodIndex                    int
+	GenreIndex                   int
+	VibeIndex                    int
+	StationIndex                 int
+	CurrentStationID             string
+	PlaybackGeneration           uint64
+	StationHistory               radio.History
+	ActiveIntent                 radio.Intent
+	LastPlayback                 playbackSnapshot
+	DJNote                       string
+	DJNoteForTrack               bool
+	LastDJNote                   time.Time
+	PlaybackStatus               string
+	PlayingEntryID               int64
+	PendingNavigation            *radio.History
+	StationEndpoints             []string
+	StationEndpoint              string
+	StationIdleSince             time.Time
+	RecoveringStation            bool
+	EndpointEvents               []string
+	PendingEnergy                int
+	LastStationConfirmedAt       time.Time
+	PendingEntryID               int64
+	PendingMedia                 source.MediaItem
+	PendingStationID             string
+	PendingSince                 time.Time
+	FailedStationIDs             []string
 }
 
 func (m model) CurrentStation() (*radio.Station, bool) {
@@ -273,6 +277,7 @@ func (m model) failStation(
 func (m model) clearTrackState() model {
 
 	m = m.clearTrackNote()
+	m.LocalLyric = localLyricImport{}
 	m.NowPlaying = ""
 	m.LastTrack = ""
 
@@ -282,7 +287,9 @@ func (m model) clearTrackState() model {
 	m.LyricsLookupDuration = 0
 
 	m.TrackContext = metadata.TrackContext{}
-	m.PersonalNoteEditor = personalDJNoteEditor{}
+	if !m.PersonalNoteEditor.Library {
+		m.PersonalNoteEditor = personalDJNoteEditor{}
+	}
 	m.PersonalTrackNote = metadata.TrackNote{}
 	m.EnrichmentMatch = metadata.EnrichmentMatch{}
 	m.EnrichmentStatus = metadata.MatchNone
@@ -621,6 +628,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case contextMsg:
 		return m.updateContext(msg)
 
+	case stationClassificationResult:
+		review := &m.Editor.Classification
+		if review.Open && review.Request == msg.Request && review.Loading {
+			review.Loading = false
+			review.Draft = msg.Draft
+			if msg.Err != nil {
+				review.Status = msg.Err.Error()
+			}
+		}
+		return m, nil
 	case stationFeedImportMsg:
 		return m.receiveStationFeedImport(msg), nil
 
@@ -681,6 +698,12 @@ func (m model) View() string {
 }
 
 func (m model) renderView() string {
+	if m.NoteLibrary.Open {
+		if m.PersonalNoteEditor.Library {
+			return m.renderPersonalDJNote()
+		}
+		return m.renderDJNoteLibrary()
+	}
 	if m.Editor.Catalog != nil {
 		return m.renderStationEditor()
 	}

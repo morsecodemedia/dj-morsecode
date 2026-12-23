@@ -16,8 +16,11 @@ func (m model) startTrack(
 ) (tea.Model, tea.Cmd) {
 
 	m = m.clearTrackNote()
+	m.LocalLyric = localLyricImport{}
 	m.PersonalTrackNote = metadata.TrackNote{}
-	m.PersonalNoteEditor = personalDJNoteEditor{}
+	if !m.PersonalNoteEditor.Library {
+		m.PersonalNoteEditor = personalDJNoteEditor{}
+	}
 	track := resolved.Track
 
 	m.Song = music.Song{

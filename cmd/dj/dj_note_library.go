@@ -1,0 +1,215 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
+	"github.com/morsecodemedia/dj-morsecode/internal/ui"
+)
+
+type djNoteEntry struct {
+	ID, Artist, Title string
+	Note              metadata.TrackNote
+	Personal          bool
+}
+
+type djNoteLibrary struct {
+	Open, Detail, Searching, ConfirmDelete bool
+	Query, Input, Status                   string
+	Index, Offset                          int
+	Items                                  []djNoteEntry
+}
+
+func (m model) openDJNoteLibrary() model {
+	m = m.leaveCommandMode()
+	m.NoteLibrary = djNoteLibrary{Open: true}
+	return m.reloadDJNoteLibrary()
+}
+
+func (m model) reloadDJNoteLibrary() model {
+	v := &m.NoteLibrary
+	v.Items = nil
+	labels := make(map[string][2]string)
+	if m.ObservationHistory != nil {
+		for _, listen := range m.ObservationHistory.RadioListens() {
+			id := strings.ToLower(listen.RecordingID)
+			if recordingIDPattern.MatchString(id) {
+				labels[id] = [2]string{listen.Artist, listen.Title}
+			}
+		}
+	}
+	if id := musicBrainzRecordingID(m.EnrichmentMatch.Track); id != "" && m.EnrichmentStatus == metadata.MatchAccepted {
+		labels[id] = [2]string{m.EnrichmentMatch.Track.Artist, m.EnrichmentMatch.Track.Title}
+	}
+	notes, err := personalNotes()
+	if err != nil {
+		v.Status = err.Error()
+	}
+	seen := make(map[string]bool)
+	for _, entry := range notes {
+		label := labels[entry.ID]
+		if entry.Title != "" {
+			label = [2]string{entry.Artist, entry.Title}
+		}
+		v.Items = append(v.Items, djNoteEntry{entry.ID, label[0], label[1], entry.Note, true})
+	}
+	if m.ObservationHistory != nil {
+		for _, listen := range m.ObservationHistory.RadioListens() {
+			id := strings.ToLower(listen.RecordingID)
+			if story, found := djStories[id]; found && !seen[id] {
+				seen[id] = true
+				v.Items = append(v.Items, djNoteEntry{id, listen.Artist, listen.Title, story, false})
+			}
+		}
+	}
+	slices.SortStableFunc(v.Items, func(a, b djNoteEntry) int {
+		return strings.Compare(strings.ToLower(a.label()), strings.ToLower(b.label()))
+	})
+	v.Index = min(v.Index, max(0, len(v.filtered())-1))
+	return m
+}
+
+func (e djNoteEntry) label() string {
+	if e.Title == "" {
+		return e.ID
+	}
+	return strings.Trim(e.Artist+" — "+e.Title, " —")
+}
+
+func (v djNoteLibrary) filtered() []djNoteEntry {
+	var results []djNoteEntry
+	for _, entry := range v.Items {
+		if matchesDiscovery(v.Query, entry.label(), entry.Note.Text, entry.Note.Source, entry.ID) {
+			results = append(results, entry)
+		}
+	}
+	return results
+}
+
+func (m model) updateDJNoteLibrary(key tea.KeyMsg) model {
+	v := &m.NoteLibrary
+	if v.Searching {
+		switch key.String() {
+		case "esc":
+			v.Searching = false
+		case "enter":
+			v.Query, v.Index, v.Searching = v.Input, 0, false
+		default:
+			v.Input = editLine(v.Input, key)
+		}
+		return m
+	}
+	items := v.filtered()
+	var selected djNoteEntry
+	if len(items) > 0 {
+		selected = items[v.Index]
+	}
+	if v.ConfirmDelete {
+		switch key.String() {
+		case "esc":
+			v.ConfirmDelete = false
+		case "y":
+			path, err := personalDJNotePath(selected.ID)
+			if err == nil {
+				err = os.Remove(path)
+			}
+			if err != nil && !os.IsNotExist(err) {
+				v.Status = err.Error()
+				return m
+			}
+			if selected.ID == musicBrainzRecordingID(m.EnrichmentMatch.Track) {
+				m.PersonalTrackNote = metadata.TrackNote{}
+			}
+			v.ConfirmDelete, v.Detail, v.Status = false, false, "Personal note removed."
+			return m.reloadDJNoteLibrary()
+		}
+		return m
+	}
+	switch key.String() {
+	case "esc":
+		if v.Detail {
+			v.Detail = false
+		} else {
+			v.Open = false
+		}
+	case "/":
+		if !v.Detail {
+			v.Searching, v.Input = true, v.Query
+		}
+	case "up", "k":
+		if v.Detail {
+			v.Offset = max(0, v.Offset-1)
+		} else {
+			v.Index = max(0, v.Index-1)
+		}
+	case "down", "j":
+		if v.Detail {
+			v.Offset = min(v.Offset+1, max(0, len(m.noteDetailRows(selected))-1))
+		} else {
+			v.Index = min(v.Index+1, max(0, len(items)-1))
+		}
+	case "enter":
+		v.Detail, v.Offset = len(items) > 0, 0
+	case "d":
+		v.ConfirmDelete = selected.Personal
+	case "e":
+		if selected.Personal {
+			path, err := personalDJNotePath(selected.ID)
+			if err != nil {
+				v.Status = err.Error()
+				return m
+			}
+			m.PersonalNoteEditor = personalDJNoteEditor{Step: "text", ID: selected.ID, Path: path, Text: selected.Note.Text, URL: selected.Note.URL, Library: true, Label: selected.label(), Artist: selected.Artist, Title: selected.Title}
+		}
+	}
+	return m
+}
+
+func (m model) noteDetailRows(entry djNoteEntry) []string {
+	return append([]string{entry.label(), "MusicBrainz · " + entry.ID}, wrapNoteRows(entry.Note, m.Width)...)
+}
+
+func (m model) renderDJNoteLibrary() string {
+	v := m.NoteLibrary
+	const title = "DJ NOTES LIBRARY"
+	items := v.filtered()
+	footer := "/ search • enter details • e edit • d delete • esc back"
+	var rows []string
+	switch {
+	case v.Searching:
+		rows, footer = []string{v.Input + "▏"}, "enter search • esc cancel"
+	case v.ConfirmDelete:
+		rows, footer = []string{fmt.Sprintf("Delete the personal note for %s?", items[v.Index].label())}, "y delete • esc cancel"
+	case v.Detail && len(items) > 0:
+		footer = "↑/↓ scroll • esc list"
+		if items[v.Index].Personal {
+			footer = "e edit • d delete • " + footer
+		}
+		all := m.noteDetailRows(items[v.Index])
+		count := m.visibleListRows(footer, 1)
+		start := min(v.Offset, max(0, len(all)-count))
+		rows = all[start:min(start+count, len(all))]
+	default:
+		if len(items) == 0 {
+			rows = append(rows, "No matching DJ Notes.")
+		}
+		count := m.visibleListRows(footer, 1)
+		start := min(max(0, v.Index-count/2), max(0, len(items)-count))
+		for i, entry := range items[start:min(start+count, len(items))] {
+			label := entry.label() + " · " + entry.Note.Text
+			if i+start == v.Index {
+				label = "▶ " + label
+			}
+			rows = append(rows, label)
+		}
+	}
+	if v.Status != "" {
+		rows = append(rows, v.Status)
+	}
+	return ui.RenderWrappedControls(title, rows, m.Width, footer)
+}

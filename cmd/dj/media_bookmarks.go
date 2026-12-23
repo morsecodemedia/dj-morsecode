@@ -19,10 +19,13 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
+const bookmarkRecordLimit = 32 << 10
+
 type mediaBookmark struct {
 	Name     string
 	Position time.Duration
-	File     string `json:"-"`
+	Item     source.MediaItem `json:",omitzero"`
+	File     string           `json:"-"`
 }
 
 type mediaBookmarkView struct {
@@ -34,13 +37,24 @@ type mediaBookmarkView struct {
 	Items                       []mediaBookmark
 }
 
-func mediaBookmarksDir(item source.MediaItem) (string, error) {
+func mediaBookmarksRoot() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	key := fmt.Sprintf("%x", sha256.Sum256([]byte(progressKey(item))))
-	return filepath.Join(dir, "dj-morsecode", "media-bookmarks", key), nil
+	return filepath.Join(dir, "dj-morsecode", "media-bookmarks"), nil
+}
+
+func mediaBookmarkItemKey(item source.MediaItem) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(progressKey(item))))
+}
+
+func mediaBookmarksDir(item source.MediaItem) (string, error) {
+	root, err := mediaBookmarksRoot()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, mediaBookmarkItemKey(item)), nil
 }
 
 func readMediaBookmarks(dir string) ([]mediaBookmark, error) {
@@ -57,7 +71,7 @@ func readMediaBookmarks(dir string) ([]mediaBookmark, error) {
 			continue
 		}
 		info, err := entry.Info()
-		if err != nil || info.Size() > 4096 {
+		if err != nil || info.Size() > bookmarkRecordLimit {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
@@ -95,9 +109,13 @@ func (m model) openMediaBookmarks(item source.MediaItem) model {
 }
 
 func (m model) playingBookmarkItem() bool {
+	return m.playingMediaBookmark(m.MediaBookmarks.Item)
+}
+
+func (m model) playingMediaBookmark(item source.MediaItem) bool {
 	return m.PendingEntryID == 0 && m.PlayingEntryID != 0 && m.LastPlayback.Valid &&
 		!m.LastPlayback.IsIdle && m.LastPlayback.RootID == m.PlayingEntryID &&
-		isSpokenWord(m.SourceMedia) && progressKey(m.SourceMedia) == progressKey(m.MediaBookmarks.Item)
+		isSpokenWord(m.SourceMedia) && progressKey(m.SourceMedia) == progressKey(item)
 }
 
 func (m model) updateMediaBookmarks(msg tea.KeyMsg) model {
@@ -113,8 +131,13 @@ func (m model) updateMediaBookmarks(msg tea.KeyMsg) model {
 				v.Status = "Choose a name between 1 and 100 characters."
 				return m
 			}
+			bookmark := mediaBookmark{Name: name, Position: v.Position, Item: v.Item}
+			if data, err := json.Marshal(bookmark); err != nil || len(data) >= bookmarkRecordLimit {
+				v.Status = "This item has too much metadata to save as a moment."
+				return m
+			}
 			filename := rand.Text() + ".json"
-			err := writeStateJSON(filepath.Join(v.Dir, filename), mediaBookmark{Name: name, Position: v.Position}, false)
+			err := writeStateJSON(filepath.Join(v.Dir, filename), bookmark, false)
 			if err != nil {
 				v.Status = err.Error()
 				return m
@@ -161,27 +184,30 @@ func (m model) updateMediaBookmarks(msg tea.KeyMsg) model {
 		if len(v.Items) == 0 {
 			return m
 		}
-		position := v.Items[v.Index].Position
-		if m.playingBookmarkItem() {
-			if err := m.seekToMediaPosition(position); err != nil {
-				v.Status = err.Error()
-			} else {
-				m.PlaybackGeneration++
-				v.Open = false
-			}
-			return m
-		}
-		next, started := m.loadSourceMedia(v.Item)
-		if !started {
-			v.Status = next.PlaybackStatus
-			return m
-		}
-		next.PendingMediaOffset = position
-		next.MediaBookmarks.Open = false
-		next.HistoryDetail, next.ListeningHistoryOpen = nil, false
-		return next
+		return m.playMediaBookmark(v.Item, v.Items[v.Index].Position)
 	}
 	return m
+}
+
+func (m model) playMediaBookmark(item source.MediaItem, position time.Duration) model {
+	if m.playingMediaBookmark(item) {
+		if err := m.seekToMediaPosition(position); err != nil {
+			m.MediaBookmarks.Status = err.Error()
+		} else {
+			m.PlaybackGeneration++
+			m.MediaBookmarks.Open = false
+		}
+		return m
+	}
+	next, started := m.loadSourceMedia(item)
+	if !started {
+		m.MediaBookmarks.Status = next.PlaybackStatus
+		return m
+	}
+	next.PendingMediaOffset = position
+	next.MediaBookmarks.Open = false
+	next.HistoryDetail, next.ListeningHistoryOpen = nil, false
+	return next
 }
 
 func (v *mediaBookmarkView) reload(selected string) {

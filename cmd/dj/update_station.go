@@ -87,6 +87,7 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 	m = m.clearLoadedPlayback()
 	m.PendingEntryID = id
 	m.PendingMedia = item
+	m = m.cancelActiveDJSet()
 	m.DJSet = djSet{}
 	m.PendingSince = time.Now()
 	m.ActiveIntent = radio.Intent{}

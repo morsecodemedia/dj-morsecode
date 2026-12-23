@@ -37,6 +37,7 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 		return m, tick()
 	}
 	m, attributed := m.reconcilePlayback(snapshot, now)
+	m = m.saveDJSetProgress(now, false)
 	if !attributed {
 		return m, tick()
 	}

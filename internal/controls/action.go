@@ -69,9 +69,12 @@ const (
 	ActionOpenTranscript
 	ActionOpenChapters
 	ActionOpenMediaBookmarks
+	ActionSavedMoments
 	ActionSpokenSpeed
 	ActionSearchSources
 	ActionDiscoveryRecap
 	ActionDJSet
+	ActionResumeDJSet
 	ActionOpenMusicLinks
+	ActionTrackBrowserSearch
 )

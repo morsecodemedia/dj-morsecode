@@ -48,12 +48,14 @@ func (m model) updateSavedTracks(key string) (tea.Model, tea.Cmd) {
 		m.SavedTracksIndex = max(0, index-1)
 	case "down", "j":
 		m.SavedTracksIndex = min(index+1, max(0, len(tracks)-1))
-	case "l", "d", "enter", "a", "f":
+	case "l", "d", "enter", "a", "f", "w":
 		if len(tracks) == 0 {
 			break
 		}
 		track := tracks[index]
 		switch key {
+		case "w":
+			return m.openTrackBrowserSearch(track.Artist, track.Title), nil
 		case "f":
 			return m.findSavedMedia(track)
 		case "l":
@@ -107,9 +109,9 @@ func (m model) renderSavedTracks() string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	footer := "↑/↓ select • f find playable • l related • d remove • esc back"
+	footer := "↑/↓ select • f find playable • l related • w music search • d remove • esc back"
 	if len(tracks) > 0 && tracks[selected].Media.Valid() {
 		footer = "enter play • a queue • " + footer
 	}
-	return ui.RenderInfoList("SAVED TRACKS", rows, m.Width, footer)
+	return ui.RenderWrappedControls("SAVED TRACKS", rows, m.Width, footer)
 }

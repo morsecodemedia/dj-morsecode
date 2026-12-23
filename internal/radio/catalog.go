@@ -75,7 +75,7 @@ func LoadCatalog(path string, builtins []Station) (*Catalog, error) {
 		if err := decoder.Decode(&station); err != nil {
 			return nil, fmt.Errorf("read station %q: %w", key.ID, err)
 		}
-		if err := validateStation(station); err != nil {
+		if err := ValidateStation(station); err != nil {
 			return nil, err
 		}
 		if index >= 0 {
@@ -105,7 +105,7 @@ func ParseStreamURL(value string) (*url.URL, error) {
 	return parsed, nil
 }
 
-func validateStation(station Station) error {
+func ValidateStation(station Station) error {
 	if !catalogID.MatchString(station.ID) {
 		return fmt.Errorf("invalid station ID %q", station.ID)
 	}
@@ -148,7 +148,7 @@ func (c *Catalog) Add(stations []Station) error {
 		}
 	}
 	for _, station := range stations {
-		if err := validateStation(station); err != nil {
+		if err := ValidateStation(station); err != nil {
 			return err
 		}
 		parsed, _ := ParseStreamURL(station.StreamURL)
@@ -220,7 +220,7 @@ func (c *Catalog) EditStation(before, after Station) error {
 	if index < 0 || before.ID != after.ID || !reflect.DeepEqual(c.stations[index], before) {
 		return errors.New("station changed during review; reopen the editor")
 	}
-	if err := validateStation(after); err != nil {
+	if err := ValidateStation(after); err != nil {
 		return err
 	}
 	fields := map[string]any{}
@@ -305,7 +305,7 @@ func (c *Catalog) RefreshFeed(origin string, upserts []Station, removals []strin
 		removed[id] = true
 	}
 	for _, station := range upserts {
-		if err := validateStation(station); err != nil {
+		if err := ValidateStation(station); err != nil {
 			return err
 		}
 		changes[station.ID] = station

@@ -70,6 +70,13 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
+	DJSetProgressPath       string
+	DJSetSavedAt            time.Time
+	SavedDJSetProgress      djSetProgress
+	SavedMoments            savedMomentsView
+	NamedQueues             namedQueueView
+	PersonalNoteEditor      personalDJNoteEditor
+	PersonalTrackNote       metadata.TrackNote
 	MediaBookmarks          mediaBookmarkView
 	PodcastRelay            *remote.StreamRelay
 	DJSet                   djSet
@@ -275,6 +282,8 @@ func (m model) clearTrackState() model {
 	m.LyricsLookupDuration = 0
 
 	m.TrackContext = metadata.TrackContext{}
+	m.PersonalNoteEditor = personalDJNoteEditor{}
+	m.PersonalTrackNote = metadata.TrackNote{}
 	m.EnrichmentMatch = metadata.EnrichmentMatch{}
 	m.EnrichmentStatus = metadata.MatchNone
 
@@ -488,7 +497,7 @@ func (m model) footerText() string {
 			return fmt.Sprintf("ENHANCEMENTS • p transcript • h chapters • m moments • s speed %g× • esc back", m.spokenSpeed())
 		}
 
-		return "ENHANCEMENTS • l lyrics • t track context • r related tracks\nb save track • esc cancel"
+		return "ENHANCEMENTS • l lyrics • t track context • r related tracks\nb save track • w music search • esc cancel"
 
 	case controls.ModeInfo:
 
@@ -582,8 +591,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case musicLinkOpenedMsg:
-		if m.MusicLinks.Open && msg.err != nil {
-			m.MusicLinks.Status = "Could not open the browser: " + msg.err.Error()
+		if msg.err != nil {
+			status := "Could not open the browser: " + msg.err.Error()
+			if msg.ContextSearch {
+				m.PlaybackStatus = status
+			} else if m.MusicLinks.Open {
+				m.MusicLinks.Status = status
+			}
 		}
 		return m, nil
 
@@ -681,6 +695,9 @@ func (m model) renderView() string {
 	}
 	if m.Directory.Open {
 		return m.renderStationDirectory()
+	}
+	if m.SavedMoments.Open {
+		return m.renderSavedMoments()
 	}
 	if m.MediaBookmarks.Open {
 		return m.renderMediaBookmarks()
@@ -885,6 +902,10 @@ func main() {
 				stationImportUsage()
 			}
 			err = reportDJNoteCandidates(os.Stdout)
+		case "catalog-export":
+			err = exportCatalog(os.Args[2])
+		case "catalog-import":
+			err = importCatalog(os.Args[2], os.Stdin, os.Stdout)
 		case "state-export":
 			err = exportState(os.Args[2])
 		case "state-import":
@@ -952,7 +973,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | dj-note-candidates | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage] name|genre|country|url QUERY | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | dj-note-candidates | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage] name|genre|country|url QUERY | catalog-export FILE | catalog-import FILE | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
 	os.Exit(2)
 }
 
@@ -969,7 +990,7 @@ func runDJ(catalogStatus string) error {
 	)
 
 	musicBrainzClient := musicbrainz.NewClient(
-		"DJ MorseCode/1.0.0 (https://github.com/morsecodemedia/dj-morsecode)",
+		djMusicBrainzUserAgent,
 	)
 
 	musicBrainzEnricher := musicbrainz.NewEnricher(
@@ -1060,6 +1081,7 @@ func runDJ(catalogStatus string) error {
 	hidden, hiddenErr := radio.OpenUserHiddenStations()
 	pinned, pinnedErr := radio.OpenUserPinnedIntents()
 	sessionPath, savedSession, sessionErr := openProgrammedSession()
+	djSetProgressPath, djSetProgress, djSetProgressErr := openDJSetProgress()
 	queuePath, queue, queueErr := openQueueState()
 	progressPath, positions, progressErr := openMediaProgress()
 	podcastPath, podcasts, podcastErr := openPodcastSubscriptions()
@@ -1080,7 +1102,7 @@ func runDJ(catalogStatus string) error {
 	}
 	appleCatalog, appleErr := applemusic.New(os.Getenv(applemusic.TokenEnv), os.Getenv(applemusic.StorefrontEnv))
 	streamPreference, streamPreferenceErr := radio.ParseStreamPreference(os.Getenv("DJ_RADIO_CODEC"), os.Getenv("DJ_RADIO_BITRATE"))
-	for _, err := range []error{pinnedErr, sessionErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, remoteErr, jellyfinErr, appleErr, streamPreferenceErr} {
+	for _, err := range []error{pinnedErr, sessionErr, djSetProgressErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, remoteErr, jellyfinErr, appleErr, streamPreferenceErr} {
 		if err != nil {
 			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
 		}
@@ -1115,6 +1137,8 @@ func runDJ(catalogStatus string) error {
 		Discoverer:           discoverer,
 		SessionPath:          sessionPath,
 		SavedSession:         savedSession,
+		DJSetProgressPath:    djSetProgressPath,
+		SavedDJSetProgress:   djSetProgress,
 		Player:               playback,
 		EnrichmentService:    enrichmentService,
 		ContextService:       contextService,
@@ -1132,6 +1156,9 @@ func runDJ(catalogStatus string) error {
 	final, err := p.Run()
 	if state, ok := final.(model); ok {
 		state.stopStationPreview()
+		if saved := state.saveDJSetProgress(time.Now(), true); saved.PlaybackStatus != state.PlaybackStatus {
+			fmt.Fprintln(os.Stderr, saved.PlaybackStatus)
+		}
 	}
 	return err
 }

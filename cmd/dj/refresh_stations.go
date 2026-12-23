@@ -207,7 +207,7 @@ func reviewStationFeed(feed stationFeed, stations []radio.Station, out io.Writer
 			id := nextStationID(item.name, ids)
 			ids[id] = true
 			updates = append(updates, radio.Station{ID: id, Name: item.name, StreamURL: item.address, ImportedFrom: feed.origin, FeedItemID: item.feedID})
-			fmt.Fprintf(out, "Added %q [%s]\n", item.name, id)
+			fmt.Fprintf(out, "Added %q [%s]\n  Stream %q\n", item.name, id, item.address)
 			continue
 		}
 		matched[station.ID] = true
@@ -216,7 +216,7 @@ func reviewStationFeed(feed stationFeed, stations []radio.Station, out io.Writer
 			feedID = item.feedID
 		}
 		if station.Name != item.name || station.StreamURL != item.address || station.FeedItemID != feedID {
-			fmt.Fprintf(out, "Changed %q to %q [%s], stream %q to %q\n", station.Name, item.name, station.ID, station.StreamURL, item.address)
+			fmt.Fprintf(out, "Changed %q to %q [%s]\n  Previous stream %q\n  Next stream %q\n", station.Name, item.name, station.ID, station.StreamURL, item.address)
 			station.Name, station.StreamURL, station.FeedItemID = item.name, item.address, feedID
 			updates = append(updates, station)
 		}

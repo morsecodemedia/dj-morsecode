@@ -135,7 +135,8 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 			evidence = append(evidence, page...)
 		}
 	}
-	if os.Getenv("DJ_MORSECODE_SAMPLE_STATION") == "1" {
+	enrichSample := os.Getenv("DJ_MORSECODE_ENRICH_STATION_SAMPLE") == "1"
+	if enrichSample || os.Getenv("DJ_MORSECODE_SAMPLE_STATION") == "1" {
 		samples := sampleStationTracks(address, trust)
 		for _, sample := range samples {
 			fmt.Fprintf(out, "Observed ICY track %q by %q\n", sample.Title, sample.Artist)
@@ -145,6 +146,8 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 		}
 		if len(samples) < 2 {
 			fmt.Fprintln(out, "ICY sample too sparse for classification. At least two distinct artist–title pairs are needed.")
+		} else if enrichSample {
+			evidence = append(evidence, inspectStationRecordings(samples, out)...)
 		}
 	}
 	var genres, contexts []string

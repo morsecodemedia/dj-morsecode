@@ -9,13 +9,17 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
+const currentFeedVersion = 1
+
 type Feed struct {
+	Version  int `json:",omitempty"`
 	URL      string
 	Title    string
 	Episodes []source.MediaItem
@@ -79,7 +83,7 @@ func RefreshFeed(ctx context.Context, address string, cached Feed) (Feed, error)
 	if err != nil {
 		return Feed{}, err
 	}
-	if cached.URL != parsed.String() {
+	if cached.URL != parsed.String() || cached.Version != currentFeedVersion {
 		cached = Feed{}
 	}
 	data, response, err := fetchPublisher(ctx, parsed.String(), parsed.String(), 8<<20, cached)
@@ -119,7 +123,7 @@ func RefreshFeed(ctx context.Context, address string, cached Feed) (Feed, error)
 	if err = xml.Unmarshal(data, &doc); err != nil || strings.TrimSpace(doc.Channel.Title) == "" {
 		return Feed{}, errors.New("publisher did not return a valid RSS podcast feed")
 	}
-	feed := Feed{URL: parsed.String(), Title: strings.TrimSpace(doc.Channel.Title), ETag: response.Header.Get("ETag"), Modified: response.Header.Get("Last-Modified")}
+	feed := Feed{Version: currentFeedVersion, URL: parsed.String(), Title: strings.TrimSpace(doc.Channel.Title), ETag: response.Header.Get("ETag"), Modified: response.Header.Get("Last-Modified")}
 	seen := make(map[string]bool)
 	for _, entry := range doc.Channel.Items {
 		title := strings.TrimSpace(entry.Title)
@@ -145,16 +149,25 @@ func RefreshFeed(ctx context.Context, address string, cached Feed) (Feed, error)
 				item.ChaptersURL = link.String()
 			}
 		}
-		best := 0
+		var links []source.TranscriptLink
 		for _, candidate := range entry.Transcripts {
 			if candidate.XMLName.Space != namespace {
 				continue
 			}
 			kind := strings.ToLower(strings.TrimSpace(strings.SplitN(candidate.Type, ";", 2)[0]))
-			score := transcriptPriority(kind)
-			if link, err := WebURL(candidate.URL, base); err == nil && score > best {
-				item.TranscriptURL, item.TranscriptType, best = link.String(), kind, score
+			if link, err := WebURL(candidate.URL, base); err == nil && transcriptPriority(kind) > 0 {
+				entry := source.TranscriptLink{URL: link.String(), Type: kind}
+				if !slices.Contains(links, entry) {
+					links = append(links, entry)
+				}
 			}
+		}
+		slices.SortStableFunc(links, func(a, b source.TranscriptLink) int {
+			return transcriptPriority(b.Type) - transcriptPriority(a.Type)
+		})
+		if len(links) > 0 {
+			item.TranscriptURL, item.TranscriptType = links[0].URL, links[0].Type
+			copy(item.TranscriptAlternates[:], links[1:])
 		}
 		feed.Episodes = append(feed.Episodes, item)
 	}

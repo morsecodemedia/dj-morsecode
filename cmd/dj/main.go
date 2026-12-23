@@ -70,6 +70,7 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
+	MediaBookmarks          mediaBookmarkView
 	PodcastRelay            *remote.StreamRelay
 	DJSet                   djSet
 	Discovery               discoveryView
@@ -148,6 +149,13 @@ type model struct {
 	ObservationHistoryOpen  bool
 	StationHealthOpen       bool
 	EndpointHealthOpen      bool
+	UnobservedHealthOnly    bool
+	HealthSearchOpen        bool
+	HealthSearch            string
+	HealthSearchDraft       string
+	DuplicateReview         stationDuplicateReview
+	DuplicateReviewRequest  uint64
+	FeedImport              stationFeedImport
 	StationRepair           stationRepair
 	StationRepairRequest    uint64
 	StationHealthIndex      int
@@ -470,14 +478,14 @@ func (m model) footerText() string {
 
 	case controls.ModeTune:
 
-		return "TUNE • s stations • w news/talk • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • j jellyfin • p podcasts • b radio directory • q queue • esc cancel"
+		return "TUNE • s stations • w news/talk • f favorites • d hidden • g genres • m moods • v vibes • y youtube\nl local music • n navidrome • j jellyfin • p podcasts • b radio directory • i import M3U • q queue • esc cancel"
 
 	case controls.ModeEnhancements:
 		if m.SourceMedia.Kind == source.MediaAudiobook {
-			return fmt.Sprintf("ENHANCEMENTS • h chapters • s speed %g× • esc back", m.spokenSpeed())
+			return fmt.Sprintf("ENHANCEMENTS • h chapters • m moments • s speed %g× • esc back", m.spokenSpeed())
 		}
 		if m.SourceMedia.Ref.Source.Kind == source.KindPodcast {
-			return fmt.Sprintf("ENHANCEMENTS • p transcript • h chapters • s speed %g× • esc back", m.spokenSpeed())
+			return fmt.Sprintf("ENHANCEMENTS • p transcript • h chapters • m moments • s speed %g× • esc back", m.spokenSpeed())
 		}
 
 		return "ENHANCEMENTS • l lyrics • t track context • r related tracks\nb save track • esc cancel"
@@ -599,6 +607,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case contextMsg:
 		return m.updateContext(msg)
 
+	case stationFeedImportMsg:
+		return m.receiveStationFeedImport(msg), nil
+
+	case stationDuplicateResults:
+		if m.DuplicateReview.Open && m.DuplicateReview.Request == msg.Request {
+			m.DuplicateReview.Cancel()
+			m.DuplicateReview.Cancel = nil
+			m.DuplicateReview.Groups = msg.Groups
+			m.DuplicateReview.Group, m.DuplicateReview.Row = 0, 0
+		}
+		return m, nil
+
 	case repairProbeMsg:
 		return m.updateRepairProbe(msg), nil
 
@@ -656,8 +676,14 @@ func (m model) renderView() string {
 	if m.DJSet.Open {
 		return m.renderDJSet()
 	}
+	if m.FeedImport.Open {
+		return m.renderStationFeedImport()
+	}
 	if m.Directory.Open {
 		return m.renderStationDirectory()
+	}
+	if m.MediaBookmarks.Open {
+		return m.renderMediaBookmarks()
 	}
 	if m.Chapters.Open {
 		return m.renderChapters()
@@ -813,6 +839,9 @@ func (m model) renderView() string {
 		stationName = station.Name
 	}
 
+	if m.Height > 0 && m.Height <= 9 {
+		return m.renderCompactNowPlaying(stationName)
+	}
 	view := ui.Render(
 		m.Song,
 		m.TrackContext,
@@ -840,7 +869,7 @@ func (m model) renderView() string {
 func main() {
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[1] == "import-station") &&
-			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor")) &&
+			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor" || os.Args[1] == "dj-note-candidates")) &&
 			!(len(os.Args) == 4 && os.Args[1] == "audit-stations") && os.Args[1] != "find-station" {
 			stationImportUsage()
 		}
@@ -851,6 +880,11 @@ func main() {
 				stationImportUsage()
 			}
 			err = doctor(os.Stdout)
+		case "dj-note-candidates":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = reportDJNoteCandidates(os.Stdout)
 		case "state-export":
 			err = exportState(os.Args[2])
 		case "state-import":
@@ -918,7 +952,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage] name|genre|country|url QUERY | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | dj-note-candidates | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage] name|genre|country|url QUERY | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
 	os.Exit(2)
 }
 

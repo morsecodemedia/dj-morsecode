@@ -103,6 +103,8 @@ func Resolve(
 		switch key {
 		case "b":
 			return ActionStationDirectory
+		case "i":
+			return ActionImportStationFeed
 
 		case "s":
 			return ActionOpenStations
@@ -143,6 +145,8 @@ func Resolve(
 		switch key {
 		case "h":
 			return ActionOpenChapters
+		case "m":
+			return ActionOpenMediaBookmarks
 		case "s":
 			return ActionSpokenSpeed
 		case "p":

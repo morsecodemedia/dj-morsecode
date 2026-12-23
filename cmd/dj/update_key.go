@@ -26,13 +26,22 @@ func (m model) updateKey(
 	if m.DJSet.Open {
 		return m.updateDJSetView(msg), nil
 	}
+	if m.FeedImport.Open {
+		return m.updateStationFeedImport(msg)
+	}
 	if m.Directory.Open {
 		return m.updateDirectoryKey(msg)
+	}
+	if m.MediaBookmarks.Open {
+		return m.updateMediaBookmarks(msg), nil
 	}
 	if m.Chapters.Open {
 		return m.updateChapterKey(key), nil
 	}
 	if m.Transcript.Open {
+		if key == "v" && !m.Transcript.Searching && m.Transcript.Versions > 1 && m.Transcript.Cancel == nil && m.PlayingEntryID == m.Transcript.RootID {
+			return m.loadTranscriptVersion((m.Transcript.Version + 1) % m.Transcript.Versions)
+		}
 		return m.updateTranscriptKey(msg), nil
 	}
 	if m.Podcasts.Open {
@@ -50,7 +59,7 @@ func (m model) updateKey(
 		return m, nil
 	}
 	if key == "?" && m.StationRepair.Catalog == nil && !m.EditingStationSearch &&
-		!m.HistorySearchOpen && !m.LibraryPicker.Searching {
+		!m.HistorySearchOpen && !m.HealthSearchOpen && !m.LibraryPicker.Searching {
 		m.HelpOpen = true
 		m.HelpOffset = 0
 		return m, nil
@@ -215,27 +224,7 @@ func (m model) updateKey(
 	}
 
 	if m.StationHealthOpen {
-		switch key {
-		case "esc", "s":
-			m.StationHealthOpen = false
-			m.EndpointHealthOpen = false
-		case "tab":
-			m.EndpointHealthOpen = !m.EndpointHealthOpen
-			m.StationHealthIndex = 0
-		case "up", "k":
-			m.StationHealthIndex = max(0, m.StationHealthIndex-1)
-		case "down", "j":
-			m.StationHealthIndex = min(m.StationHealthIndex+1, m.maxStationHealthIndex())
-		case "enter":
-			m = m.retryUnhealthyStation()
-		case "r":
-			m = m.openStationRepair()
-		case "p":
-			return m.openBackupPromotion()
-		case "e":
-			m = m.openEndpointComparison()
-		}
-		return m, nil
+		return m.updateStationHealth(msg)
 	}
 
 	if m.PlaybackInspectorOpen {
@@ -295,6 +284,8 @@ func (m model) updateKey(
 	}
 	if m.HistoryDetail != nil {
 		switch key {
+		case "m":
+			m = m.openMediaBookmarks(m.HistoryDetail.Media)
 		case "esc", "h":
 			m.HistoryDetail = nil
 		case "f":

@@ -1,18 +1,23 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
 	"github.com/morsecodemedia/dj-morsecode/internal/player/mpv"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 func smokeWAV() []byte {
@@ -124,4 +129,42 @@ func TestLiveMPVQueueAndStationFallback(t *testing.T) {
 	advance(func(current model) bool {
 		return current.CurrentStationID == "fixture" && current.StationEndpoint == server.URL+"/working"
 	})
+
+	// Exercise saving and reopening a bookmark before loading an audiobook at that moment.
+	wave := smokeWAV()
+	book := append(wave[:44:44], bytes.Repeat(wave[44:], 8)...)
+	binary.LittleEndian.PutUint32(book[4:], uint32(len(book)-8))
+	binary.LittleEndian.PutUint32(book[40:], uint32(len(book)-44))
+	if err := os.WriteFile(filepath.Join(dir, "book.m4b"), book, 0600); err != nil {
+		t.Fatal(err)
+	}
+	items, err := (library.MediaCatalog{Directory: dir}).Items(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := slices.IndexFunc(items, func(item source.MediaItem) bool { return item.Kind == source.MediaAudiobook })
+	if index < 0 {
+		t.Fatal("audiobook missing from library")
+	}
+	item := items[index]
+	m, _ = m.loadSourceMedia(item)
+	advance(func(current model) bool { return current.SourceMedia.Ref == item.Ref })
+	if err := m.Player.Seek(3*time.Second, true); err != nil {
+		t.Fatal(err)
+	}
+	advance(func(current model) bool { return snapshotPlayback(current.Player).Position >= 3*time.Second })
+	m.LastPlayback = snapshotPlayback(m.Player)
+	m = m.openMediaBookmarks(item).updateMediaBookmarks(listeningToolKey("a"))
+	m.MediaBookmarks.Name = "Chapter excerpt"
+	m = m.updateMediaBookmarks(tea.KeyMsg{Type: tea.KeyEnter})
+	if len(m.MediaBookmarks.Items) != 1 {
+		t.Fatalf("bookmark was not saved: %s", m.MediaBookmarks.Status)
+	}
+	position := m.MediaBookmarks.Items[0].Position
+	m = (model{Player: launch(filepath.Join(dir, "reopened")), MusicDirectory: dir}).openMediaBookmarks(item)
+	m = m.updateMediaBookmarks(tea.KeyMsg{Type: tea.KeyEnter})
+	advance(func(current model) bool {
+		return current.SourceMedia.Ref == item.Ref && snapshotPlayback(current.Player).Position >= position-time.Second/4
+	})
+
 }

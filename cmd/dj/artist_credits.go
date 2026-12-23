@@ -130,12 +130,15 @@ func (m model) artistProfileRows(selected metadata.RecordingCredit) []string {
 func (m model) renderArtistCredits() string {
 	v := m.ArtistCredits
 	credits := m.TrackContext.Credits
-	count := m.infoListRows()
+	const listFooter = "enter profile • ↑/↓ select • esc back"
+	const detailFooter = "o MusicBrainz • ↑/↓ scroll • esc credits"
+	count := m.visibleListRows(listFooter, 0)
 	index := min(v.Index, max(0, len(credits)-1))
 	if v.Detail && len(credits) > 0 {
 		rows := m.artistProfileRows(credits[index])
+		count := m.visibleListRows(detailFooter, 0)
 		start := min(v.Offset, max(0, len(rows)-count))
-		return ui.RenderWrappedControls("ARTIST PROFILE", rows[start:min(len(rows), start+count)], m.Width, "o open MusicBrainz • ↑/↓ scroll • esc credits")
+		return ui.RenderWrappedControls("ARTIST PROFILE", rows[start:min(len(rows), start+count)], m.Width, detailFooter)
 	}
 	start := min(max(0, index-count/2), max(0, len(credits)-count))
 	var rows []string
@@ -146,5 +149,5 @@ func (m model) renderArtistCredits() string {
 		}
 		rows = append(rows, row)
 	}
-	return ui.RenderWrappedControls("RECORDING CREDITS", rows, m.Width, "enter artist profile • ↑/↓ select • esc back")
+	return ui.RenderWrappedControls("RECORDING CREDITS", rows, m.Width, listFooter)
 }

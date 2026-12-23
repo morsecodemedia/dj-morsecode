@@ -3,9 +3,11 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -22,13 +24,21 @@ type stationFeed struct {
 }
 
 func readStationFeed(location string) (stationFeed, error) {
+	return readStationFeedContext(context.Background(), location)
+}
+
+func readStationFeedContext(ctx context.Context, location string) (stationFeed, error) {
 	var body io.ReadCloser
 	var origin string
 	var base *url.URL
 	if address, err := remote.URL(location, nil); err == nil {
 		client := remote.Client(stationProbeTimeout, address.String())
 		defer client.CloseIdleConnections()
-		res, err := client.Get(address.String())
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
+		if err != nil {
+			return stationFeed{}, err
+		}
+		res, err := client.Do(req)
 		if err != nil {
 			return stationFeed{}, err
 		}
@@ -43,6 +53,13 @@ func readStationFeed(location string) (stationFeed, error) {
 		path, err := filepath.Abs(location)
 		if err != nil {
 			return stationFeed{}, err
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return stationFeed{}, err
+		}
+		if !info.Mode().IsRegular() {
+			return stationFeed{}, fmt.Errorf("playlist must be a regular file")
 		}
 		file, err := os.Open(path)
 		if err != nil {

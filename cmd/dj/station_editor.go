@@ -185,8 +185,17 @@ func (m model) renderStationEditor() string {
 		footer = "enter apply • ctrl+u clear • esc cancel"
 	case e.Review:
 		title, footer = "REVIEW STATION CHANGES", "s save • ↑/↓ scroll • esc edit"
+		if m.Height > 0 && m.Height <= 8 {
+			footer = "s save • ↑/↓ • esc edit"
+		}
+		reserved := 1
+		if e.Status != "" {
+			reserved++
+		}
+		count := m.visibleListRows(footer, reserved)
 		changes := e.changes()
-		rows = append(rows, changes[e.Offset:min(len(changes), e.Offset+m.infoListRows())]...)
+		start := min(e.Offset, max(0, len(changes)-count))
+		rows = append(rows, changes[start:min(len(changes), start+count)]...)
 	default:
 		for _, field := range stationEditorFields {
 			rows = append(rows, field.Key+" "+field.Name+" • "+stationEditValue(e.After, field.Key))

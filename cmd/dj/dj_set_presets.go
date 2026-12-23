@@ -32,6 +32,13 @@ func (s savedDJSet) filename() string {
 	return fmt.Sprintf("%x.json", sha256.Sum256([]byte(strings.ToLower(s.Name))))
 }
 
+func (s savedDJSet) valid() bool {
+	_, found := radio.FindPreset(s.VibeID)
+	return found && s.Name != "" && cleanStationName(s.Name) == s.Name && len([]rune(s.Name)) <= 100 &&
+		slices.Contains(setDurations, s.Length) &&
+		!slices.ContainsFunc(s.Stages[:], func(level int) bool { return level < 1 || level > 5 })
+}
+
 func readSavedDJSets(dir string) ([]savedDJSet, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -54,13 +61,10 @@ func readSavedDJSets(dir string) ([]savedDJSet, error) {
 			continue
 		}
 		var set savedDJSet
-		if json.Unmarshal(content, &set) != nil || set.Name == "" || set.filename() != entry.Name() || !slices.Contains(setDurations, set.Length) ||
-			slices.ContainsFunc(set.Stages[:], func(level int) bool { return level < 1 || level > 5 }) {
+		if json.Unmarshal(content, &set) != nil || !set.valid() || set.filename() != entry.Name() {
 			continue
 		}
-		if _, ok := radio.FindPreset(set.VibeID); ok {
-			sets = append(sets, set)
-		}
+		sets = append(sets, set)
 	}
 	slices.SortFunc(sets, func(a, b savedDJSet) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return sets, nil

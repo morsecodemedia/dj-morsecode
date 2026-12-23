@@ -128,9 +128,11 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 		page, err := inspectStationHomepage(proposal.Homepage, homepageTrust)
 		if err != nil {
 			fmt.Fprintf(out, "Homepage metadata unavailable (%q).\n", err.Error())
-		} else if page != "" {
-			fmt.Fprintf(out, "Homepage title and description %q\n", page)
-			evidence = append(evidence, stationEvidence{"Homepage title and description", page})
+		} else {
+			for _, detail := range page {
+				fmt.Fprintf(out, "%s %q\n", detail.source, detail.text)
+			}
+			evidence = append(evidence, page...)
 		}
 	}
 	if os.Getenv("DJ_MORSECODE_SAMPLE_STATION") == "1" {
@@ -158,12 +160,15 @@ func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *dir
 			proposal.Genre = matches[0]
 		}
 	}
-	genreEvidence := append([]stationEvidence(nil), evidence...)
-	if proposal.Genre != "" && proposedStationGenre(declaredGenre, stations) == proposal.Genre {
-		genreEvidence = []stationEvidence{{"ICY genre", declaredGenre}}
+	genreMatches := evidenceTerms(evidence, genres)
+	genreEvidence := matchedFieldEvidence(genreMatches, evidence)
+	for _, detail := range genreEvidence {
+		if detail.Value != proposal.Genre {
+			fmt.Fprintf(out, "Alternate genre %q from %s (%q)\n", detail.Value, detail.Source, detail.Text)
+		}
 	}
 	evidenceByField := map[string][]radio.FieldEvidence{
-		"genre":    matchedFieldEvidence([]string{proposal.Genre}, genreEvidence),
+		"genre":    genreEvidence,
 		"tags":     matchedFieldEvidence(proposal.Tags, evidence),
 		"moods":    matchedFieldEvidence(proposal.Moods, evidence),
 		"contexts": matchedFieldEvidence(proposal.Contexts, evidence),

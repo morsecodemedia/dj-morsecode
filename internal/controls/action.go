@@ -64,9 +64,11 @@ const (
 	ActionSeekForward
 	ActionOpenPodcasts
 	ActionStationDirectory
+	ActionImportStationFeed
 	ActionResumeEpisode
 	ActionOpenTranscript
 	ActionOpenChapters
+	ActionOpenMediaBookmarks
 	ActionSpokenSpeed
 	ActionSearchSources
 	ActionDiscoveryRecap

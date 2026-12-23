@@ -17,7 +17,7 @@ func (m model) updateTrackDetails(key string) model {
 	case "up", "k":
 		m.TrackDetailsOffset = max(0, m.TrackDetailsOffset-1)
 	case "down", "j":
-		m.TrackDetailsOffset = min(m.TrackDetailsOffset+1, max(0, len(m.trackDetailsRows())-m.infoListRows()))
+		m.TrackDetailsOffset = min(m.TrackDetailsOffset+1, max(0, len(m.trackDetailsRows())-m.visibleListRows(m.trackDetailsControls(), 0)))
 	case "x":
 		if m.LyricsState == lyricsRemote || m.LyricsState == lyricsLocal {
 			if err := m.lyricVersion().Reject(); err != nil {
@@ -134,8 +134,13 @@ func (m model) renderTrackDetails() string {
 		return m.renderLyricPicker()
 	}
 	rows := m.trackDetailsRows()
-	count := m.infoListRows()
+	footer := m.trackDetailsControls()
+	count := m.visibleListRows(footer, 0)
 	offset := min(m.TrackDetailsOffset, max(0, len(rows)-count))
+	return ui.RenderWrappedControls("TRACK CONTEXT", rows[offset:min(len(rows), offset+count)], m.Width, footer)
+}
+
+func (m model) trackDetailsControls() string {
 	footer := "↑/↓ scroll • esc back"
 	if m.LyricsState == lyricsLocal || m.LyricsState == lyricsRemote {
 		footer = "x reject lyrics • ↑/↓ scroll • esc back"
@@ -149,7 +154,12 @@ func (m model) renderTrackDetails() string {
 	if len(m.TrackContext.Credits) > 0 {
 		footer = "c artist credits • " + footer
 	}
-	return ui.RenderWrappedControls("TRACK CONTEXT", rows[offset:min(len(rows), offset+count)], m.Width, footer)
+	if m.Height > 0 && m.Height <= 9 {
+		footer = strings.ReplaceAll(footer, "alternate lyrics", "versions")
+		footer = strings.ReplaceAll(footer, "artist credits", "credits")
+		footer = strings.ReplaceAll(footer, "undo rejection", "undo")
+	}
+	return footer
 }
 
 func (m model) lyricDetails() []string {

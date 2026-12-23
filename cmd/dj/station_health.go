@@ -1,19 +1,83 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
-	"maps"
-	"slices"
 )
+
+func (m model) updateStationHealth(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.DuplicateReview.Open {
+		return m.updateStationDuplicates(msg.String())
+	}
+	if m.HealthSearchOpen {
+		switch msg.String() {
+		case "esc":
+			m.HealthSearchOpen = false
+		case "enter":
+			m.HealthSearchOpen = false
+			m.HealthSearch = strings.TrimSpace(m.HealthSearchDraft)
+			m.StationHealthIndex = 0
+		default:
+			m.HealthSearchDraft = editLine(m.HealthSearchDraft, msg)
+		}
+		return m, nil
+	}
+	switch msg.String() {
+	case "esc", "s":
+		m.StationHealthOpen = false
+	case "/":
+		m.HealthSearchOpen, m.HealthSearchDraft = true, m.HealthSearch
+	case "tab":
+		switch {
+		case !m.EndpointHealthOpen:
+			m.EndpointHealthOpen = true
+		case !m.UnobservedHealthOnly:
+			m.UnobservedHealthOnly = true
+		default:
+			m.EndpointHealthOpen, m.UnobservedHealthOnly = false, false
+		}
+		m.StationHealthIndex = 0
+	case "up", "k":
+		m.StationHealthIndex = max(0, m.StationHealthIndex-1)
+	case "down", "j":
+		m.StationHealthIndex = min(m.StationHealthIndex+1, m.maxStationHealthIndex())
+	case "enter":
+		m = m.retryUnhealthyStation()
+	case "r":
+		m = m.openStationRepair()
+	case "p":
+		return m.openBackupPromotion()
+	case "e":
+		m = m.openEndpointComparison()
+	case "d":
+		m = m.openStationDuplicates()
+	}
+	return m, nil
+}
+
+func (m model) matchesHealthStation(id string) bool {
+	if station, ok := radio.Find(id); ok {
+		return matchesDiscovery(m.HealthSearch, id, station.Name, station.Genre, strings.Join(station.Tags, " "))
+	}
+	return matchesDiscovery(m.HealthSearch, id)
+}
 
 func (m model) stationHealthWarnings() []radio.StationHealthWarning {
 	if m.ObservationHistory == nil {
 		return nil
 	}
-	return radio.StationHealthWarnings(m.ObservationHistory.StationOutcomes())
+	return slices.DeleteFunc(radio.StationHealthWarnings(m.ObservationHistory.StationOutcomes()), func(w radio.StationHealthWarning) bool {
+		return !m.matchesHealthStation(w.StationID)
+	})
 }
 
 func (m model) maxStationHealthIndex() int {
@@ -57,6 +121,12 @@ func (m model) retryUnhealthyStation() model {
 }
 
 func (m model) renderStationHealth() string {
+	if m.DuplicateReview.Open {
+		return m.renderStationDuplicates()
+	}
+	if m.HealthSearchOpen {
+		return ui.RenderWrappedControls("SEARCH STATION HEALTH", []string{m.HealthSearchDraft + "▏"}, m.Width, "enter search • esc cancel")
+	}
 	if m.EndpointHealthOpen {
 		return m.renderEndpointHealth()
 	}
@@ -67,6 +137,9 @@ func (m model) renderStationHealth() string {
 	}
 	reserved := 0
 	if status != "" {
+		reserved++
+	}
+	if m.HealthSearch != "" {
 		reserved++
 	}
 	budget := m.visibleListRows(ui.StationHealthControls, reserved)
@@ -81,14 +154,37 @@ func (m model) renderStationHealth() string {
 	}
 	start := min(max(0, selected-budget/2), max(0, len(warnings)-budget))
 	end := min(len(warnings), start+budget)
-	return ui.RenderStationHealth(warnings[start:end], selected-start, recent, m.Width, status)
+	return ui.RenderStationHealth(warnings[start:end], selected-start, recent, m.Width, status, m.HealthSearch)
 }
 
 func (m model) endpointHealthStations() []string {
-	if m.ObservationHistory == nil {
-		return nil
+	var observed map[string]bool
+	if m.UnobservedHealthOnly && m.ObservationHistory != nil {
+		observed = make(map[string]bool)
+		for _, id := range m.ObservationHistory.EndpointStations() {
+			observed[id] = true
+		}
+		for _, event := range m.ObservationHistory.StationOutcomes() {
+			observed[event.StationID] = true
+		}
 	}
-	return m.ObservationHistory.EndpointStations()
+	var stations []radio.Station
+	for _, station := range radio.Stations {
+		if !observed[station.ID] && matchesDiscovery(m.HealthSearch, station.ID, station.Name, station.Genre, strings.Join(station.Tags, " ")) {
+			stations = append(stations, station)
+		}
+	}
+	slices.SortFunc(stations, func(a, b radio.Station) int {
+		if order := cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	ids := make([]string, 0, len(stations))
+	for _, station := range stations {
+		ids = append(ids, station.ID)
+	}
+	return ids
 }
 
 func (m model) selectedHealthStation() string {
@@ -107,10 +203,17 @@ func (m model) selectedHealthStation() string {
 }
 
 func (m model) renderEndpointHealth() string {
-	const footer = "e compare • enter retry • p promote backup • r repair • tab warnings • esc back"
+	const footer = "/ search • tab filter • d duplicates • e compare • enter retry • p promote • r repair • esc back"
+	title := "STATION HEALTH · ALL"
+	if m.UnobservedHealthOnly {
+		title = "STATION HEALTH · UNOBSERVED"
+	}
+	if m.HealthSearch != "" {
+		title += " · " + m.HealthSearch
+	}
 	ids := m.endpointHealthStations()
 	if len(ids) == 0 {
-		return ui.RenderInfoList("ENDPOINT HEALTH", []string{"No observed station endpoints."}, m.Width, "tab warnings • esc back")
+		return ui.RenderWrappedControls(title, []string{"No stations match this filter."}, m.Width, footer)
 	}
 	selected := m.selectedHealthStation()
 	reserved := 0
@@ -132,7 +235,10 @@ func (m model) renderEndpointHealth() string {
 		}
 		rows = append(rows, name)
 	}
-	outcomes := m.ObservationHistory.EndpointOutcomes(selected)
+	var outcomes map[string]observation.EndpointOutcome
+	if m.ObservationHistory != nil {
+		outcomes = m.ObservationHistory.EndpointOutcomes(selected)
+	}
 	addresses := slices.Sorted(maps.Keys(outcomes))
 	if station, ok := radio.Find(selected); ok {
 		addresses = station.Endpoints(radio.StreamPreference{})
@@ -147,5 +253,5 @@ func (m model) renderEndpointHealth() string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	return ui.RenderWrappedControls("ENDPOINT HEALTH", rows, m.Width, footer)
+	return ui.RenderWrappedControls(title, rows, m.Width, footer)
 }

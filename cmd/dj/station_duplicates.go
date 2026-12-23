@@ -1,0 +1,165 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/observation"
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/ui"
+)
+
+type stationDuplicateReview struct {
+	Open              bool
+	Groups            []stationDuplicateGroup
+	Group, Row        int
+	ConfirmID, Status string
+	Cancel            context.CancelFunc
+	Request           uint64
+}
+
+type stationDuplicateResults struct {
+	Request uint64
+	Groups  []stationDuplicateGroup
+}
+
+func (m model) openStationDuplicates() model {
+	matches := make(map[string]map[string]bool)
+	for _, station := range radio.Stations {
+		for _, address := range station.Endpoints(radio.StreamPreference{}) {
+			addAuditMatch(matches, address, station.ID)
+		}
+	}
+	m.DuplicateReview = stationDuplicateReview{Open: true, Groups: auditDuplicateGroups(matches, "shared configured URL")}
+	return m
+}
+
+func (m model) updateStationDuplicates(key string) (tea.Model, tea.Cmd) {
+	v := &m.DuplicateReview
+	if v.ConfirmID != "" {
+		switch key {
+		case "esc":
+			v.ConfirmID = ""
+		case "y":
+			if station, ok := radio.Find(v.ConfirmID); ok && !m.HiddenStations.Contains(station.ID) {
+				m = m.toggleHiddenStation(*station)
+				m.DuplicateReview.Status = m.PlaybackStatus
+			}
+			m.DuplicateReview.ConfirmID = ""
+		}
+		return m, nil
+	}
+	switch key {
+	case "esc":
+		if v.Cancel != nil {
+			v.Cancel()
+		}
+		*v = stationDuplicateReview{}
+	case "r":
+		if v.Cancel != nil {
+			v.Cancel()
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		m.DuplicateReviewRequest++
+		v.Request, v.Cancel = m.DuplicateReviewRequest, cancel
+		request := v.Request
+		stations := slices.Clone(radio.Stations)
+		return m, func() tea.Msg {
+			_, groups := inspectStationEndpoints(ctx, stations, nil)
+			return stationDuplicateResults{Request: request, Groups: groups}
+		}
+	case "]", "[":
+		if key == "]" {
+			v.Group = min(v.Group+1, max(0, len(v.Groups)-1))
+		} else {
+			v.Group = max(0, v.Group-1)
+		}
+		v.Row, v.Status = 0, ""
+	case "up", "k":
+		v.Row = max(0, v.Row-1)
+	case "down", "j":
+		if len(v.Groups) > 0 {
+			v.Row = min(v.Row+1, len(v.Groups[v.Group].IDs)-1)
+		}
+	case "h":
+		if len(v.Groups) > 0 {
+			id := v.Groups[v.Group].IDs[v.Row]
+			if m.HiddenStations.Contains(id) {
+				v.Status = "This station is already hidden."
+			} else {
+				v.ConfirmID = id
+			}
+		}
+	}
+	return m, nil
+}
+
+func (m model) renderStationDuplicates() string {
+	v := m.DuplicateReview
+	const title = "REVIEW STATION DUPLICATES"
+	footer := "[/] group • ↑/↓ station • h hide • r check redirects • esc back"
+	if v.ConfirmID != "" {
+		name := v.ConfirmID
+		if station, ok := radio.Find(v.ConfirmID); ok {
+			name = station.Name
+		}
+		return ui.RenderWrappedControls(title, []string{"Hide " + name + "?", "Its favorite and listening history are retained."}, m.Width, "y hide • esc cancel")
+	}
+	var rows []string
+	status := v.Status
+	if v.Cancel != nil {
+		status = "Checking catalog endpoints for shared redirect destinations…"
+	}
+	if len(v.Groups) == 0 {
+		rows = append(rows, "No duplicate groups found.")
+	} else {
+		group := v.Groups[v.Group]
+		rows = append(rows, fmt.Sprintf("%d/%d · %s", v.Group+1, len(v.Groups), group.Reason), group.Address)
+		reserved := 2
+		if status != "" {
+			reserved++
+		}
+		budget := m.visibleListRows(footer, reserved)
+		count := max(1, budget/2)
+		start := min(max(0, v.Row-count/2), max(0, len(group.IDs)-count))
+		latestConfirmed := make(map[string]time.Time)
+		if m.ObservationHistory != nil {
+			for _, outcome := range m.ObservationHistory.StationOutcomes() {
+				if outcome.Kind == observation.StationTuneConfirmed && outcome.ObservedAt.After(latestConfirmed[outcome.StationID]) {
+					latestConfirmed[outcome.StationID] = outcome.ObservedAt
+				}
+			}
+		}
+		for i, id := range group.IDs[start:min(len(group.IDs), start+count)] {
+			station, ok := radio.Find(id)
+			if !ok {
+				continue
+			}
+			label := station.Name + " · " + id
+			if i+start == v.Row {
+				label = "▶ " + label
+			}
+			if m.Favorites.Contains(id) {
+				label += " · favorite"
+			}
+			if m.HiddenStations.Contains(id) {
+				label += " · hidden"
+			}
+			if last := latestConfirmed[id]; !last.IsZero() {
+				label += " · listened " + last.Local().Format("Jan 2")
+			}
+			rows = append(rows, label, station.StreamURL)
+		}
+		if station, ok := radio.Find(group.IDs[v.Row]); ok {
+			rows = append(rows, station.BackupURLs[:min(len(station.BackupURLs), max(0, budget-(len(rows)-2)))]...)
+		}
+	}
+	if status != "" {
+		rows = append(rows, status)
+	}
+	return ui.RenderWrappedControls(title, rows, m.Width, footer)
+}

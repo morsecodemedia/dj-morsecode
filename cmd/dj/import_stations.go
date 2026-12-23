@@ -24,37 +24,7 @@ func importStations(path string, input io.Reader, out io.Writer) error {
 		return err
 	}
 
-	streams, ids := make(map[string]bool), make(map[string]bool)
-	for _, station := range catalog.Stations() {
-		ids[station.ID] = true
-		if stream, err := radio.ParseStreamURL(station.StreamURL); err == nil {
-			streams[stream.String()] = true
-		}
-	}
-	var choices []radio.Station
-	for _, proposal := range feed.proposals {
-		stream, err := radio.ParseStreamURL(proposal.StreamURL)
-		if err != nil {
-			fmt.Fprintf(out, "Skipped invalid stream %q\n", proposal.StreamURL)
-			continue
-		}
-		address := stream.String()
-		if streams[address] {
-			fmt.Fprintf(out, "Skipped duplicate stream %q\n", address)
-			continue
-		}
-		streams[address] = true
-		name := cleanStationName(proposal.Name)
-		if name == "" {
-			name = stream.Hostname()
-		}
-		id := nextStationID(name, ids)
-		ids[id] = true
-		choices = append(choices, radio.Station{
-			ID: id, Name: name, StreamURL: address, ImportedFrom: feed.origin, FeedItemID: proposal.Source.ID,
-		})
-		fmt.Fprintf(out, "%d. %s [%s] %q\n", len(choices), name, id, address)
-	}
+	choices := newStationFeedChoices(feed, catalog.Stations(), out)
 	if len(choices) == 0 {
 		fmt.Fprintln(out, "No new stations to import.")
 		return nil
@@ -89,6 +59,41 @@ func importStations(path string, input io.Reader, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "Saved %d station(s) to %s. Launch DJ MorseCode to tune them.\n", len(selected), catalog.Path())
 	return nil
+}
+
+func newStationFeedChoices(feed stationFeed, stations []radio.Station, out io.Writer) []radio.Station {
+	streams, ids := make(map[string]bool), make(map[string]bool)
+	for _, station := range stations {
+		ids[station.ID] = true
+		if stream, err := radio.ParseStreamURL(station.StreamURL); err == nil {
+			streams[stream.String()] = true
+		}
+	}
+	var choices []radio.Station
+	for _, proposal := range feed.proposals {
+		stream, err := radio.ParseStreamURL(proposal.StreamURL)
+		if err != nil {
+			fmt.Fprintf(out, "Skipped invalid stream %q\n", proposal.StreamURL)
+			continue
+		}
+		address := stream.String()
+		if streams[address] {
+			fmt.Fprintf(out, "Skipped duplicate stream %q\n", address)
+			continue
+		}
+		streams[address] = true
+		name := cleanStationName(proposal.Name)
+		if name == "" {
+			name = stream.Hostname()
+		}
+		id := nextStationID(name, ids)
+		ids[id] = true
+		choices = append(choices, radio.Station{
+			ID: id, Name: name, StreamURL: address, ImportedFrom: feed.origin, FeedItemID: proposal.Source.ID,
+		})
+		fmt.Fprintf(out, "%d. %s [%s] %q\n", len(choices), name, id, address)
+	}
+	return choices
 }
 
 func cleanStationName(name string) string {

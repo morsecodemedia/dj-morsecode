@@ -225,7 +225,9 @@ Review a local radio playlist with:
 go run ./cmd/dj import-m3u ./stations.m3u
 ```
 
-The importer skips invalid and duplicate streams, shows proposed stations, and saves only the numbers you approve. Enter `all` to approve the whole list or press Enter to cancel. An HLS manifest belongs in the catalog as a single stream URL.
+In Tune, press `i` after `t` to review an M3U file or URL in the app. Press Space to select individual stations or `a` to select all. Press Enter to review the batch, then `s` to save and make the stations available immediately.
+
+The CLI importer skips invalid and duplicate streams, shows proposed stations, and saves only the numbers you approve. Enter `all` to approve the whole list or press Enter to cancel. An HLS manifest belongs in the catalog as a single stream URL.
 
 Run `go run ./cmd/dj refresh-m3u FILE_OR_URL` to compare a local or remote feed with the stations previously imported from that location. The preview reports additions, changes, and missing entries. Matching uses the stream URL, a unique feed ID, or a unique station name to preserve catalog IDs. Save with `s` to keep missing stations or `p` to remove them as part of the refresh.
 
@@ -257,7 +259,7 @@ The importer uses the advertised stream name and genre. Add a homepage URL as a 
 
 Edit fields individually with `n` (name), `g` (genre), `a` (tags), `m` (moods), `c` (contexts), or `y` (energy). Enter keeps the current value for that field. Clear classification fields with `-`. Press `s` to save or Enter at the main review to discard. The catalog stores the original URL and the evidence for the accepted values.
 
-To connect an optional external classifier, set `DJ_MORSECODE_STATION_CLASSIFIER` to an executable. It inherits only the executable path, locale, and temporary-directory environment settings. It receives one JSON object on stdin with `Evidence` (an array of `Source` and `Text` pairs), `Taxonomy` (allowed values by field), and `EnergyRange`. It returns JSON keyed by `genre`, `tags`, `moods`, `contexts`, or `energy`, plus `name` for an optional station name. Each field is an array of objects such as `{"Value":"Ambient","Evidence":0}`. `Evidence` is the zero-based index of the supporting input item, and energy is a string from `"1"` to `"5"`. The review shows suggested and current names together. Press `u` to use the suggested name. Set `DJ_MORSECODE_SAMPLE_STATION=1` to sample distinct ICY artist–title pairs for up to ten seconds. The review flags samples with fewer than two pairs and shows which observations support genre and tag suggestions.
+To connect an optional external classifier, set `DJ_MORSECODE_STATION_CLASSIFIER` to an executable. It inherits only the executable path, locale, and temporary-directory environment settings. It receives one JSON object on stdin with `Evidence` (an array of `Source` and `Text` pairs), `Taxonomy` (allowed values by field), and `EnergyRange`. It returns JSON keyed by `genre`, `tags`, `moods`, `contexts`, or `energy`, plus `name` for an optional station name. Each field is an array of objects such as `{"Value":"Ambient","Evidence":0}`. `Evidence` is the zero-based index of the supporting input item, and energy is a string from `"1"` to `"5"`. The review shows suggested and current names together. Press `u` to use the suggested name. Set `DJ_MORSECODE_SAMPLE_STATION=1` to sample distinct ICY artist–title pairs for up to ten seconds. The review flags samples with fewer than two pairs and shows which observations support genre and tag suggestions. Structured homepage descriptions and genres from station or broadcast-service JSON-LD carry their own provenance, and competing catalog genres are shown for review.
 
 ### Favorite Stations
 
@@ -299,17 +301,21 @@ Press `n` in the show list for New Episodes. The view shows dated, unfinished ep
 
 While a podcast or M4B audiobook plays, press `e`, then `s` to cycle the saved speed through 1×, 1.25×, 1.5×, 1.75×, and 2×. Press `e`, then `h` for chapters. Highlight a chapter and press Enter to jump to it.
 
-During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, Podcast Namespace JSON, HTML, and plain text. HTML transcripts can follow playback and seek when the publisher provides cue times. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript. Press `/` to search, `n` or `N` to move through matches, or Enter to jump to a timed result.
+During an episode, press `e`, then `p`, to open a publisher-provided transcript. The reader supports WebVTT, SRT, Podcast Namespace JSON, HTML, and plain text. HTML transcripts can follow playback and seek when the publisher provides cue times. Use the arrow keys to read ahead and `f` to return to the current cue in a timed transcript. Press `/` to search, `n` or `N` to move through matches, or Enter to jump to a timed result. The reader tries other supported versions if the preferred one is unavailable or unreadable. Press `v` to switch versions when the publisher supplies alternatives.
+
+While a podcast or audiobook plays, press `e`, then `m` for **Saved Moments**. Press `a` to name the current timestamp. Select a moment and press Enter to jump to it. You can also open moments with `m` from the item’s listening history details and start playback at the saved timestamp after a restart.
 
 ## Search and Discovery Recap
 
 Press `/` from Home or Now Playing to search stations, indexed local music, Navidrome, Jellyfin, followed podcasts, and listening history. Results display their source as they arrive. Press Tab while entering a query to select a source. **Local only** searches the station catalog, listening history, and configured local files without sending the query to remote providers. Press Enter to tune, play, or open a result, `a` to queue a playable item, and `d` for details.
 
+After a search, press `r` to see source-by-source results and failures. Select a failed source and press Enter to retry it. Esc returns to the same result row.
+
 Select **Discovery recap** on Home for stations first heard in the past week, recently saved tracks, and sourced DJ Notes on newly qualified plays with an accepted recording match. Use Enter to open or play an entry, or `l` to explore related tracks when available.
 
 ## Portable listening state
 
-Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, and named Music Links. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to the library and resolve against `DJ_MORSECODE_MUSIC_DIR` on import. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
+Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, named Music Links, named DJ Sets, hidden stations, and Less like this feedback. Import previews name conflicts and keeps existing local sets. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to the library and resolve against `DJ_MORSECODE_MUSIC_DIR` on import. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
 
 ## Autonomous Sessions
 
@@ -346,13 +352,15 @@ Press `l` in the station picker or **Why This Station** to toggle **Less like th
 
 ## Station Health
 
-Press `e` on a station in either health view to compare configured endpoints and their latest outcomes. Press `p` to preview the selected endpoint, `[` or `]` to move it, and Enter to review the order before saving.
+Press `e` on a station in any health view to compare configured endpoints and their latest outcomes. Press `p` to preview the selected endpoint, `[` or `]` to move it, and Enter to review the order before saving.
 
-Open Station Health with `i`, then `s`. A station appears after five consecutive failed tune attempts. The view shows the failure count and the latest failure time. A confirmed tune clears the warning. Programmed selection first tries other eligible stations for 30 minutes after a flagged station’s most recent failure. Manual tuning remains available, and the cooldown is shown in Station Health. Highlight a station to see its three latest outcomes and press Enter to retry it.
+Open Station Health with `i`, then `s`. The Warnings filter shows stations after five consecutive failed tune attempts. Press Tab to cycle through Warnings, All, and Unobserved. Press `/` to search by name, ID, genre, or tag. The view shows the failure count and the latest failure time. A confirmed tune clears the warning. Programmed selection first tries other eligible stations for 30 minutes after a flagged station’s most recent failure. Manual tuning remains available, and the cooldown is shown in Station Health. Highlight a station to see its three latest outcomes and press Enter to retry it.
 
 Press `r` on a flagged station to enter a replacement primary URL. Enter checks the HTTP response. Review the result, then press Enter again to save or Esc to discard. The replacement keeps the station ID, favorites, history, and backup endpoints. Retry to confirm playback and clear the warning.
 
-Press Tab in Station Health to see the latest observed outcome for each configured endpoint. Press `p` to select a backup, check it for audio, and preview the new order. Save to make the verified backup primary and retain the former primary as the first backup.
+In the All and Unobserved filters, the selected station shows its configured endpoints and their latest outcomes where available. Press `p` to select a backup, check it for audio, and preview the new order. Save to make the verified backup primary and retain the former primary as the first backup.
+
+Press `d` to review stations with matching configured endpoints. In that view, `r` checks for shared redirect destinations. Groups show endpoints, favorite status, and the last confirmed listen. Select a station and press `h`, then `y` to hide it while keeping its identity, favorite, and history.
 
 Tune and endpoint outcomes persist across launches in the same local file as listening history. Each accepted tune that remains idle past the grace period contributes one failure. A paused tune gets a fresh grace period on resume.
 
@@ -389,6 +397,8 @@ Press `i`, then `w`, to see why a station was picked. Normal programmed selectio
 Home can suggest a vibe or mood you’ve explicitly picked on at least two different days in the same six-hour part of the day over the last 90 days. Select the suggestion to start playback.
 
 ## Playback Inspector and DJ Notes
+
+Run `dj dj-note-candidates` to rank recurring qualified radio recordings for story research. The report links accepted recordings to MusicBrainz, identifies existing curated stories, and flags unknown recordings for identity and source review.
 
 Open the live inspector with `i`, then `p`. Press `x` there to save a shareable diagnostic report without endpoint URLs, file paths, credentials, or raw metadata. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state. Recent endpoint events show the requested URL, which endpoint played, and whether a failure happened during startup, active playback, or recovery.
 

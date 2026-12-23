@@ -38,7 +38,7 @@ DJ MorseCode currently provides:
 
 Listening history records confirmed station tunes and explicitly played source media across application sessions while preserving revisits chronologically. Radio tracks enter history after 30 seconds of verified audible playback in one airing.
 
-History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks, with replay and queue actions when the bookmark has a playable source. Saved Tracks can find a matching local, Navidrome, or Jellyfin copy of a radio bookmark.
+History includes entry details, station retuning, local and curated media replay, per-launch session summaries, text and date search, and 7- and 30-day listening trends. Tracks can be saved from Now Playing or history and revisited in Saved Tracks, with replay and queue actions when the bookmark has a playable source. Saved Tracks can find a matching local, Navidrome, or Jellyfin copy and attach it to the original bookmark. Filtered history can be exported as CSV or JSON with display labels and timestamps.
 
 ## Session Intelligence
 
@@ -94,7 +94,7 @@ From Station Health, review durable endpoint outcomes, test a replacement primar
 
 Inspired by VH1 Pop-Up Video.
 
-Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Nine stories draw on firsthand artist interviews, each matched to a MusicBrainz recording. The latest additions use qualified listening history to select recordings. Track Context retains the recording notes and their sources. The local `dj-note-candidates` report ranks recurring qualified recordings for source research. Additional curated stories remain open as eligible recordings emerge. Track Context also supports reviewed personal notes with a source URL, stored locally against a confirmed recording.
+Now Playing can briefly show station returns, release details, and notes about collaborators, recording locations, samples, and covers. Nine stories draw on firsthand artist interviews, each matched to a MusicBrainz recording. The latest additions use qualified listening history to select recordings. Track Context retains the recording notes and their sources. The local `dj-note-candidates` report ranks recurring qualified recordings for source research. Additional curated stories remain open as eligible recordings emerge. Track Context also supports reviewed personal notes with a source URL, stored locally against a confirmed recording. The Home library searches personal notes and sourced stories from qualified listening history, and supports editing and deleting personal notes.
 
 ### Examples:
 
@@ -118,9 +118,9 @@ Current integrations include:
 - M3U station catalogs and proposals
 - curated YouTube media and one configured local music folder with cached tag search and ordered album or folder queueing
 - one configured Navidrome server and one configured Jellyfin account with music search, album queueing, and replay from history
-- searchable and editable Spotify and YouTube Music links, with reviewed browser searches from Music Links or the current track context
+- searchable and editable Spotify and YouTube Music links with reviewed bulk import, with reviewed browser searches from Music Links or the current track context
 - Apple Music storefront catalog search with browser handoff
-- a reorderable, persistent queue with a retry list, named queue snapshots, and seek and resume for finite media
+- a reorderable, persistent queue with a retry list, searchable and editable named queue snapshots, and seek and resume for finite media
 - followed podcast RSS feeds with episode playback and publisher transcripts
 - Last.fm related tracks from Now Playing and track history
 
@@ -152,7 +152,7 @@ Current enrichment includes:
 - MusicBrainz recording identity
 - MusicBrainz release information, lead artist profiles, and recording credits
 - Last.fm contextual tags
-- user-managed local LRC files and LRCLIB plain and synchronized lyrics
+- user-managed local LRC files, reviewed local imports with adjustable timing, and LRCLIB plain and synchronized lyrics
 - an on-demand view with recording confidence, source links, and plain or synchronized lyric provenance
 - album- and duration-aware LRCLIB matching with alternate selection and reversible version-specific rejection
 - a collaborator browser with recording roles, artist profiles, and MusicBrainz links
@@ -169,7 +169,7 @@ The lyrics panel should default to hidden while still exposing whether lyrics ar
 
 ## Catalogs
 
-New stations from local or remote M3U feeds can be selected and reviewed in Tune. Saved feeds can be refreshed with a reviewed diff from Tune or the CLI. A separate reviewed catalog transfer preserves stable IDs, endpoints, tags, and provenance for custom stations and edited built-ins. Stations can use ordered backup endpoints within a single tune attempt.
+New stations from local or remote M3U feeds can be selected and reviewed in Tune. Saved feeds can be refreshed with a reviewed diff from Tune or the CLI. Tune supports selecting changes individually and confirming missing-station removals. A separate reviewed catalog transfer preserves stable IDs, endpoints, tags, and provenance for custom stations and edited built-ins. Stations can use ordered backup endpoints within a single tune attempt.
 
 The catalog audit can check configured endpoints for reachability, redirects, and failures. Stations with labeled endpoints can prefer a codec or bitrate before trying the other endpoints in catalog order. Selected stations can also be checked for audio playback with a bounded mpv probe. The audit flags stations that share a configured URL or redirect destination for review.
 
@@ -179,7 +179,7 @@ DJ MorseCode should make adding and maintaining stations substantially easier th
 
 ### Assisted Station Import
 
-The single-stream importer uses ICY metadata and optional homepage title, description, Open Graph description, and station JSON-LD to suggest catalog genres, tags, moods, and contexts. An optional bounded ICY sample collects distinct artist–title pairs and shows which observations support the suggestions. A further opt-in resolves sampled recordings with MusicBrainz and can use track-level Last.fm tag evidence when configured. Directory reviews can preview audio before saving. Review the evidence and edit individual fields before saving. The catalog retains the original stream URL and evidence for the saved values.
+The single-stream importer uses ICY metadata and optional homepage title, description, Open Graph description, and station JSON-LD to suggest catalog genres, tags, moods, and contexts. An optional bounded ICY sample collects distinct artist–title pairs and shows which observations support the suggestions. A further opt-in resolves sampled recordings with MusicBrainz and can use track-level Last.fm tag evidence when configured. Directory reviews can preview audio before saving. Review the evidence and edit individual fields before saving. The catalog retains the original stream URL and evidence for the saved values. The station editor can refresh that evidence and review classification updates under the existing ID.
 
 Future classification can use additional evidence:
 
@@ -226,7 +226,7 @@ The inspector uses the playback snapshot from the normal application tick.
 
 The app has a dependency doctor, tagged macOS and Linux archives, a shareable redacted Inspector report, and CI for tests, vet, vulnerability scanning, and real-mpv playback. Playback sampling runs off the interface update loop. History projections are reused until new listening data arrives, and New Episodes uses conditional feed refreshes.
 
-A reviewed portable state import can merge favorites, pinned intents, Saved Tracks, upcoming media, resume positions, named Music Links, named DJ Sets, hidden stations, and Less like this feedback. Podcast subscriptions can move via OPML.
+A reviewed portable state import can merge favorites, pinned intents, Saved Tracks, upcoming media, resume positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, and personal DJ Notes. Podcast subscriptions can move via OPML.
 
 ## Interface
 
@@ -242,7 +242,7 @@ It should still feel like another pane in tmux rather than another application.
 
 ## Other Media
 
-Followed RSS podcasts support episode status, a cached New Episodes view, Home resume, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML transcripts support search and timed navigation when cue times are present. The transcript reader falls back between published formats and lets listeners choose another available version. Podcasts and audiobooks can save multiple named moments independently of resume progress. Timed transcript cues can create moments directly, and a searchable library on Home opens moments across episodes and books.
+Followed RSS podcasts support episode status, a cached New Episodes view, Home resume, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML transcripts support search and timed navigation when cue times are present. The transcript reader falls back between published formats and lets listeners choose another available version and filter by publisher-provided speaker labels. Podcasts and audiobooks can save multiple named moments independently of resume progress. Timed transcript cues can create moments directly, and a searchable library on Home opens moments across episodes and books.
 
 Those modes should earn their way into the product rather than complicating the radio experience prematurely.
 

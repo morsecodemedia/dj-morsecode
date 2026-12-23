@@ -30,6 +30,14 @@ func (m model) openSavedMoments() model {
 		m.SavedMoments.Status = err.Error()
 		return m
 	}
+	m.SavedMoments.Items, err = readSavedMoments(root, m.legacyMomentItems())
+	if err != nil {
+		m.SavedMoments.Status = err.Error()
+	}
+	return m
+}
+
+func (m model) legacyMomentItems() map[string]source.MediaItem {
 	legacy := make(map[string]source.MediaItem)
 	for _, entry := range m.listeningEntries() {
 		if entry.Media.Valid() && isSpokenWord(entry.Media) {
@@ -46,13 +54,8 @@ func (m model) openSavedMoments() model {
 			}
 		}
 	}
-	m.SavedMoments.Items, err = readSavedMoments(root, legacy)
-	if err != nil {
-		m.SavedMoments.Status = err.Error()
-	}
-	return m
+	return legacy
 }
-
 func readSavedMoments(root string, legacy map[string]source.MediaItem) ([]mediaBookmark, error) {
 	dirs, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {

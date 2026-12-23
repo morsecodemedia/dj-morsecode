@@ -31,6 +31,9 @@ type portablePosition struct {
 }
 
 type portableState struct {
+	NamedQueues       []namedQueue    `json:",omitempty"`
+	Moments           []mediaBookmark `json:",omitempty"`
+	PersonalNotes     []portableNote  `json:",omitempty"`
 	Version           int
 	Favorites, Pinned []string
 	Saved             []observation.SavedTrack
@@ -78,6 +81,9 @@ func exportState(path string) error {
 		return err
 	}
 	if err := exportListeningPreferences(&state); err != nil {
+		return err
+	}
+	if err := exportCollections(&state, model{ObservationHistory: sink}); err != nil {
 		return err
 	}
 	slices.Sort(state.Favorites)
@@ -270,6 +276,10 @@ func importState(path string, input io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	collections, err := reviewCollections(state, root, out)
+	if err != nil {
+		return err
+	}
 	for index, track := range state.Saved {
 		state.Saved[index].Media = restorePortableItem(track.Media, root)
 	}
@@ -376,6 +386,11 @@ func importState(path string, input io.Reader, out io.Writer) error {
 	}
 	if err := preferences.save(); err != nil {
 		return err
+	}
+	for _, entry := range collections {
+		if err := writeStateJSON(entry.path, entry.data, false); err != nil && !os.IsExist(err) {
+			return err
+		}
 	}
 	_, err = fmt.Fprintln(out, "Portable state merged. Restart DJ MorseCode to load changes.")
 	return err

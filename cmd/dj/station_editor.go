@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -19,6 +21,7 @@ type stationEditor struct {
 	Offset               int
 	Compare              bool
 	Endpoint             int
+	Classification       stationClassificationReview
 }
 
 var stationEditorFields = []struct{ Key, Name string }{
@@ -162,15 +165,27 @@ func (e stationEditor) changes() []string {
 			rows = append(rows, field.Name, "− "+before, "+ "+after)
 		}
 	}
+	for _, field := range []string{"genre", "moods", "contexts", "energy"} {
+		before, after := stationClassificationValue(e.Before, field), stationClassificationValue(e.After, field)
+		if before != after {
+			rows = append(rows, field, "− "+before, "+ "+after)
+		}
+	}
+	if !reflect.DeepEqual(e.Before.ClassificationEvidence, e.After.ClassificationEvidence) {
+		rows = append(rows, "Updated evidence for accepted classification fields.")
+	}
 	return rows
 }
 
 func (m model) renderStationEditor() string {
 	e := m.Editor
+	if e.Classification.Open {
+		return m.renderStationClassification()
+	}
 	if e.Compare {
 		return m.renderEndpointComparison()
 	}
-	title, footer := "EDIT STATION", "enter review • esc discard"
+	title, footer := "EDIT STATION", "r refresh classification • enter review • esc discard"
 	rows := []string{e.Before.ID}
 	switch {
 	case e.Field != "":
@@ -205,4 +220,22 @@ func (m model) renderStationEditor() string {
 		rows = append(rows, e.Status)
 	}
 	return ui.RenderWrappedControls(title, rows, m.Width, footer)
+}
+
+func stationClassificationValue(s radio.Station, field string) string {
+	switch field {
+	case "genre":
+		return s.Genre
+	case "tags":
+		return strings.Join(s.Tags, ", ")
+	case "moods":
+		return strings.Join(s.Moods, ", ")
+	case "contexts":
+		return strings.Join(s.Contexts, ", ")
+	case "energy":
+		if s.Energy > 0 {
+			return strconv.Itoa(s.Energy)
+		}
+	}
+	return ""
 }

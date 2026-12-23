@@ -36,7 +36,7 @@ func TestPublisherFeedResolvesEpisodeAndTimedTranscript(t *testing.T) {
 		t.Fatalf("episode: %+v", item)
 	}
 	transcript, err := ReadTranscript(context.Background(), item)
-	if err != nil || !transcript.Timed || len(transcript.Cues) != 2 || transcript.Cues[0].Text != "Hello." || transcript.Cues[1].Start != 4250*time.Millisecond {
+	if err != nil || !transcript.Timed || len(transcript.Cues) != 2 || transcript.Cues[0].Text != "Hello." || transcript.Cues[0].Speaker != "Host" || transcript.Cues[1].Start != 4250*time.Millisecond {
 		t.Fatalf("transcript: %+v %v", transcript, err)
 	}
 }

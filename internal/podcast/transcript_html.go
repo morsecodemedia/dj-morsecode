@@ -63,7 +63,7 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 		if speaker != "" {
 			text = speaker + ": " + text
 		}
-		result.Cues = append(result.Cues, Cue{Start: start, Text: text})
+		result.Cues = append(result.Cues, Cue{Start: start, Text: text, Speaker: speaker})
 		result.Timed = result.Timed && hasTime
 		start, hasTime, speaker = 0, false, ""
 	}

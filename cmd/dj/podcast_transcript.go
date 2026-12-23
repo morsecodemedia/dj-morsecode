@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -29,6 +30,7 @@ type transcriptView struct {
 	Match        int
 	Version      int
 	Versions     int
+	Speaker      string
 }
 
 type transcriptMsg struct {
@@ -94,7 +96,7 @@ func (m model) updateTranscript(msg transcriptMsg) model {
 		view.Status = "Other transcript versions are unavailable."
 		return m
 	}
-	view.Data, view.Version, view.Status = msg.Data, msg.Version, ""
+	view.Data, view.Version, view.Status, view.Speaker = msg.Data, msg.Version, "", ""
 	view.Offset, view.Match, view.Follow = 0, 0, msg.Data.Timed
 	return m
 }
@@ -104,11 +106,35 @@ func (m model) transcriptRows() ([]string, int, []int, []int) {
 	return rows, active, matches, matchCues
 }
 
+func (v transcriptView) speakers() []string {
+	var speakers []string
+	for _, cue := range v.Data.Cues {
+		if cue.Speaker != "" && !slices.Contains(speakers, cue.Speaker) {
+			speakers = append(speakers, cue.Speaker)
+		}
+	}
+	return speakers
+}
+
+func (v transcriptView) cues() []podcast.Cue {
+	if v.Speaker == "" {
+		return v.Data.Cues
+	}
+	var cues []podcast.Cue
+	for _, cue := range v.Data.Cues {
+		if cue.Speaker == v.Speaker {
+			cues = append(cues, cue)
+		}
+	}
+	return cues
+}
+
 func (m model) transcriptLayout() ([]string, int, []int, []int, []int) {
 	view := m.Transcript
 	active := -1
+	cues := view.cues()
 	if view.Data.Timed {
-		active = sort.Search(len(view.Data.Cues), func(i int) bool { return view.Data.Cues[i].Start > m.LastPlayback.Position }) - 1
+		active = sort.Search(len(cues), func(i int) bool { return cues[i].Start > m.LastPlayback.Position }) - 1
 	}
 	width := m.Width
 	if width <= 0 {
@@ -117,9 +143,12 @@ func (m model) transcriptLayout() ([]string, int, []int, []int, []int) {
 	var rows []string
 	activeRow := 0
 	var matchRows, matchCues, cueRows []int
-	for i, cue := range view.Data.Cues {
+	for i, cue := range cues {
 		cueRows = append(cueRows, len(rows))
 		label := ui.PlainLine(cue.Text)
+		if cue.Speaker != "" && !strings.HasPrefix(cue.Text, cue.Speaker+": ") {
+			label = ui.PlainLine(cue.Speaker) + " · " + label
+		}
 		if view.Query != "" && strings.Contains(strings.ToLower(label), strings.ToLower(view.Query)) {
 			if view.Match == len(matchRows) {
 				label = "◆ " + label
@@ -159,6 +188,17 @@ func (m model) updateTranscriptKey(msg tea.KeyMsg) model {
 		return m
 	}
 	switch key {
+	case "tab":
+		speakers := view.speakers()
+		if len(speakers) > 0 {
+			i := slices.Index(speakers, view.Speaker) + 1
+			view.Speaker = append([]string{""}, speakers...)[(i+1)%(len(speakers)+1)]
+			view.Offset, view.Match = 0, 0
+			_, _, matches, _ := m.transcriptRows()
+			if len(matches) > 0 && !view.Follow {
+				view.Offset = matches[0]
+			}
+		}
 	case "/":
 		view.Searching = true
 		view.Draft = view.Query
@@ -171,7 +211,7 @@ func (m model) updateTranscriptKey(msg tea.KeyMsg) model {
 		}
 		if key == "enter" {
 			if view.Data.Timed {
-				if err := m.seekToMediaPosition(view.Data.Cues[cues[view.Match]].Start); err != nil {
+				if err := m.seekToMediaPosition(view.cues()[cues[view.Match]].Start); err != nil {
 					view.Status = err.Error()
 				} else {
 					view.Status = ""
@@ -228,6 +268,9 @@ func (m model) renderTranscript() string {
 		rows = append([]string{fmt.Sprintf("%d matches for %q", len(matches), m.Transcript.Query)}, rows...)
 	}
 	title := "PUBLISHER TRANSCRIPT"
+	if m.Transcript.Speaker != "" {
+		title += " · " + ui.PlainLine(m.Transcript.Speaker)
+	}
 	if m.Transcript.Versions > 1 {
 		title += fmt.Sprintf(" · %d/%d", m.Transcript.Version+1, m.Transcript.Versions)
 	}
@@ -241,6 +284,9 @@ func (m model) transcriptControls() string {
 	versions := ""
 	if m.Transcript.Versions > 1 {
 		versions = " • v next version"
+	}
+	if len(m.Transcript.speakers()) > 0 {
+		versions += " • tab speaker"
 	}
 	if m.Transcript.Query != "" {
 		if m.Transcript.Data.Timed {
@@ -267,7 +313,8 @@ func (m model) transcriptVisibleRows() int {
 
 func (m model) bookmarkTranscriptCue() model {
 	view := m.Transcript
-	if !view.Data.Timed || len(view.Data.Cues) == 0 || view.RootID != m.PlayingEntryID ||
+	cues := view.cues()
+	if !view.Data.Timed || len(cues) == 0 || view.RootID != m.PlayingEntryID ||
 		m.PlayingEntryID == 0 || !m.SourceMedia.Valid() || !isSpokenWord(m.SourceMedia) {
 		return m
 	}
@@ -281,7 +328,7 @@ func (m model) bookmarkTranscriptCue() model {
 	default:
 		index = max(0, sort.Search(len(rows), func(i int) bool { return rows[i] > view.Offset })-1)
 	}
-	cue := view.Data.Cues[index]
+	cue := cues[index]
 	m = m.openMediaBookmarks(m.SourceMedia)
 	if m.MediaBookmarks.Dir != "" {
 		label := []rune(cleanStationName(cue.Text))

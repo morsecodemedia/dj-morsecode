@@ -135,6 +135,8 @@ func (m model) applyControlAction(
 		return m.openStationDirectory(), nil
 	case controls.ActionOpenPodcasts:
 		return m.openPodcasts()
+	case controls.ActionDJNoteLibrary:
+		return m.openDJNoteLibrary(), nil
 	case controls.ActionSavedMoments:
 		return m.openSavedMoments(), nil
 	case controls.ActionOpenMediaBookmarks:

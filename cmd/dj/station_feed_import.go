@@ -17,16 +17,18 @@ import (
 )
 
 type stationFeedImport struct {
-	Open, Editing, Review bool
-	Refreshing            bool
-	KnownFeeds            []string
-	RefreshPlan           *stationFeedRefresh
-	Location, Status      string
-	Index                 int
-	Request               uint64
-	Choices               []radio.Station
-	Selected              map[int]bool
-	Cancel                context.CancelFunc
+	Open, Editing, Review          bool
+	Refreshing                     bool
+	KnownFeeds                     []string
+	RefreshPlan                    *stationFeedRefresh
+	RefreshExcluded, RemoveMissing map[int]bool
+	ConfirmRemovals                bool
+	Location, Status               string
+	Index                          int
+	Request                        uint64
+	Choices                        []radio.Station
+	Selected                       map[int]bool
+	Cancel                         context.CancelFunc
 }
 
 type stationFeedRefresh struct {
@@ -84,6 +86,7 @@ func (m model) receiveStationFeedImport(msg stationFeedImportMsg) model {
 	}
 	if msg.Refresh != nil {
 		v.RefreshPlan, v.Index = msg.Refresh, 0
+		v.RefreshExcluded, v.RemoveMissing = make(map[int]bool), make(map[int]bool)
 		v.Status = fmt.Sprintf("%d added or changed · %d missing", len(msg.Refresh.Upserts), len(msg.Refresh.Missing))
 		return m
 	}
@@ -94,6 +97,10 @@ func (m model) receiveStationFeedImport(msg stationFeedImportMsg) model {
 
 func (m model) updateStationFeedImport(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	v := &m.FeedImport
+	if v.ConfirmRemovals && key.String() == "esc" {
+		v.ConfirmRemovals = false
+		return m, nil
+	}
 	switch key.String() {
 	case "esc":
 		if v.Review {
@@ -222,12 +229,7 @@ func (v stationFeedImport) selectedStations() []radio.Station {
 func (m model) renderStationFeedImport() string {
 	v := m.FeedImport
 	if v.RefreshPlan != nil {
-		footer := "s save, keep missing • p save and remove missing • ↑/↓ scroll • esc back"
-		count := m.visibleListRows(footer, 1)
-		wrapped := m.stationRefreshRows()
-		start := min(v.Index, max(0, len(wrapped)-count))
-		rows := append([]string{v.Status}, wrapped[start:min(len(wrapped), start+count)]...)
-		return ui.RenderWrappedControls("REVIEW M3U REFRESH", rows, m.Width, footer)
+		return m.renderStationFeedRefresh()
 	}
 	title, footer := "IMPORT M3U", "space select • a select all • enter review • esc back"
 	var rows []string
@@ -269,39 +271,122 @@ func (m model) renderStationFeedImport() string {
 func (m model) updateStationFeedRefresh(key string) model {
 	v := &m.FeedImport
 	plan := v.RefreshPlan
+	if (v.ConfirmRemovals && key != "y") || (!v.ConfirmRemovals && key == "y") {
+		return m
+	}
 	switch key {
 	case "up", "k":
 		v.Index = max(0, v.Index-1)
 	case "down", "j":
-		v.Index = min(v.Index+1, max(0, len(m.stationRefreshRows())-1))
-	case "s", "p":
-		var removals []string
-		if key == "p" {
-			removals = plan.Missing
+		v.Index = min(v.Index+1, max(0, len(plan.Upserts)+len(plan.Missing)-1))
+	case " ":
+		if v.Index < len(plan.Upserts) {
+			if v.RefreshExcluded == nil {
+				v.RefreshExcluded = make(map[int]bool)
+			}
+			v.RefreshExcluded[v.Index] = !v.RefreshExcluded[v.Index]
+		} else if i := v.Index - len(plan.Upserts); i < len(plan.Missing) {
+			if v.RemoveMissing == nil {
+				v.RemoveMissing = make(map[int]bool)
+			}
+			v.RemoveMissing[i] = !v.RemoveMissing[i]
 		}
-		if len(plan.Upserts)+len(removals) == 0 {
-			v.Status = "No changes to save."
+	case "s", "y":
+		var selected []radio.Station
+		for i, station := range plan.Upserts {
+			if !v.RefreshExcluded[i] {
+				selected = append(selected, station)
+			}
+		}
+		var removals []string
+		for i, id := range plan.Missing {
+			if v.RemoveMissing[i] {
+				removals = append(removals, id)
+			}
+		}
+		if len(removals) > 0 && !v.ConfirmRemovals {
+			v.ConfirmRemovals = true
 			return m
 		}
-		if err := plan.Catalog.RefreshFeed(plan.Origin, plan.Upserts, removals); err != nil {
+		if len(selected)+len(removals) == 0 {
+			v.Status = "No changes selected."
+			return m
+		}
+		v.ConfirmRemovals = false
+		if err := plan.Catalog.RefreshFeed(plan.Origin, selected, removals); err != nil {
 			v.Status = err.Error()
 			return m
 		}
 		radio.Stations = plan.Catalog.Stations()
 		v.Open = false
-		m.PlaybackStatus = fmt.Sprintf("Saved %d station changes and removed %d missing stations.", len(plan.Upserts), len(removals))
+		m.PlaybackStatus = fmt.Sprintf("Saved %d station changes and removed %d missing stations.", len(selected), len(removals))
 	}
 	return m
 }
 
-func (m model) stationRefreshRows() []string {
+func (m model) renderStationFeedRefresh() string {
+	v := m.FeedImport
+	plan := v.RefreshPlan
+	const title = "REVIEW M3U REFRESH"
+	if v.ConfirmRemovals {
+		count := 0
+		for _, selected := range v.RemoveMissing {
+			if selected {
+				count++
+			}
+		}
+		return ui.RenderWrappedControls(title, []string{fmt.Sprintf("Remove %d selected missing stations and save selected updates?", count)}, m.Width, "y confirm removals • esc review")
+	}
+	footer := "space toggle • s save • ↑/↓ select • esc back"
+	var rows, details []string
+	stations := make(map[string]radio.Station)
+	for _, station := range plan.Catalog.Stations() {
+		stations[station.ID] = station
+	}
+	for i, station := range plan.Upserts {
+		label := "Add " + station.Name
+		if old, exists := stations[station.ID]; exists {
+			label = "Update " + station.Name
+			if v.Index == i {
+				details = append(details, "Previous "+old.StreamURL)
+			}
+		}
+		if v.Index == i {
+			details = append(details, "Next "+station.StreamURL)
+		}
+		mark := "✓ "
+		if v.RefreshExcluded[i] {
+			mark = "○ "
+		}
+		rows = append(rows, mark+label+" ["+station.ID+"]")
+	}
+	for i, id := range plan.Missing {
+		label := "Keep missing "
+		if v.RemoveMissing[i] {
+			label = "Remove missing "
+		}
+		rows = append(rows, label+id)
+	}
+	if len(rows) == 0 {
+		rows = append(rows, plan.Rows...)
+	}
 	width := m.Width
 	if width <= 0 {
 		width = 72
 	}
-	var rows []string
-	for _, line := range m.FeedImport.RefreshPlan.Rows {
-		rows = append(rows, strings.Split(ansi.Hardwrap(ui.PlainLine(line), width, false), "\n")...)
+	var wrapped []string
+	for _, line := range details {
+		wrapped = append(wrapped, strings.Split(ansi.Hardwrap(ui.PlainLine(line), width, false), "\n")...)
 	}
-	return rows
+	count := m.visibleListRows(footer, min(4, len(wrapped))+1)
+	start := min(max(0, v.Index-count/2), max(0, len(rows)-count))
+	rows = rows[start:min(start+count, len(rows))]
+	if v.Index >= start && v.Index-start < len(rows) {
+		rows[v.Index-start] = "▶ " + rows[v.Index-start]
+	}
+	rows = append(rows, wrapped...)
+	if v.Status != "" {
+		rows = append(rows, v.Status)
+	}
+	return ui.RenderWrappedControls(title, rows, m.Width, footer)
 }

@@ -12,8 +12,8 @@ func TestHTMLTranscriptTimesAndSpeakers(t *testing.T) {
 		<cite>Guest</cite><time>1:02.5</time><p>Three<br>four.</p>`
 	transcript, err := parseTranscript(doc, "text/html")
 	if err != nil || !transcript.Timed || len(transcript.Cues) != 2 ||
-		transcript.Cues[0] != (Cue{Start: time.Second, Text: "Presenter: One & two."}) ||
-		transcript.Cues[1] != (Cue{Start: 62500 * time.Millisecond, Text: "Guest: Three four."}) {
+		transcript.Cues[0] != (Cue{Start: time.Second, Text: "Presenter: One & two.", Speaker: "Presenter"}) ||
+		transcript.Cues[1] != (Cue{Start: 62500 * time.Millisecond, Text: "Guest: Three four.", Speaker: "Guest"}) {
 		t.Fatalf("unexpected HTML transcript: %+v, %v", transcript, err)
 	}
 	untimed, err := parseTranscript("<p>First</p><p>Second</p>", "text/html")

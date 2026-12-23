@@ -21,7 +21,7 @@ func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd)
 		m.LibraryPicker.CancelScan()
 	}
 	request := m.LibraryPicker.Request + 1
-	m.LibraryPicker = libraryPicker{Open: true, Matches: true, Request: request, CancelScan: cancel, Status: "Finding playable copies…"}
+	m.LibraryPicker = libraryPicker{Open: true, Matches: true, MatchedTrack: track, Request: request, CancelScan: cancel, Status: "Finding playable copies…"}
 	dir, remote, jellyfin := m.MusicDirectory, m.Navidrome, m.Jellyfin
 	return m, func() tea.Msg {
 		var found []source.MediaItem
@@ -60,4 +60,25 @@ func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd)
 		}
 		return libraryItemsMsg{Request: request, Items: matches, Err: lookupErr}
 	}
+}
+
+func (m model) attachSavedMedia(item source.MediaItem) model {
+	p := &m.LibraryPicker
+	track := p.MatchedTrack
+	if !p.Matches || m.ObservationHistory == nil || !m.ObservationHistory.IsTrackSaved(track.Artist, track.Title) {
+		p.Status = "The original bookmark is unavailable."
+		return m
+	}
+	if _, err := m.mediaPlaybackAddress(item); err != nil {
+		p.Status = safeDiagnostic(err.Error())
+		return m
+	}
+	track.Media = item
+	if err := m.ObservationHistory.SaveTrack(track); err != nil {
+		p.Status = err.Error()
+		return m
+	}
+	m.PlaybackStatus = "Attached playable copy from " + string(item.Ref.Source.Kind) + "."
+	m.LibraryPicker.Open, m.LibraryPicker.Matches = false, false
+	return m
 }

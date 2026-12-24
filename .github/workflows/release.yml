@@ -59,6 +59,8 @@ jobs:
             tail -n 50 "$RUNNER_TEMP/macports-sync.log"
             exit 1
           fi
+          # The playback fixtures do not need the optional JavaScript runtime.
+          sudo /opt/local/bin/port -N install yt-dlp -js_runtime
           sudo /opt/local/bin/port -N -b install mpv
           printf '%s\n' '/opt/local/bin' >> "$GITHUB_PATH"
       - name: Verify macOS installation and playback

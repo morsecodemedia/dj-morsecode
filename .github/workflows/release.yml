@@ -54,7 +54,11 @@ jobs:
           printf '%s  %s\n' '87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63' "$package" | shasum -a 256 -c
           sudo installer -pkg "$package" -target /
           printf '%s\n' 'https://distfiles.macports.org/ports.tar.gz [default]' | sudo tee /opt/local/etc/macports/sources.conf
-          sudo /opt/local/bin/port -N sync
+          # MacPorts 2.12.7 needs verbose mode to extract an HTTPS ports tree without a TTY.
+          if ! sudo /opt/local/bin/port -N -v sync > "$RUNNER_TEMP/macports-sync.log" 2>&1; then
+            tail -n 50 "$RUNNER_TEMP/macports-sync.log"
+            exit 1
+          fi
           sudo /opt/local/bin/port -N -b install mpv
           printf '%s\n' '/opt/local/bin' >> "$GITHUB_PATH"
       - name: Verify macOS installation and playback

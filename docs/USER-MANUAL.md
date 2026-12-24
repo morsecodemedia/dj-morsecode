@@ -1,0 +1,264 @@
+# DJ MorseCode User Manual
+
+DJ MorseCode plays internet radio, local music, podcasts, and other media in a terminal. Start with a station or choose a vibe, mood, or genre and let the DJ program the session.
+
+- [Build and install](#build-and-install)
+- [Get around](#get-around)
+- [Listen to radio](#listen-to-radio)
+- [Manage stations](#manage-stations)
+- [Play and discover media](#play-and-discover-media)
+- [Manage queues](#manage-queues)
+- [Listen to podcasts and audiobooks](#listen-to-podcasts-and-audiobooks)
+- [Use listening history and Saved Tracks](#use-listening-history-and-saved-tracks)
+- [Open lyrics, track context, and DJ Notes](#open-lyrics-track-context-and-dj-notes)
+- [Back up and move your state](#back-up-and-move-your-state)
+- [Troubleshoot](#troubleshoot)
+- [Environment settings](#environment-settings)
+- [Command-line reference](#command-line-reference)
+
+## Build and install
+
+Use a macOS or Linux terminal with Unicode support and mpv on your `PATH`. Install yt-dlp for curated YouTube audio, and FFmpeg for the `ffprobe` utility that indexes local music tags. Internet services require network access. Downloaded episodes and local files can be played offline.
+
+On macOS with Homebrew:
+
+```bash
+brew install mpv yt-dlp ffmpeg
+```
+
+On Debian or Ubuntu:
+
+```bash
+sudo apt install mpv yt-dlp ffmpeg
+```
+
+### Build from source
+
+Install the Go version in [go.mod](../go.mod), currently Go 1.26.12. Clone the repository, build the binary, and run the dependency check:
+
+```bash
+git clone https://github.com/morsecodemedia/dj-morsecode.git
+cd dj-morsecode
+go build -o dj ./cmd/dj
+./dj doctor
+./dj
+```
+
+For a user-local install:
+
+```bash
+mkdir -p "$HOME/.local/bin"
+install -m 755 ./dj "$HOME/.local/bin/dj"
+export PATH="$HOME/.local/bin:$PATH"
+dj
+```
+
+Put the `PATH` line in your shell startup file to keep it across new terminals. To try the source without installing, run `go run ./cmd/dj`.
+
+### Install a release archive
+
+When a binary release is available, choose the matching archive on the [GitHub Releases page](https://github.com/morsecodemedia/dj-morsecode/releases). Archive names use `darwin` for macOS and `linux` for Linux. Choose `arm64` for Apple Silicon or 64-bit ARM and `amd64` for 64-bit Intel or AMD. Check your platform with `uname -s` and `uname -m`.
+
+Download the archive and the release’s `SHA256SUMS`. Run `shasum -a 256 ARCHIVE.tar.gz` on macOS or `sha256sum ARCHIVE.tar.gz` on Linux, substituting the downloaded filename. Compare the result with that file’s entry in `SHA256SUMS`. Extract with `tar -xzf ARCHIVE.tar.gz`, install the extracted `dj` using the user-local install above, and run `dj doctor`.
+
+## Get around
+
+Keys are contextual and case-sensitive. In this manual, **c then p** means press and release `c`, then press `p`. **Ctrl+K** means press the keys together.
+
+| Keys | What they do |
+| --- | --- |
+| Up or Down, or `k` or `j` | Select a row in most lists |
+| Enter, Esc | Select or go back |
+| `?`, Ctrl+K | Open contextual keyboard help or search the command palette |
+| `/` from Home or Now Playing | Search configured sources |
+| `c`, `t`, `e`, `i` | Open Controls, Tune, Enhancements, or Info |
+| `c` then `p`, `m`, or `s` | Pause or resume, mute or unmute, or stop and return Home |
+| `c` then `v`, then Up or Down | Adjust volume |
+| `c` then Left or Right | Seek finite media back 15 seconds or forward 30 seconds |
+| `i` then `f` | Open compact Follow Mode. Esc returns to the normal view |
+| `q` from Home or Now Playing | Sign off and shut down the mpv process that DJ MorseCode started |
+
+The footer shows actions available in the current view. On Home, press uppercase `H` to customize launch actions. In that editor, use `[` and `]` to reorder, `p` to pin the highlighted action to the top, Space to hide or show it, `r` to reset, and `s` to save. Use Ctrl+K to find an action you hid from Home.
+
+Open **Audio leveling** in the command palette to set Off, Gentle, or Strong separately for radio, music, and spoken word. The setting persists across launches.
+
+## Listen to radio
+
+### Tune and organize stations
+
+- Choose **Tune a station** on Home or press `t` then `s`. Search with `/` and tune with Enter.
+- Press `f` on a station to toggle its favorite marker. **Favorite stations** is on Home and under `t` then `f`.
+- Press `d` in the station picker to hide a station. Restore it from **Hidden stations** under `t` then `d`. Press lowercase `l` to toggle **Less like this**, which lowers its programmed selection weight.
+- Open **Live news & talk** on Home or press `t` then `w` for spoken-word stations.
+- In **Station collections** on Home, press `a` to create or `e` to edit. Search for stations, select with Space, and press `s` to save. Enter on a saved collection starts a programmed session limited to its members.
+
+### Program a session
+
+Choose a vibe for the kind of session you want, a mood for its feel, or a genre for its musical range. Press `f` in the vibe or mood picker to pin a choice. Home lists pinned choices and can suggest a vibe or mood based on past selections around that time of day. **Resume Last Session** restores a previously confirmed programmed selection and rechecks station eligibility.
+
+| While listening | Action |
+| --- | --- |
+| `c` then `b` or `n` | Move back or forward through station navigation. Next can choose another programmed station |
+| `c` then `k` | **Keep Cookin’** selects another station within the active program |
+| `c` then `e` | **Encore** finds a similar station in the same genre |
+| `c` then `r` or `g` | **Surprise Me** favors less recently heard matches. **Go Deeper** favors less-heard related stations |
+| `c` then `x` | **Take Me Sideways** tries a different genre at nearby energy |
+| `c` then `[` or `]` | **Cool It Down** or **Go Harder** changes intensity once the next station confirms |
+| `i` then `w` | **Why This Station** shows matched criteria, recency, and applicable preference signals |
+
+Open **Discovery variety** with Ctrl+K to change the recent-station repeat window and favor favorites, unfamiliar stations, or a balance. Hidden stations and stations that failed during the current program are excluded from automatic choices.
+
+### Run a DJ Set or check a show schedule
+
+Open **DJ Set** on Home, choose a vibe and a 15-, 30-, or 60-minute base duration, and preview the warm-up, peak, and cool-down stages. Press `1`, `2`, or `3` to cycle a stage’s target energy. Press `e` to set stage-specific lengths and energy ranges or assign a station collection. Tab changes the stage in the editor. Use `s` to name and save the set, `b` to browse presets, or Enter to start. **Resume DJ Set** on Home restores a checkpointed set. Press `r` in the DJ Set builder for recaps and retune a recorded station with Enter.
+
+For a station with a configured public publisher schedule, find **Radio show guide** in the palette. The guide shows Now and Up Next, publisher update time when provided, and the schedule time zone. Use Up and Down to switch stations, `r` to refresh, and Enter to tune. To attach a compatible schedule, press `e` on a station in the picker and edit **Schedule URL** with `g`. See the [schedule configuration example](../README.md#programming-and-library-options).
+
+## Manage stations
+
+### Find or import stations
+
+- Press `t` then `b` to open radio directories. Press Ctrl+P to choose Radio Browser, Icecast / Xiph, OpenStations, combined search, station homepage, or external catalog. Search fields depend on the directory. Select a result with Enter, press `p` to preview audio or stop a preview, edit the proposal, and press `s` to save it.
+- For a single known stream, run `dj import-station URL [HOMEPAGE]`. Assisted Station Import explains its genre, tag, mood, context, and other suggestions. Optional ICY sampling and a local classifier provide more evidence. Review the fields before saving. The station editor’s `r` action refreshes classification for an existing station.
+- Press `t` then `i` for a local or remote M3U station feed. Select entries with Space, press Enter to review, and press `s` to save. Tab switches to refresh, and Ctrl+R cycles remembered sources. Toggle each proposed add, update, or missing-station removal during review and confirm removals explicitly.
+- To remember and refresh portable JSON catalogs, open that same feed screen and press Ctrl+E. Enter a local file or public URL, review the changes, and press `b` to remember the catalog or `s` to apply selected changes. To browse one without subscribing, choose **External catalog** in the directory picker. Enter a location or `LOCATION | WORDS` in the location field.
+- Press `e` on a station from the picker to edit its name, homepage, schedule, tags, primary, or backups. Press Enter to review and `s` to save. Use `dj catalog-history` to preview reverting selected fields from recent changes or `dj catalog-undo` to review undoing the latest change.
+
+### Repair stations and reconcile duplicates
+
+Open **Station Health** with `i` then `s`. Tab switches between Warnings, All, and Unobserved. Search with `/` and retune with Enter. Five consecutive failed attempts trigger a warning. A confirmed tune clears it. For 30 minutes after the last flagged failure, programmed selection first tries other eligible stations.
+
+- Press `e` to compare endpoints and outcomes. Preview with `p`, reorder with `[` and `]`, and press Enter to review the new order.
+- Press `r` to check and review a replacement primary URL. Lowercase `p` on the health list can verify and promote a configured backup.
+- Press `d` for duplicate review, then `r` there to compare redirects. Use `h` to review hiding a duplicate or `m` to review reconciling a group under the highlighted station. Reconciliation preserves aliases for prior station IDs and retains distinct endpoints as backups.
+- Use `dj audit-stations` for a catalog-wide HTTP audit or `dj audit-stations --audio STATION_ID` for an audio probe of one station. [Catalog configuration and classification options](../README.md#user-station-catalog)
+
+## Play and discover media
+
+### Configure sources
+
+| Source | Configuration and use |
+| --- | --- |
+| Local audio | Set `DJ_MORSECODE_MUSIC_DIR` for one folder or `DJ_MORSECODE_MUSIC_ROOTS` for named folders. Open **Local music** or `t` then `l`. Search with `/` or rescan with `r`. Enter plays and `a` queues. Use `A` for the album or `F` for the folder |
+| Navidrome | Set `DJ_MORSECODE_NAVIDROME_URL` and `DJ_MORSECODE_NAVIDROME_API_KEY`. Open it with `t` then `n`. Enter opens an artist, album, or track. Use `a` to queue |
+| Jellyfin | Set `DJ_MORSECODE_JELLYFIN_URL`, `DJ_MORSECODE_JELLYFIN_USERNAME`, and `DJ_MORSECODE_JELLYFIN_PASSWORD`. Open with `t` then `j` and browse, search, play, or queue from the configured account |
+| Curated YouTube audio | Choose **Play something** or press `t` then `y`. Install yt-dlp. Pick an entry with Enter or queue it with `a` |
+| Apple Music catalog | Set `DJ_MORSECODE_APPLE_MUSIC_DEVELOPER_TOKEN` and optionally `DJ_MORSECODE_APPLE_MUSIC_STOREFRONT` (default `us`). Results appear in unified search and open in your browser |
+| Spotify and YouTube Music | Open or search in your browser from **Music links** or Track Context. DJ MorseCode saves links and collections for later use |
+
+For named local libraries:
+
+```bash
+export DJ_MORSECODE_MUSIC_ROOTS='{"music":"/path/to/Music","books":"/path/to/Audiobooks"}'
+dj
+```
+
+Keep a library’s ID when moving its root. Older entries from the single-folder setup continue to use `DJ_MORSECODE_MUSIC_DIR`. Use HTTPS for remote library servers. Supply credentials from your local environment or password manager. [Source setup details](../README.md#source-media)
+
+### Search and save browser links
+
+Press `/` from Home or Now Playing. While entering the query, press Tab for a source scope. **Local only** includes stations, local music, and local listening history. Enter tunes, plays, or opens a result. Press `a` to queue playable items, `d` for details, or `r` to inspect source status and retry a failed source. **Discovery recap** on Home revisits recent activity.
+
+Open **Music links** on Home. Press `a` to add a link, `b` to review a batch, `w` to search in a browser, `/` to filter, or Enter to open. Use Tab to filter by provider, `f` by link type, `r` to rename, and `d` to remove a saved link. Press `g` for collections. Use `a` to create, Space to pick links, and `s` to save. Open a collection with Enter and use `x` to export its URLs.
+
+## Manage queues
+
+Open **Media queue** on Home when it has entries, or press `t` then `q`. Enter starts upcoming playback. Use `[` and `]` to reorder, `d` to remove, and Tab for skipped items and their reasons. Press `r` in Skipped to return an item to the queue. The upcoming and skipped lists survive an app restart.
+
+If you start a queue during radio, the station or programmed selection is held for the interlude. **Resume radio** appears on Home when the queue ends. Manual tuning, Stop, and the sleep timer clear the pending return.
+
+- Press `s` to save a named snapshot or `b` to browse named queues. Enter previews loading a snapshot. Use `a` to append or `r` to replace upcoming playback. Use `r` in the list to rename and `d` to review deletion.
+- In the named queue list, press `e` to edit saved contents. Use `/` to find an item to add, `[` and `]` to reorder, and `d` to remove from the draft. Enter opens review and `s` saves the snapshot. The live queue keeps its current contents.
+- Press `g` in the queue or search **Smart queues** in the palette. Create a rule with `n`. Choose unplayed local tracks, optionally scoped to a relative folder, or playable Saved Tracks unheard for 30 days. Preview the results before replacing upcoming playback.
+- Use `dj queue-import-m3u8 FILE NAME` and `dj queue-export-m3u8 NAME FILE` to exchange named queues containing local tracks. Review availability and skipped entries during import.
+
+## Listen to podcasts and audiobooks
+
+Open **Podcasts** from Home or with `t` then `p`. Press `f` to follow an RSS URL, Enter to list episodes, and `r` to refresh. On the list of subscriptions, `d` unfollows the highlighted show. In an episode list, Enter starts from the beginning, `p` resumes, `a` queues, and `m` cycles the episode status.
+
+- **Podcast Inbox.** Press `n` from subscriptions to refresh followed shows and open the inbox. Use Tab for show, `v` for status, `t` for age, and Space to select episodes. Uppercase `M` marks selections finished, `A` queues them, and `S` downloads them.
+- **Downloads.** Press `s` on an episode to download or review removal. Esc cancels an active download. Press `o` from subscriptions to browse offline copies, check storage, and play or resume downloaded episodes. Uppercase `P` protects a copy from batch cleanup. Press `x` to review cleanup of finished, unprotected episodes. Set `DJ_MORSECODE_OFFLINE_BUDGET_MIB` to change the default 4 GiB budget.
+- **Audiobooks and progress.** Open local M4B files in Local music. Press `p` on an item with a saved position to resume. **Continue listening** on Home lists in-progress podcasts and audiobooks. For items at least two minutes long, DJ MorseCode starts saving progress after 15 seconds.
+- **Chapters and speed.** While a podcast or book plays, press `e` then `h` to browse publisher or embedded chapters. Enter seeks to the highlighted chapter. Press `e` then `s` to cycle 1×, 1.25×, 1.5×, 1.75×, and 2×.
+- **Transcripts.** Press `e` then `p` for a publisher transcript. Formats include WebVTT, SRT, media-time TTML, Podlove XML, Podcast Namespace JSON, HTML, and plain text. Use `/` to search, `n` or `N` for matches, `v` for another version, and Tab for a speaker filter when available. In a timed transcript, Enter on a match seeks, `f` follows playback, and `b` saves a moment.
+- **Saved Moments.** Press `e` then `m`, then `a` to save a named timestamp. Open **Saved moments** from Home to search across items, jump with Enter, rename or retime with `e`, or review deletion with `d`.
+- **Sleep timer.** Press Ctrl+T to choose a duration or stop at the end of a playing episode, audiobook, or the current chapter. Open Chapters first to load chapter timing. Use `c` in the timer view to cancel. A timer stop leaves upcoming queue entries available.
+
+## Use listening history and Saved Tracks
+
+Open **History** with `h` on Home or `i` then `h` during playback. Tab filters entry types, `/` searches, and Enter opens details. Use `from:YYYY-MM-DD` and `to:YYYY-MM-DD` for inclusive local dates. In details, use `r` to replay or retune, `a` to queue eligible media, or `p` to resume where available. Listening history keeps confirmed station visits and media plays. A radio track enters history after 30 seconds of verified audible playback in one airing.
+
+| Action | Where |
+| --- | --- |
+| Export the current search and entry filter to CSV or JSON | `x` in History |
+| Pause recording for the current launch | `p` in History, then Ctrl+P |
+| Delete listens by date range and type | `p` in History, set the fields, press Enter to preview, and confirm |
+| Preview and save automatic retention windows by entry type | `p` in History, then Ctrl+R. Zero days keeps that type indefinitely |
+| View 7- or 30-day trends | `i` then `t`. Use Tab to change the range |
+| View summaries by app launch | `i` then `u` |
+
+Save a track with `e` then `b` during playback or `f` in a track’s history details. Open **Saved tracks** on Home or with `i` then `b`. Use Enter to play, `a` to queue, `l` for related tracks, or `d` to remove the bookmark. Press `f` to find a matching playable copy in configured libraries, and `s` on a match to attach it. Use uppercase `F` to browse attached copies, `P` to make a copy primary, or `D` to remove an alternate.
+
+## Open lyrics, track context, and DJ Notes
+
+- Use `e` then `l` to show or hide lyrics during music playback. Track Context under `e` then `t` shows recording identity, lyric source and format, and available recording notes and credits. Open artist credits with `c` when shown.
+- For a local LRC, press `i` in Track Context, enter a file path, preview its text, use Left or Right to adjust timing, and press `s` to save. Ctrl+R in the import dialog reviews removal. You can also keep manually named `Artist - Title.lrc` files in the local lyrics folder. `DJ_MORSECODE_LRC_DIR` overrides that folder.
+- Use `a` in Track Context for alternate lyric matches, `x` to reject an eligible match, or `r` to undo a rejection. For a playing Jellyfin track, lyrics attached to that exact server item can serve as a fallback. Track Context identifies the source.
+- Use `e` then `r` for Last.fm related tracks, with `LASTFM_API_KEY` configured. Use `e` then `w` for a browser music search from the current track.
+- A DJ Note can briefly appear on Now Playing. Open **DJ Notes** from Home to find personal and sourced stories. Tab cycles the library and themed editions. Enter opens a story and its source. In Track Context, press `n` on a confirmed recording to draft and preview a personal sourced note. In the library, `e` edits a personal note and `d` reviews deletion. [Enrichment details](../README.md#metadata-and-enrichment)
+
+## Back up and move your state
+
+Use a new output filename for exports. Imports show proposed changes for review. Close DJ MorseCode while using these commands and relaunch it after an import.
+
+| Move | Commands |
+| --- | --- |
+| User stations and edited built-ins | `dj catalog-export FILE` and `dj catalog-import FILE` |
+| Favorites, pinned intents, Saved Tracks, upcoming items, eligible resume positions, Music Links and their collections, station collections, hidden stations, Less like this feedback, named queues and DJ Sets, DJ Set recaps, Saved Moments, and personal DJ Notes | `dj state-export FILE` and `dj state-import FILE` |
+| Podcast subscriptions | `dj opml-export FILE` and `dj opml-import FILE` |
+| A named local queue for another player | `dj queue-export-m3u8 NAME FILE` and `dj queue-import-m3u8 FILE NAME` |
+| A filtered listening history report | `x` in History, then choose CSV or JSON |
+
+Portable state is a reviewed merge. Keep named library IDs consistent across machines so relative paths can resolve at the destination. Portable exports omit provider credentials. History reports are for analysis. Downloaded audio and preferences outside the export list remain in the local app data.
+
+## Troubleshoot
+
+- Run `dj doctor` to check tools and see the config and cache paths. Default app config is `~/Library/Application Support/dj-morsecode` on macOS and `${XDG_CONFIG_HOME:-$HOME/.config}/dj-morsecode` on Linux.
+- For connection problems, press `i` then `d` for **Provider connections**. It reports configuration, reachability, authentication, and catalog errors in broad categories. Press `r` to retry.
+- For playback problems, press `i` then `p` for the **Playback Inspector**. Press `x` there for a redacted report suitable for sharing. The live inspector includes metadata and paths. Press `i` then `o` to inspect current-session observations.
+- If a stream fails repeatedly, check Station Health. If a queued item fails, press Tab in Media Queue and inspect its skipped reason.
+- If a key opens something unexpected, press Esc to return, check the current footer, and use `?` or Ctrl+K from Home or Now Playing. Uppercase actions such as `H`, `M`, or `F` use Shift.
+
+## Environment settings
+
+Set variables before starting `dj`. A shell export applies to programs launched from that shell. To make nonsecret settings persistent, add their export lines to your shell startup file.
+
+| Settings | Purpose |
+| --- | --- |
+| `DJ_MORSECODE_MUSIC_DIR`, `DJ_MORSECODE_MUSIC_ROOTS` | Legacy single local library and named local roots |
+| `DJ_MORSECODE_NAVIDROME_URL`, `DJ_MORSECODE_NAVIDROME_API_KEY` | Navidrome server and API key |
+| `DJ_MORSECODE_JELLYFIN_URL`, `DJ_MORSECODE_JELLYFIN_USERNAME`, `DJ_MORSECODE_JELLYFIN_PASSWORD` | Jellyfin server and account |
+| `DJ_MORSECODE_APPLE_MUSIC_DEVELOPER_TOKEN`, `DJ_MORSECODE_APPLE_MUSIC_STOREFRONT` | Apple Music catalog access and storefront |
+| `LASTFM_API_KEY` | Related tracks and Last.fm enrichment |
+| `DJ_MORSECODE_LRC_DIR` | Alternate directory for manually managed LRC files |
+| `DJ_MORSECODE_OFFLINE_BUDGET_MIB` | Offline podcast storage budget in MiB |
+| `DJ_RADIO_CODEC`, `DJ_RADIO_BITRATE` | Prefer streams with matching endpoint codec or bitrate labels |
+| `DJ_MORSECODE_STATION_CATALOG` | Default external catalog location when using the name search |
+| `DJ_MORSECODE_SAMPLE_STATION`, `DJ_MORSECODE_ENRICH_STATION_SAMPLE` | Set to `1` to opt into ICY sampling or recording enrichment, respectively |
+| `DJ_MORSECODE_STATION_CLASSIFIER` | Optional executable that suggests fields for review. See the [classifier contract](../README.md#assisted-station-import) |
+
+## Command-line reference
+
+| Command | Purpose |
+| --- | --- |
+| `dj`, `dj doctor` | Start the app or check dependencies and paths |
+| `dj find-station [--directory PROVIDER] FIELD QUERY` | Search Radio Browser, `xiph`, `openstations`, `all`, `homepage`, or `catalog`. Fields include `name`, `genre`, `country`, `url`, and `location` depending on provider |
+| `dj import-station URL [HOMEPAGE]` | Review a single stream and optional homepage |
+| `dj import-m3u FILE`, `dj refresh-m3u FILE_OR_URL` | Review a station feed import or refresh |
+| `dj audit-stations [STATION_ID]`, `dj audit-stations --audio STATION_ID` | Check endpoints or run a bounded audio probe |
+| `dj catalog-history`, `dj catalog-undo` | Review previous changes or undo the latest catalog change |
+| `dj catalog-export FILE`, `dj catalog-import FILE` | Transfer station catalog entries |
+| `dj state-export FILE`, `dj state-import FILE` | Export or review merging portable listening state |
+| `dj opml-export FILE`, `dj opml-import FILE` | Transfer podcast subscriptions |
+| `dj queue-export-m3u8 NAME FILE`, `dj queue-import-m3u8 FILE NAME` | Exchange named local queues |
+| `dj dj-note-candidates` | Rank recurring qualified radio recordings for story research |

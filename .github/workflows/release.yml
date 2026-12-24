@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-26, macos-15-intel]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
@@ -39,10 +39,27 @@ jobs:
           version="ci-$GITHUB_SHA"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="$GITHUB_REF_NAME"; fi
           bash tools/release/package.sh "$version"
+      - name: Install mpv on Apple Silicon
+        if: matrix.runner == 'macos-26'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: brew list --versions mpv || brew install mpv
+      - name: Install the Intel mpv package
+        if: matrix.runner == 'macos-15-intel'
+        run: |
+          package="$RUNNER_TEMP/MacPorts-2.12.7-15-Sequoia.pkg"
+          curl --fail --silent --show-error --location --max-time 90 \
+            https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg \
+            --output "$package"
+          printf '%s  %s\n' '87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63' "$package" | shasum -a 256 -c
+          sudo installer -pkg "$package" -target /
+          printf '%s\n' 'https://distfiles.macports.org/ports.tar.gz [default]' | sudo tee /opt/local/etc/macports/sources.conf
+          sudo /opt/local/bin/port -N sync
+          sudo /opt/local/bin/port -N -b install mpv
+          printf '%s\n' '/opt/local/bin' >> "$GITHUB_PATH"
       - name: Verify macOS installation and playback
         if: runner.os == 'macOS'
         run: |
-          brew list --versions mpv || brew install mpv
           python3 tools/release/smoke_archive.py dist/*.tar.gz
           DJ_TEST_LIVE_MPV=1 go test ./cmd/dj -run '^TestLiveMPVQueueAndStationFallback$' -count=1 -timeout=45s
       - name: Verify Linux installation and playback

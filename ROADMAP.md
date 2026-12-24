@@ -2,7 +2,13 @@
 
 DJ MorseCode optimizes for discovery.
 
-The roadmap is organized around product directions rather than promised release numbers. Features move into a release when they make the listening experience better without making the DJ demand more attention.
+This roadmap records what is available on `main` and the product directions still open. See the [user manual](docs/USER-MANUAL.md) for setup and controls, or the [architecture guide](docs/ARCHITECTURE.md) for runtime and storage details.
+
+## Recent milestones
+
+- [PR #34](https://github.com/morsecodemedia/dj-morsecode/pull/34) added portable collections, named queue management, reviewed catalog changes, personal DJ Notes, lyric imports, and history export.
+- [PR #35](https://github.com/morsecodemedia/dj-morsecode/pull/35) added station and Music Links collections, queue editing, scoped lyrics, catalog rollback, podcast downloads, Continue Listening, sleep timers, DJ Set recaps, listening privacy, diagnostics, and history checkpoints.
+- [PR #36](https://github.com/morsecodemedia/dj-morsecode/pull/36) added programmable stages, radio interludes, customizable Home, audio leveling, the show guide, catalog history, multiple local libraries, smart queues, the podcast inbox, expanded backup and retention, and incremental checkpoints.
 
 ## Current Foundation
 
@@ -227,7 +233,7 @@ The inspector uses the playback snapshot from the normal application tick. Press
 
 ## Release and reliability
 
-The app has a dependency doctor, tagged macOS and Linux archives, a shareable redacted Inspector report, and CI for tests, vet, vulnerability scanning, and real-mpv playback. Playback sampling runs off the interface update loop. History projections are reused until new listening data arrives. Journals of at least 4 MiB can reopen from a rebuildable checkpoint. For an append, DJ MorseCode verifies the saved prefix and replays only the tail. A replaced journal or invalid checkpoint triggers full replay. New Episodes uses conditional feed refreshes.
+The app has a dependency doctor, a workflow for macOS and Linux archives on version tags, a shareable redacted Inspector report, and CI for tests, vet, vulnerability scanning, and real-mpv playback. Playback sampling runs off the interface update loop. History projections are reused until new listening data arrives. Journals of at least 4 MiB can reopen from a rebuildable checkpoint. For an append, DJ MorseCode verifies the saved prefix and replays only the tail. A replaced journal or invalid checkpoint triggers full replay. Podcast Inbox uses conditional feed refreshes.
 
 A reviewed portable state import can merge favorites, pinned intents, Saved Tracks, upcoming media, resume positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, personal DJ Notes, station collections, Music Links collections, and DJ Set recaps. Podcast subscriptions can move via OPML.
 
@@ -245,7 +251,7 @@ It should still feel like another pane in tmux rather than another application.
 
 ## Other Media
 
-Followed RSS podcasts support episode status, a cached New Episodes view, a Continue Listening shelf shared with audiobooks, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML, TTML, and Podlove XML transcripts support search and timed navigation when cue times are present. TTML currently supports media-time captions with parallel timing and speaker metadata. [BBC News Labs TTML sample](https://github.com/bbc/subtitles-generator/blob/master/example-output/test-premiere.xml). The transcript reader falls back between published formats and lets listeners choose another available version and filter by publisher-provided speaker labels. Podcasts and audiobooks can save multiple named moments independently of resume progress. Timed transcript cues can create moments directly, and a searchable library on Home opens, renames, retimes, and deletes moments across episodes and books. The podcast inbox filters by show, status, and age and supports batch marking, queueing, and downloading. The offline manager shows progress and disk usage, enforces a storage budget, and previews cleanup while honoring protected episodes. Press `s` in an episode list to manage an individual download or `o` on Podcasts to open the offline manager. Open the sleep timer with `Ctrl+T` and choose a duration, the end of the episode or book, or the end of the current chapter when chapter timing is available.
+Followed RSS podcasts support episode status, a cached Podcast Inbox, a Continue Listening shelf shared with audiobooks, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML, TTML, and Podlove XML transcripts support search and timed navigation when cue times are present. TTML currently supports media-time captions with parallel timing and speaker metadata. [BBC News Labs TTML sample](https://github.com/bbc/subtitles-generator/blob/master/example-output/test-premiere.xml). The transcript reader falls back between published formats and lets listeners choose another available version and filter by publisher-provided speaker labels. Podcasts and audiobooks can save multiple named moments independently of resume progress. Timed transcript cues can create moments directly, and a searchable library on Home opens, renames, retimes, and deletes moments across episodes and books. The podcast inbox filters by show, status, and age and supports batch marking, queueing, and downloading. The offline manager shows progress and disk usage, enforces a storage budget, and previews cleanup while honoring protected episodes. Press `s` in an episode list to manage an individual download or `o` on Podcasts to open the offline manager. Open the sleep timer with `Ctrl+T` and choose a duration, the end of the episode or book, or the end of the current chapter when chapter timing is available.
 
 Those modes should earn their way into the product rather than complicating the radio experience prematurely.
 
@@ -253,11 +259,13 @@ Those modes should earn their way into the product rather than complicating the 
 
 Every feature should still make someone smile.
 
-## MISC TODO
+## Open work
 
-### TODO: Catalog evolution
-  → additional evidence sources for classifier suggestions
-
-### TODO: Experience/UI
-  → additional DJ Notes
-  → broader UI cleanup
+| Direction | Status |
+| --- | --- |
+| Native Apple Music playback | Complete live authorization and playback verification with a MusicKit-enabled macOS app and subscriber account. See the [probe](docs/MUSICKIT-PROBE.md) |
+| Spotify and YouTube Music | Browser handoff is available. Platform approval and the separate discovery and player directions remain in the [playback backlog](#spotify-and-youtube-music-backlog) |
+| Catalog intelligence | Gather additional publisher and recording evidence and keep changes reviewable field by field |
+| Enrichment and transcripts | Add sources or formats when they fill a gap in match quality, provenance, or publisher coverage |
+| DJ Notes | Add sourced stories for confirmed recordings as candidates emerge |
+| Interface | Continue improving compact layouts and contextual discoverability. Station Health on Home remains deferred |

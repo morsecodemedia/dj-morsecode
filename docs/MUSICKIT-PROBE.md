@@ -1,6 +1,6 @@
 # MusicKit playback probe
 
-The macOS probe in [MusicKitProbe.swift](../tools/musickit-probe/MusicKitProbe.swift) checks catalog authorization, subscription eligibility, and playback using `ApplicationMusicPlayer`. The probe runs independently of the terminal app.
+The macOS probe in [MusicKitProbe.swift](../tools/musickit-probe/MusicKitProbe.swift) checks catalog authorization, subscription eligibility, and playback using `ApplicationMusicPlayer`. The probe runs independently of the terminal app. DJ MorseCode currently uses Apple Music storefront search with browser handoff. See the [user manual](USER-MANUAL.md#configure-sources) for catalog configuration.
 
 Type-check the source with Xcode installed:
 

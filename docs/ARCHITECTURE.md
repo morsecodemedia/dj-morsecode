@@ -12,6 +12,8 @@ This guide describes the current runtime, its storage boundaries, and the design
 
 ---
 
+For installation and controls, see the [user manual](USER-MANUAL.md). The [roadmap](../ROADMAP.md) tracks shipped features and open work.
+
 # Architecture
 
 ```text
@@ -180,6 +182,7 @@ A user may establish intent through:
 - a vibe
 - a mood family
 - a genre
+- a station collection
 
 Direct station selection bypasses programming intent and gives control back to the user.
 
@@ -261,11 +264,23 @@ Jellyfin search returns account- and server-scoped music items. The adapter sign
 
 Navidrome search returns server-scoped artist, album, and track IDs. Artist results open album lists. Album tracks can be queued in disc and track order. History, Saved Tracks, and the queue use that source identity for replay. A session-local loopback handler forwards mpv stream and range requests to the configured server with the API key, which stays out of the media references and playback URLs.
 
-The `library.MediaCatalog` scans one configured folder recursively for supported audio files. A local item keeps its canonical catalog root and relative path as source identity. Playback revalidates that identity and the regular file under the configured root when opening, including when replaying an older history entry. Local playback uses embedded tags when available and the filename as a title fallback.
+Each `library.MediaCatalog` scans one root recursively for supported audio files. DJ MorseCode combines roots from `DJ_MORSECODE_MUSIC_ROOTS` and the optional legacy `DJ_MORSECODE_MUSIC_DIR`. A named item uses its configured library ID and relative file path for resume identity. The legacy catalog uses its canonical root and relative path. Playback validates the chosen root and regular file again, including when replaying older history entries. Named roots can move while their IDs stay the same. Local playback uses embedded tags when available and the filename as a title fallback.
 
-The application owns a persistent queue of upcoming local tracks, curated media, Navidrome tracks, and podcast episodes. mpv loads one requested item at a time. When mpv is idle, a matching EOF advances the queue, and an item that fails to start or ends in error moves to a durable retry list with a reason. Stop, station changes, and events for superseded entries leave upcoming items available for a later explicit start.
+The application owns a persistent queue of upcoming local tracks and books, curated YouTube media, Navidrome and Jellyfin tracks, and podcast episodes. mpv loads one requested item at a time. When mpv is idle, a matching EOF advances the queue, and an item that fails to start or ends in error moves to a durable retry list with a reason. Stop, station changes, and events for superseded entries leave upcoming items available for a later explicit start.
 
-The podcast provider reads RSS audio enclosures and publisher transcript links. Episode identity is scoped to the feed URL and episode GUID. A playback position is saved against source identity after a matching mpv playback sample. A resume action loads the original source and seeks after confirmation. Podcast transcripts and publisher chapter JSON are fetched on demand. Timed transcript cues can be searched and used as seek targets. Local M4B audiobooks use mpv’s embedded chapter list. Podcasts and audiobooks share the saved playback speed and use normal speed for music and radio.
+Named queues save editable snapshots. Loading a reviewed snapshot can append or replace upcoming media. Smart queues save generation rules and preview their results before replacing the queue. Local M3U8 exchange validates each file against its configured music folder. Saved Tracks can retain multiple approved source items and offer alternates after the primary fails.
+
+When a finite queue starts during radio, the model holds the station and intent for an explicit return after the queue is exhausted. Manual tuning, Stop, and a fired sleep timer clear that pending return. Audio leveling applies a labeled mpv filter according to the radio, spoken-word, or music profile.
+
+### Podcasts and audiobooks
+
+`internal/podcast` reads RSS audio enclosures, publisher chapter JSON, and transcript links. The inbox projects cached episode lists and persisted episode status. Conditional refreshes run with bounded concurrency. Episode identity is scoped to the feed URL and episode GUID or enclosure fallback.
+
+A downloaded episode retains that identity. Downloads use a bounded HTTP transfer, a private temporary file, a disk budget check, and publication of a completed audio file. A download can substitute for the normal podcast stream when the app resolves the playback address. Clearing a download keeps its resume position, status, and Saved Moments.
+
+The app stores resume positions after attributed playback samples and seeks after the requested item confirms. Continue Listening projects in-progress podcasts and audiobooks. Saved Moments have their own source item and timestamp. The sleep timer uses wall-clock deadlines or the playing root and chapter boundary. End-of-item timers stop before queue advancement.
+
+Publisher transcripts are fetched on demand and parsed into shared cues. Timed cues can drive search, speaker filtering, seeking, and Saved Moments. Supported timed formats include WebVTT, SRT, Podcast Namespace JSON, HTML with cue timing, media-time TTML with parallel timing, and Podlove XML. Local M4B audiobooks use the embedded chapter list from mpv. Podcasts and audiobooks share a saved playback speed, and music and radio use normal speed.
 
 ## Listening History
 
@@ -277,7 +292,7 @@ Media observations -------+--> history.Derive() --> []history.Entry --> UI
 Qualified radio listens --+
 ```
 
-Home previews up to three recent entries when space permits. The full history groups entries by local day and supports entry-type filters and text and date search. Per-launch summaries count station visits, qualified radio tracks, and finite-media plays. The separate 7- and 30-day trends use confirmed tunes for station counts and first visits, and qualified radio tracks for artist counts.
+Home previews up to three recent entries when space permits. The full history groups entries by local day and supports entry-type filters, text and date search, CSV or JSON export, and entry details. Per-launch summaries count station visits, qualified radio tracks, and finite-media plays. The separate 7- and 30-day trends use confirmed tunes for station counts and first visits, and qualified radio tracks for artist counts.
 
 The current projection includes:
 
@@ -293,15 +308,15 @@ It excludes:
 
 Entries are sorted chronologically and revisits are preserved.
 
-This keeps history deterministic and prevents navigation behavior from rewriting listening chronology.
+The projection keeps navigation independent from listening chronology. Session pause suppresses new listening entries until resumed or the app relaunches. Reviewed date-and-type deletion checks for intervening journal writes before replacing the file. Optional retention applies the selected windows at startup. Tune failures and explicit bookmarks survive these listening-history operations.
 
 ## Lyrics and Enrichment
 
 Track initialization uses provider-normalized radio metadata or finite-media identity and available mpv tags. It starts independent enrichment and lyric paths.
 
 - **Identity and context.** MusicBrainz candidates are scored and matched to observed artist, title, and duration when available. An accepted recording ID can yield release metadata, recording relationships, and a curated story keyed to that ID. The lead credited artist ID supports a separate MusicBrainz artist lookup. With `LASTFM_API_KEY` set, Last.fm contributes track and artist tags and on-demand related-track discovery.
-- **Lyrics.** User-managed LRC takes precedence over the local LRCLIB cache and a live LRCLIB lookup. Finite media waits for a useful duration before starting remote lyric matching. Parsed lyrics carry plain lines or synchronized cues. Track Context shows the source and format independently of whether lyrics are visible.
-- **DJ Notes.** A station return can use prior confirmed tune history. Notes for accepted recordings use curated stories, MusicBrainz recording relationships, release context, or artist facts. The popup lasts eight seconds and shares a 30-minute cooldown. Sourced notes remain in Track Context for the current track after the popup expires.
+- **Lyrics.** Imported LRC overrides prefer an accepted recording ID or fall back to album and duration, then legacy artist/title overrides and user-managed LRC. These sources take precedence over cached and remote LRCLIB results. A playing Jellyfin track can fall back to lyrics on the exact server item after LRCLIB returns no usable lyrics. Finite media waits for a useful duration before starting remote lyric matching. Parsed lyrics carry plain lines or synchronized cues. Track Context shows the source and format independently of whether lyrics are visible.
+- **DJ Notes.** A station return can use prior confirmed tune history. Notes for accepted recordings use curated stories, MusicBrainz recording relationships, release context, or artist facts. The popup lasts eight seconds and shares a 30-minute cooldown. Sourced notes remain in Track Context for the current track after the popup expires. The DJ Notes library browses personal notes, stories from qualified listens, and themed editions. Personal notes use an accepted recording ID and a reviewed source URL.
 
 Remote provider work runs asynchronously. The model checks the track identity on return, and lyric responses must also match the expected lookup duration. Missing or late results leave playback running.
 
@@ -440,7 +455,7 @@ The recorder owns transition deduplication.
 
 The service coordinates recorder and sink behavior.
 
-The listening sink retains raw observations for the current launch in memory and stores the journal records listed under [Local storage](#local-storage). History projects saved evidence together with the current session. Each launch starts a fresh recorder and assigns a new session ID to its listening records.
+The listening sink retains raw observations for the current launch in memory and normally appends the durable records listed under [Local storage](#local-storage). On large journals it can rebuild a checkpoint from those records. An exact match restores the checkpoint directly. When extra records are appended, startup verifies the saved prefix and replays the tail. Journal replacement invalidates the checkpoint, and deletion removes it before replacing the journal. History projects saved evidence together with the current session. Each launch starts a fresh recorder and assigns a new session ID to its listening records.
 
 Observation semantics should describe what happened, not how a UI intends to display it.
 
@@ -493,7 +508,8 @@ Responsibilities include:
 - candidate selection
 - controlled variety
 - selection relaxation
-- station proposals, catalog overrides, and reviewed M3U updates
+- station proposals, catalog overrides, and reviewed M3U and portable-catalog updates
+- catalog change history, selective rollback, and stable aliases for reconciled stations
 - favorite and hidden station markers and pinned intent markers
 - station health projection and endpoint ordering
 
@@ -630,7 +646,13 @@ Failure to retrieve lyrics must never stop playback.
 
 ## library
 
-Owns the local audio catalog, user-managed lyric lookup, and the persistent lyric cache. Catalog items use source identities, and the catalog validates local playback paths. LRCLIB results can be reused from the user cache. Local music and user lyric files live outside the repository.
+Owns the local audio catalog, user-managed and imported lyric lookup, and the persistent lyric cache. Catalog items use source identities, and the catalog validates local playback paths. LRCLIB results can be reused from the user cache. Local music and user lyric files live outside the repository.
+
+## Remote source adapters
+
+`jellyfin` and `navidrome` expose account- or server-scoped media identity and relay authenticated playback. `jellyfin` can read lyrics associated with a playing server item. `applemusic` searches the configured storefront and returns browser destinations. Spotify and YouTube Music links also use browser handoff. The separate [MusicKit probe](MUSICKIT-PROBE.md) tracks live native playback validation.
+
+`podcast` owns RSS, publisher chapters, transcript retrieval, and cue parsing. The app coordinates subscriptions, inbox filters, downloaded files, and playback. `remote` supplies shared URL validation, connection policies, bounded reads, and the podcast loopback stream relay.
 
 ## ui
 
@@ -677,14 +699,15 @@ Responsibilities include:
 
 - Bubble Tea model and update loop
 - keyboard interaction
-- picker state
-- active session coordination
+- picker state, Home layout, palette, and contextual help
+- active session coordination, custom set stages, checkpoints, and recaps
 - pending tune state
 - station identity reconciliation
 - station failure recovery
 - automatic rotation timing
-- source-media selection and the persistent media queue
-- catalog import, refresh, audit, and repair workflows
+- unified source search, local indexing, source-media selection, and persistent queue workflows
+- podcast inbox, downloads, Saved Moments, and sleep timer
+- catalog import, refresh, audit, repair, duplicate review, and publisher station schedules
 - session resume, preference weighting, and time-of-day suggestions
 - inspection, Track Context, follow mode, and DJ Note presentation
 - mpv lifecycle coordination
@@ -785,31 +808,39 @@ Clear state ownership prevents UI observations from becoming accidental domain r
 
 ## Local storage
 
-Config files live under the operating system’s user config directory, in `dj-morsecode/`. mpv uses a separate temporary socket per launch.
+Config and durable listening files live under the operating system’s user config directory, in `dj-morsecode/`. Rebuildable provider and library caches use the OS user cache unless listed below. mpv uses a separate temporary socket per launch.
 
 | Location | Contents |
 | --- | --- |
-| `listening-history.jsonl` | Append-only journal for confirmed and failed station tunes, confirmed media plays, qualified radio tracks, saved-track changes, and explicit vibe or mood choices, and confirmed endpoint outcomes. Raw playback samples and request traces stay in memory. |
-| `stations.json` | Additions and field overrides keyed by stable station ID, with source and classification evidence where available. |
-| `favorites/`, `hidden-stations/`, `pinned-intents/` | Markers for manual favorites, exclusions, and pinned vibes or moods. |
+| `listening-history.jsonl` | Journal for tune outcomes, confirmed media plays, qualified radio tracks, saved-track changes, intent choices, and endpoint outcomes. New records append, and history deletion and retention rewrite the journal. |
+| `listening-history.jsonl.checkpoint`, `history-retention.json` | Rebuildable history checkpoint and optional per-type retention settings. |
+| `stations.json`, `stations.json.undo`, `stations.json.history` | Catalog overrides, latest undo snapshot, and recent changes for selective rollback. Catalog records can carry aliases, endpoint metadata, schedules, and reviewed evidence. |
+| `station-collections/`, `external-catalogs.json` | Named subsets of station IDs and remembered portable catalog locations. |
+| `favorites/`, `hidden-stations/`, `reduced-stations/`, `pinned-intents/` | Markers for favorites, exclusions, Less like this feedback, and pinned vibes or moods. |
+| `home-layout.json`, `audio-leveling.json`, `station-variety.json` | Home actions, playback leveling profiles, and programmable recency and selection preferences. |
 | `media-queue.json` | Upcoming finite media in playback order and skipped items with their failure reasons. Loading the queue after restart leaves playback idle. |
-| `media-progress.json` | Saved positions for longer finite media keyed by stable source identity. |
+| `named-queues/`, `smart-queues.json` | Saved queue snapshots and queue generation rules. |
+| `media-progress.json`, `media-bookmarks/` | Resume positions and named moments, keyed by source identity. |
+| `music-links/` | Browser destinations and named link collections. |
 | `podcasts.json` | Followed RSS feed URLs and display names. |
 | `episode-status.json` | Podcast episode status and last activity by stable source identity. |
+| `podcast-downloads/` | Offline episode audio, episode metadata, and keep markers. |
 | `spoken-speed.json` | Playback speed preset for podcasts and audiobooks. |
-| OS user cache under `dj-morsecode/podcast-feeds.json` | Most recently fetched episode lists for New Episodes. |
+| OS user cache under `dj-morsecode/podcast-feeds.json` | Most recently fetched episode lists for Podcast Inbox. |
 | OS user cache under `dj-morsecode/local-index.json` | Local music tags keyed by path, file size, and modification time. |
 | `last-session.json` | Last confirmed station that matched its programmed intent, with the intent and its current energy criteria. Resume is a Home action that revalidates the station against the current catalog. |
+| `active-dj-set.json`, `saved-dj-sets/`, `dj-set-recaps.json` | Timed set checkpoint, saved programs, and station visits by stage. |
+| `lyric-overrides/`, `personal-dj-notes/` | Reviewed lyric imports and recording-scoped personal notes. |
 | `lyrics/` | User-managed LRC files. `DJ_MORSECODE_LRC_DIR` can point to a different directory. |
 | OS user cache under `dj-morsecode/lyrics/` | Cached LRCLIB results. |
 
-Station navigation, active and pending playback, station exclusions for the current session, and the current DJ Note cooldown are launch-local. Saved-track removals are appended as changes and applied when the journal is read again.
+Station navigation, active and pending playback, the queue-to-radio return, sleep timers, temporary recording pause, station exclusions, and the current DJ Note cooldown are launch-local. Saved-track removals are appended as changes and applied when the journal is read again.
 
 ---
 
 # Session Intent
 
-Vibes, moods, and genres are different user interfaces to the same programming abstraction.
+Vibes, moods, genres, and station collections share the same programming abstraction. Collections add an allowed station-ID set. DJ Sets layer stage duration, energy, and optional collection constraints over the base vibe.
 
 ```text
 Vibe -----+
@@ -896,7 +927,7 @@ It:
 5. progressively relaxes recent-history avoidance when necessary
 6. chooses among the remaining valid candidates
 
-Current-station and explicit exclusions stay in force as the recent-history window relaxes. Normal programming uses a window of three recent visits. `ChooseWithRecency` also reports the window used.
+Current-station and explicit exclusions stay in force as the recent-history window relaxes. Normal programming defaults to three recent visits. Discovery Variety can change that window and add preference weight for favorites or unfamiliar stations. `ChooseWithRecency` also reports the window used.
 
 ---
 
@@ -1058,4 +1089,4 @@ HTTP probes and podcast requests share a bounded redirect policy. A user-entered
 
 Listening views reuse a chronological history projection until new listening records arrive. Podcast refreshes reuse validators from the cached feed. Unified search reads the local catalog and history immediately, and additional sources return through independent commands.
 
-Portable state uses a versioned JSON export with reviewed merge. Local media identifiers stay relative to the library. Provider configuration and credential-bearing URLs are excluded, and OPML handles podcast subscriptions.
+Portable state uses a versioned JSON export with reviewed merge. Local media identifiers stay relative to the library and can carry a stable named-root ID. Named queues, station collections, Music Links collections, personal DJ Notes, and DJ Set recaps are portable. Provider configuration and credential-bearing media references are excluded. OPML handles podcast subscriptions, and catalog transfer handles user stations and edited built-ins.

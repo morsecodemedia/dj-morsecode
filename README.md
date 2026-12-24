@@ -10,6 +10,8 @@ DJ MorseCode optimizes for discovery.
 
 It should feel like sitting beside a great late-night radio DJ that somehow always understands your mood.
 
+[User manual](docs/USER-MANUAL.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md)
+
 ## Philosophy
 
 The goal is not to play exactly the songs you ask for.
@@ -78,39 +80,27 @@ mpv handles audio playback while DJ MorseCode handles programming, source identi
 
 ### Requirements
 
-DJ MorseCode currently requires:
-
-- Go 1.26.12 when building from source
-- mpv
-- yt-dlp for YouTube playback
-- A terminal with Unicode and color support
-- Internet access for streams, source media, enrichment, and remote lyric retrieval
-
-The local playback tests use mpv 0.42.0. The Linux CI smoke job uses Debian’s mpv package.
+Use macOS or Linux, a terminal with Unicode support, and mpv. Install yt-dlp for curated YouTube audio and FFmpeg for local tag indexing with ffprobe. Building from source uses the Go version in [go.mod](go.mod), currently Go 1.26.12.
 
 On macOS with Homebrew:
 
 ```bash
-brew install mpv yt-dlp
+brew install mpv yt-dlp ffmpeg
 ```
 
-### Install or run
-
-Tagged releases provide [macOS and Linux archives](https://github.com/morsecodemedia/dj-morsecode/releases) for arm64 and amd64. Use the archive for your platform, verify it against the release’s `SHA256SUMS`, and put the extracted `dj` on your PATH. Run `dj doctor` to check mpv, optional tools, and local settings.
-
-To build from source, clone the repository and start DJ MorseCode:
+### Build and run
 
 ```bash
-git clone git@github.com:morsecodemedia/dj-morsecode.git
+git clone https://github.com/morsecodemedia/dj-morsecode.git
 cd dj-morsecode
-go run ./cmd/dj
+go build -o dj ./cmd/dj
+./dj doctor
+./dj
 ```
 
-That's it.
+Choose **Tune a station**, **Pick a vibe**, **Set a mood**, or **Choose a genre** on Home. DJ MorseCode starts and shuts down its own mpv process.
 
-DJ MorseCode starts and manages its own idle mpv process. You do not need to launch mpv separately.
-
-When DJ MorseCode exits normally, it also shuts down the mpv process and removes its IPC socket.
+The release workflow packages macOS and Linux binaries for arm64 and amd64. Use the source build if the [GitHub Releases page](https://github.com/morsecodemedia/dj-morsecode/releases) has no matching archive. The [user manual](docs/USER-MANUAL.md#build-and-install) covers user-local installation, release checksums, and startup diagnostics.
 
 ## Controls
 
@@ -281,7 +271,7 @@ Press `d` on a highlighted station in the picker, or `c` then `d` while a statio
 
 DJ MorseCode plays local audio and curated YouTube media through mpv. Both appear in listening history and can be replayed from an entry’s details. YouTube playback is audio-only.
 
-Set `DJ_MORSECODE_MUSIC_DIR` to one music folder before launch. Open **Local music** from Home or press `t`, then `l`. The picker lists supported files in that folder and its subfolders. Press `/` to search paths, artists, albums, and titles. Tag search uses `ffprobe` when installed. The cached index appears while files are checked in the background. Press `r` for a full rescan and Enter to play. The local folder also supports M4B audiobooks. Press `p` on a book with a saved position to resume, or press `e`, then `h` while it plays to browse and jump to embedded chapters. Press `A` to queue the selected album or `F` to queue the selected file’s folder. Groups use disc and track numbers when available, with path order as the fallback. Local playback uses embedded artist and title metadata when available and falls back to the filename for the title.
+Set `DJ_MORSECODE_MUSIC_DIR` for a single folder or `DJ_MORSECODE_MUSIC_ROOTS` for named libraries before launch. Open **Local music** from Home or press `t`, then `l`. The picker lists supported files in the configured folders and their subfolders. Press `/` to search paths, artists, albums, and titles. Tag search uses `ffprobe` when installed. The cached index appears while files are checked in the background. Press `r` for a full rescan and Enter to play. The local library also supports M4B audiobooks. Press `p` on a book with a saved position to resume, or press `e`, then `h` while it plays to browse and jump to embedded chapters. Press `A` to queue the selected album or `F` to queue the selected file’s folder. Groups use disc and track numbers when available, with path order as the fallback. Local playback uses embedded artist and title metadata when available and falls back to the filename for the title.
 
 Press `a` in the local or YouTube picker to queue the highlighted item. Open **Media queue** from Home or press `t`, then `q`. Press Enter to start the queue, `[` or `]` to move a highlighted item, and `d` to remove it. The next available item plays when finite media ends. Stop returns Home and retains the upcoming queue. The queue restores in order on the next launch and starts when you select it and press Enter. From the queue, press Tab to see skipped items and why they failed. Press `r` to return a selected item to the upcoming queue or `d` to remove it. Press `s` in the upcoming queue to save a named list. Press `b`, then Enter on a saved list, to review unavailable items before appending with `a` or replacing upcoming items with `r`. In the saved queue list, press `/` to search, `r` to rename, or `d` to review deletion.
 
@@ -303,7 +293,7 @@ Choose **Live news & talk** on Home or press `t`, then `w`. The picker includes 
 
 Choose **Podcasts** on Home or press `t`, then `p`. Press `f` to follow a show by its RSS URL, Enter to open its episodes, and `a` to queue an episode. In an episode list, pressing Enter starts from the beginning and `p` resumes a saved position. Press `r` to refresh the feed or `d` on a show to unfollow it. Episodes show a saved status of Unplayed, In progress, or Finished. Playback sets In progress and natural completion sets Finished. Press `m` to cycle the status manually. Press `s` on an episode to download it or review removal of its local copy. Press `o` on the Podcasts screen to browse downloads and see disk usage. Downloaded episodes retain their original positions, statuses, and moments. The offline manager shows transfer progress and disk usage. Press `P` to protect an episode or `x` to review cleanup. Set `DJ_MORSECODE_OFFLINE_BUDGET_MIB` to change the 4 GiB default. In Podcast Inbox, use Tab, `v`, and `t` to filter, Space to select episodes, and `M`, `A`, or `S` to mark finished, queue, or download the selection.
 
-Press `n` in the show list for New Episodes. The view shows dated, unfinished episodes newest first, with cached results available while followed feeds refresh. Home offers to resume the latest unfinished episode with a saved position. Playback starts when you select it.
+Press `n` in the show list for Podcast Inbox. It initially shows dated, unfinished episodes newest first and uses cached results while followed feeds refresh. Select **Continue listening** on Home to browse and resume in-progress episodes and audiobooks.
 
 While a podcast or M4B audiobook plays, press `e`, then `s` to cycle the saved speed through 1×, 1.25×, 1.5×, 1.75×, and 2×. Press `e`, then `h` for chapters. Highlight a chapter and press Enter to jump to it.
 
@@ -335,11 +325,11 @@ Select **Discovery recap** on Home for stations first heard in the past week, re
 
 Use `dj catalog-export FILE` to export custom stations and edited built-in entries, including their IDs, endpoints, tags, and provenance. Use `dj catalog-import FILE` to review additions and field changes. Identical entries are skipped, and station IDs stay stable when an approved update replaces a local record. Run `dj catalog-undo` to review and undo the most recent catalog change.
 
-Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, personal DJ Notes, station collections, Music Links collections, and DJ Set recaps. Import previews name conflicts and keeps existing local sets. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to the library and resolve against `DJ_MORSECODE_MUSIC_DIR` on import. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
+Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, personal DJ Notes, station collections, Music Links collections, and DJ Set recaps. Import previews name conflicts and keeps existing local sets. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to their library. Named roots resolve by library ID and legacy items use `DJ_MORSECODE_MUSIC_DIR`. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
 
 ## Autonomous Sessions
 
-Choose **DJ Set** on Home to preview a vibe and a 15-, 30-, or 60-minute set. Its three stages warm up, peak, and cool down within the vibe’s energy range. If an exact energy is unavailable, the set uses another station that fits the vibe. The set ends at the previewed duration. Press `1`, `2`, or `3` to cycle a stage’s energy, `s` to name and save the set, or `b` to pick a saved set and preview it before starting. An in-progress set is checkpointed every ten seconds and when the app quits. Select **Resume DJ Set** on Home to restore its stage and remaining time, using the saved station when eligible. Time spent outside the app does not count toward the set.
+Choose **DJ Set** on Home to preview a vibe and a 15-, 30-, or 60-minute set. Its three stages warm up, peak, and cool down within the vibe’s energy range. The default stages can fall back to a station that fits the vibe when an exact energy is unavailable. Custom stages use their configured energy range and collection, and the set ends if a custom stage cannot continue with an eligible station. The set ends at the previewed duration. Press `1`, `2`, or `3` to cycle a stage’s energy, `s` to name and save the set, or `b` to pick a saved set and preview it before starting. Use `e` to edit custom stages and `r` for recaps and retuning. An in-progress set is checkpointed every ten seconds and when the app quits. Select **Resume DJ Set** on Home to restore its stage and remaining time, using the saved station when eligible. Time spent outside the app does not count toward the set.
 
 Vibe, mood, and genre selections create an active session intent.
 
@@ -424,7 +414,7 @@ In Track Context, press `i` to import a local LRC file. Preview the track and ly
 
 Run `dj dj-note-candidates` to rank recurring qualified radio recordings for story research. The report links accepted recordings to MusicBrainz, identifies existing curated stories, and flags unknown recordings for identity and source review.
 
-Open the live inspector with `i`, then `p`. Press `x` there to save a shareable diagnostic report without endpoint URLs, file paths, credentials, or raw metadata. It shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state. Recent endpoint events show the requested URL, which endpoint played, and whether a failure happened during startup, active playback, or recovery.
+Open the live inspector with `i`, then `p`. Press `x` there to save a redacted diagnostic report. Use `i` then `d` to check provider connections. The live Inspector shows the requested and confirmed playback entries, mpv transport state, current path, metadata, latest tune outcome, and lyric and enrichment state. Recent endpoint events show the requested URL, which endpoint played, and whether a failure happened during startup, active playback, or recovery.
 
 Now Playing can briefly show a note about a station you last heard at least seven days ago or a confidently matched recording. Track notes can feature a sourced story, a MusicBrainz guest credit, a recording location, a sample or cover, or a matched release and year. Notes share an eight-second display and a 30-minute cooldown. Open Track Context with `e`, then `t`, to read the track notes and see their sources. On a confirmed MusicBrainz recording, press `n` in Track Context to draft a personal note, add a source URL, and preview it before saving locally. Open **DJ Notes** on Home to search personal notes and sourced stories from listening history. Press Enter to inspect a note, `e` to edit a personal note, or `d` to review its deletion. Press Tab to cycle From Demo to Record and Recorded Together.
 
@@ -544,7 +534,7 @@ The history layer derives meaningful listening chronology from that evidence.
 
 Bubble Tea owns the terminal interaction model.
 
-See [ARCHITECTURE.md](/docs/ARCHITECTURE.md) for the detailed architecture.
+See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for the detailed architecture.
 
 ## Development
 
@@ -585,6 +575,8 @@ Useful inspection commands also live under `cmd/` for focused MusicBrainz, Last.
 ## Project Status
 
 DJ MorseCode currently provides a complete terminal-first listening loop centered on discovery.
+
+Recent additions include radio interludes, editable Home layout, custom DJ Set stages and recaps, station guides, reviewed catalog history, multiple local music folders, smart queues, the podcast inbox, offline download management, and incremental history checkpoints. The [user manual](docs/USER-MANUAL.md) covers current workflows.
 
 The implemented foundation includes:
 

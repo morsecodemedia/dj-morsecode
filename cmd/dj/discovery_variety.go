@@ -81,13 +81,16 @@ func (m model) updateVariety(key string) model {
 		}
 		v.Customized = true
 		path, err := stationVarietyPath()
+		baseline := m.persistedProfile()
 		if err == nil {
-			err = saveStateJSON(path, v)
+			err = saveReviewedPreference(path, loadStationVariety, baseline.Variety, v)
 		}
 		if err != nil {
 			m.VarietyStatus = err.Error()
 			return m
 		}
+		baseline.Variety = v
+		m.setProfileBaseline(baseline)
 		m.StationVariety, m.VarietyStatus = v, ""
 	}
 	return m

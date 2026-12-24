@@ -63,7 +63,22 @@ func savePodcastDownloadWithProgress(ctx context.Context, item source.MediaItem,
 		return err
 	}
 	if _, size := localPodcastEpisode(item); size > 0 {
-		return saveStateJSON(path+".json", item)
+		available := false
+		err := withFileLock(filepath.Join(filepath.Dir(path), ".budget-lock"), func() error {
+			_, size := localPodcastEpisode(item)
+			available = size > 0
+			if available {
+				return saveStateJSON(path+".json", item)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if available {
+			saveOfflineEpisodeMetadata(ctx, item)
+			return nil
+		}
 	}
 	address, err := remote.URL(item.Ref.URI, nil)
 	if err != nil {
@@ -125,7 +140,11 @@ func savePodcastDownloadWithProgress(ctx context.Context, item source.MediaItem,
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return installEpisodeDownload(temp.Name(), path, n, item)
+	if err := installEpisodeDownload(temp.Name(), path, n, item); err != nil {
+		return err
+	}
+	saveOfflineEpisodeMetadata(ctx, item)
+	return nil
 }
 
 func downloadedEpisodes() ([]source.MediaItem, error) {
@@ -184,11 +203,9 @@ func (m model) removeEpisodeDownload() model {
 	item := v.RemoveDownload
 	path, err := podcastDownloadPath(item)
 	if err == nil {
-		err = os.Remove(path)
+		err = deleteOfflineEpisode(path, false)
 	}
 	if err == nil || os.IsNotExist(err) {
-		_ = os.Remove(path + ".json")
-		_ = os.Remove(path + ".keep")
 		v.Status = "Download removed."
 		if v.Offline {
 			v.OfflineItems, _ = downloadedEpisodes()

@@ -14,6 +14,21 @@ func (m model) updateKey(
 ) (tea.Model, tea.Cmd) {
 
 	key := msg.String()
+	if m.AudiobookParts.Open {
+		return m.updateAudiobookParts(key), nil
+	}
+	if m.LocalRelink.Open {
+		return m.updateLocalRelink(key), nil
+	}
+	if m.QueuePreflight.Open {
+		return m.updateQueuePreflight(key), nil
+	}
+	if m.FollowedRadioShows.Open {
+		return m.updateFollowedRadioShows(key)
+	}
+	if m.ListeningProfiles.Open {
+		return m.updateListeningProfiles(msg), nil
+	}
 	if m.VarietyOpen {
 		return m.updateVariety(key), nil
 	}
@@ -304,6 +319,9 @@ func (m model) updateKey(
 		case "tab":
 			m.TrendsMonth = !m.TrendsMonth
 			m.TrendsOffset = 0
+		case "m":
+			m.TrendsTime = !m.TrendsTime
+			m.TrendsOffset = 0
 		case "up", "k":
 			m.TrendsOffset = max(0, m.TrendsOffset-1)
 		case "down", "j":
@@ -340,6 +358,8 @@ func (m model) updateKey(
 	}
 	if m.HistoryDetail != nil {
 		switch key {
+		case "L":
+			return m.findLocalRelink(m.HistoryDetail.Media)
 		case "w":
 			artist, title := m.historyRelatedTrack()
 			m = m.openTrackBrowserSearch(artist, title)
@@ -442,6 +462,9 @@ func (m model) updateKey(
 		return m.updateLocalLibrary(msg), nil
 	}
 	if m.MediaQueueOpen {
+		if m.NamedQueues.Mode == "" && key == "l" && len(m.MediaQueue) > 0 && !m.SkippedQueueOpen {
+			return m.findLocalRelink(m.MediaQueue[min(m.MediaQueueIndex, len(m.MediaQueue)-1)])
+		}
 		if m.NamedQueues.Mode != "" {
 			return m.updateNamedQueues(msg), nil
 		}

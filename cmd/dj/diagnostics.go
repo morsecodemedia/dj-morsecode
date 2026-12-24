@@ -35,11 +35,15 @@ func (m model) diagnosticReport() string {
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "(devel)" {
 		version = info.Main.Version
 	}
-	return fmt.Sprintf("DJ MorseCode %s\nPlatform %s/%s\nGo %s\nState valid=%t idle=%t paused=%t muted=%t\nPlayback position %s of %s\nTrack metadata present=%t\nStation active=%t pending=%t\nMedia active=%t pending=%t\nQueue upcoming=%d skipped=%d\nHistory storage error=%t\n",
+	report := fmt.Sprintf("DJ MorseCode %s\nPlatform %s/%s\nGo %s\nState valid=%t idle=%t paused=%t muted=%t\nPlayback position %s of %s\nTrack metadata present=%t\nStation active=%t pending=%t\nMedia active=%t pending=%t\nQueue upcoming=%d skipped=%d\nHistory storage error=%t\n",
 		version, runtime.GOOS, runtime.GOARCH, runtime.Version(),
 		snapshot.Valid, snapshot.IsIdle, snapshot.Paused, snapshot.Muted, snapshot.Position.Round(time.Second), snapshot.Duration.Round(time.Second),
 		len(snapshot.Metadata) > 0, m.CurrentStationID != "", m.PendingStationID != "", m.SourceMedia.Valid(), m.PendingMedia.Valid(), len(m.MediaQueue), len(m.SkippedMedia),
 		m.ObservationHistory != nil && m.ObservationHistory.Err() != nil)
+	if rows := m.playbackIncidentRows(); len(rows) > 0 {
+		report += strings.Join(rows, "\n") + "\n"
+	}
+	return report
 }
 
 func (m model) saveDiagnosticReport() model {

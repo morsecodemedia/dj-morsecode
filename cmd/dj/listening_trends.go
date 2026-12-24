@@ -16,7 +16,11 @@ func (m model) trendsRows(now time.Time) []string {
 	}
 	local := now.Local()
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, local.Location())
-	trends := history.CalculateTrends(m.listeningEntries(), today.AddDate(0, 0, 1-days), now)
+	from := today.AddDate(0, 0, 1-days)
+	if m.TrendsTime {
+		return m.listeningTimeRows(from, now)
+	}
+	trends := history.CalculateTrends(m.listeningEntries(), from, now)
 	rows := []string{
 		fmt.Sprintf("Last %d days  •  Qualified radio tracks %d  •  New stations %d", days, trends.Tracks, trends.Discoveries),
 	}
@@ -45,5 +49,5 @@ func (m model) trendsRows(now time.Time) []string {
 func (m model) renderListeningTrends() string {
 	rows := m.trendsRows(time.Now())
 	offset := min(m.TrendsOffset, max(0, len(rows)-m.infoListRows()))
-	return ui.RenderInfoList("LISTENING TRENDS", rows[offset:min(len(rows), offset+m.infoListRows())], m.Width, "tab 7/30 days • ↑/↓ scroll • esc back")
+	return ui.RenderInfoList("LISTENING TRENDS", rows[offset:min(len(rows), offset+m.infoListRows())], m.Width, "tab 7/30 days • m counts/time • ↑/↓ scroll • esc back")
 }

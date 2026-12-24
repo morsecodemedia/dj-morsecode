@@ -76,6 +76,8 @@ DJ MorseCode selects appropriate internet radio stations, remembers where it has
 
 mpv handles audio playback while DJ MorseCode handles programming, source identity, enrichment, observations, and listening history.
 
+The [user manual](docs/USER-MANUAL.md) covers track-aware radio rotation, followed shows, listening profiles, queue preflight and Play Next, offline podcast metadata, multipart audiobooks, and mapped state restore.
+
 ## Quick Start
 
 ### Requirements
@@ -325,7 +327,7 @@ Select **Discovery recap** on Home for stations first heard in the past week, re
 
 Use `dj catalog-export FILE` to export custom stations and edited built-in entries, including their IDs, endpoints, tags, and provenance. Use `dj catalog-import FILE` to review additions and field changes. Identical entries are skipped, and station IDs stay stable when an approved update replaces a local record. Run `dj catalog-undo` to review and undo the most recent catalog change.
 
-Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, personal DJ Notes, station collections, Music Links collections, and DJ Set recaps. Import previews name conflicts and keeps existing local sets. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to their library. Named roots resolve by library ID and legacy items use `DJ_MORSECODE_MUSIC_DIR`. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
+Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, personal DJ Notes, station collections, Music Links collections, and DJ Set recaps. Import previews name conflicts and keeps existing local sets. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to their library. Named roots resolve by library ID and legacy items use `DJ_MORSECODE_MUSIC_DIR`. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE [--map FILE]` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
 
 ## Autonomous Sessions
 

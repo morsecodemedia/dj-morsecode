@@ -13,7 +13,7 @@ import (
 )
 
 const checkpointMinSize = 4 << 20
-const checkpointVersion = 2
+const checkpointVersion = 4
 
 type journalVersion struct {
 	Size, Modified int64
@@ -30,6 +30,7 @@ func journalVersionOf(info os.FileInfo) journalVersion {
 }
 
 type journalCheckpoint struct {
+	ListeningTime    map[timeSource]ListeningTime
 	Version          int
 	Journal          journalVersion
 	PrefixDigest     [32]byte
@@ -39,6 +40,7 @@ type journalCheckpoint struct {
 	SavedTracks      map[[2]string]SavedTrack
 	IntentChoices    []IntentChoice
 	Endpoints        map[string]map[string]EndpointOutcome
+	EndpointRecent   map[string]map[string][]EndpointOutcome
 }
 
 func (s *ListeningSink) restoreCheckpoint(journal *os.File) bool {
@@ -56,7 +58,7 @@ func (s *ListeningSink) restoreCheckpoint(journal *os.File) bool {
 		return false
 	}
 	observed := journalVersionOf(info)
-	if snapshot.Version != 1 && snapshot.Version != checkpointVersion {
+	if snapshot.Version != checkpointVersion {
 		return false
 	}
 	exact := snapshot.Journal == observed
@@ -80,6 +82,8 @@ func (s *ListeningSink) restoreCheckpoint(journal *os.File) bool {
 
 	s.previous.stations, s.previous.media = snapshot.PreviousStations, snapshot.PreviousMedia
 	s.tracks, s.savedTracks, s.intentChoices, s.endpoints = snapshot.Tracks, snapshot.SavedTracks, snapshot.IntentChoices, snapshot.Endpoints
+	s.endpointRecent = snapshot.EndpointRecent
+	s.timePersisted = snapshot.ListeningTime
 	if !exact {
 		s.readJournal(io.NewSectionReader(journal, snapshot.Journal.Size, observed.Size-snapshot.Journal.Size))
 	}
@@ -147,7 +151,7 @@ func journalPrefixDigest(journal *os.File, size int64) ([32]byte, error) {
 func (s *ListeningSink) writeCheckpoint(key journalVersion, digest [32]byte) error {
 	snapshot := journalCheckpoint{Version: checkpointVersion, Journal: key, PrefixDigest: digest,
 		PreviousStations: s.previous.stations, PreviousMedia: s.previous.media,
-		Tracks: s.tracks, SavedTracks: s.savedTracks, IntentChoices: s.intentChoices, Endpoints: s.endpoints}
+		Tracks: s.tracks, SavedTracks: s.savedTracks, IntentChoices: s.intentChoices, Endpoints: s.endpoints, EndpointRecent: s.endpointRecent, ListeningTime: s.timePersisted}
 	file, err := os.CreateTemp(filepath.Dir(s.path), ".history-checkpoint-*")
 	if err != nil {
 		return err

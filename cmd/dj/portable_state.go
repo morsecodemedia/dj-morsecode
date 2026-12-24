@@ -210,6 +210,15 @@ func portableYouTubeQuery(address *url.URL) bool {
 }
 
 func restorePortableItem(item source.MediaItem, root string) source.MediaItem {
+	return restoreMappedPortableItem(item, root, nil)
+}
+
+func restoreMappedPortableItem(item source.MediaItem, root string, mapping map[string]string) source.MediaItem {
+	if item.Ref.Source.Kind == source.KindLocal {
+		if id, ok := mapping[item.Ref.Source.ID]; ok {
+			item.Ref.Source.ID = id
+		}
+	}
 	item = portableItem(item)
 	if item.Ref.Source.Kind == source.KindLocal {
 		if id := item.Ref.Source.ID; id != "" {
@@ -236,7 +245,15 @@ func restorePortableItem(item source.MediaItem, root string) source.MediaItem {
 	return item
 }
 
-func importState(path string, input io.Reader, out io.Writer) error {
+func importState(path string, input io.Reader, out io.Writer, mappingPath ...string) error {
+	mapFile := ""
+	if len(mappingPath) > 0 {
+		mapFile = mappingPath[0]
+	}
+	mapping, err := readRestoreMapping(mapFile)
+	if err != nil {
+		return err
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return err
@@ -275,11 +292,16 @@ func importState(path string, input io.Reader, out io.Writer) error {
 			return fmt.Errorf("portable state contains an invalid marker ID")
 		}
 	}
-	root := ""
-	if dir := os.Getenv("DJ_MORSECODE_MUSIC_DIR"); dir != "" {
-		if abs, err := filepath.Abs(dir); err == nil {
-			root, _ = filepath.EvalSymlinks(abs)
-		}
+	root := restoreLocalRoot()
+	resolution, err := planRestoreResolution(state, mapping)
+	if err != nil {
+		return err
+	}
+	printRestoreResolution(out, resolution)
+	reviewedState := state
+	state.Saved = slices.Clone(state.Saved)
+	restore := func(item source.MediaItem) source.MediaItem {
+		return restoreMappedPortableItem(item, root, mapping)
 	}
 	skipped := 0
 	var linksDir string
@@ -298,7 +320,7 @@ func importState(path string, input io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	collections, err := reviewCollections(state, root, out)
+	collections, err := reviewCollections(state, restore, out)
 	if err != nil {
 		return err
 	}
@@ -307,8 +329,8 @@ func importState(path string, input io.Reader, out io.Writer) error {
 		return err
 	}
 	for index, track := range state.Saved {
-		state.Saved[index].Media = restorePortableItem(track.Media, root)
-		state.Saved[index].Alternates = portableSavedCopies(track.Alternates, func(item source.MediaItem) source.MediaItem { return restorePortableItem(item, root) })
+		state.Saved[index].Media = restore(track.Media)
+		state.Saved[index].Alternates = portableSavedCopies(track.Alternates, restore)
 		if !state.Saved[index].Media.Valid() && len(state.Saved[index].Alternates) > 0 {
 			state.Saved[index].Media, state.Saved[index].Alternates = state.Saved[index].Alternates[0], state.Saved[index].Alternates[1:]
 		}
@@ -319,7 +341,7 @@ func importState(path string, input io.Reader, out io.Writer) error {
 		existingCounts[progressKey(item)]++
 	}
 	for _, item := range state.Upcoming {
-		item = restorePortableItem(item, root)
+		item = restore(item)
 		if !item.Valid() {
 			skipped++
 			continue
@@ -337,7 +359,7 @@ func importState(path string, input io.Reader, out io.Writer) error {
 	}
 	positionCount := 0
 	for _, position := range state.Positions {
-		item := restorePortableItem(position.Item, root)
+		item := restore(position.Item)
 		if !item.Valid() || position.Position <= 0 {
 			skipped++
 			continue
@@ -353,6 +375,17 @@ func importState(path string, input io.Reader, out io.Writer) error {
 	if approved, err := confirmTransfer(input, out); err != nil || !approved {
 		return err
 	}
+	currentMapping, err := readRestoreMapping(mapFile)
+	if err != nil {
+		return err
+	}
+	currentResolution, err := planRestoreResolution(reviewedState, currentMapping)
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(mapping, currentMapping) || !reflect.DeepEqual(resolution, currentResolution) {
+		return fmt.Errorf("station, provider, or library resolution changed during review; reopen the import")
+	}
 	_, currentQueue, err := openQueueState()
 	if err != nil {
 		return err
@@ -361,7 +394,7 @@ func importState(path string, input io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if !reflect.DeepEqual(queue, currentQueue) || !maps.Equal(previousPositions, currentPositions) {
+	if !sameQueue(queue, currentQueue) || !maps.Equal(previousPositions, currentPositions) {
 		return fmt.Errorf("queue or progress changed during review; reopen the import to see current state")
 	}
 	favorites, err = radio.OpenUserFavorites()
@@ -398,16 +431,35 @@ func importState(path string, input io.Reader, out io.Writer) error {
 		}
 	}
 	if len(upcoming) > 0 {
-		queue.Upcoming = append(queue.Upcoming, upcoming...)
-		if err := saveStateJSON(queuePath, queue); err != nil {
+		if err := withStateLock(queuePath, func() error {
+			current, err := readQueueState(queuePath)
+			if err != nil {
+				return err
+			}
+			if !sameQueue(queue, current) {
+				return errStateChanged
+			}
+			current.Upcoming = append(current.Upcoming, upcoming...)
+			return saveStateJSON(queuePath, current)
+		}); err != nil {
 			return err
 		}
 	}
 	if positionCount > 0 {
-		if err := saveStateJSON(progressPath, positions); err != nil {
+		if err := withStateLock(progressPath, func() error {
+			current, err := readMediaProgress(progressPath)
+			if err != nil {
+				return err
+			}
+			if !maps.Equal(previousPositions, current) {
+				return errStateChanged
+			}
+			return saveStateJSON(progressPath, positions)
+		}); err != nil {
 			return err
 		}
 	}
+
 	for _, link := range links {
 		err := writeStateJSON(filepath.Join(linksDir, link.filename()), link, false)
 		if err != nil && !os.IsExist(err) {
@@ -495,6 +547,7 @@ func importOPML(path string, input io.Reader, out io.Writer) error {
 	for _, feed := range feeds {
 		seen[feed.URL] = true
 	}
+	previous := slices.Clone(feeds)
 	originalCount := len(feeds)
 	var walk func([]opmlOutline)
 	walk = func(items []opmlOutline) {
@@ -516,7 +569,9 @@ func importOPML(path string, input io.Reader, out io.Writer) error {
 	if approved, err := confirmTransfer(input, out); err != nil || !approved {
 		return err
 	}
-	return saveStateJSON(destination, feeds)
+	return saveReviewedPreference(destination, func() ([]podcastSubscription, error) {
+		return readOptionalJSON[[]podcastSubscription](destination)
+	}, previous, feeds)
 }
 
 func portableSavedCopies(items []source.MediaItem, convert func(source.MediaItem) source.MediaItem) []source.MediaItem {

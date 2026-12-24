@@ -163,6 +163,7 @@ func (m model) applyControlAction(
 		return m.openLocalLibrary()
 
 	case controls.ActionOpenMediaQueue:
+		m.refreshMediaQueue()
 		m.MediaQueueOpen = true
 		m.MediaQueueIndex = 0
 		return m.leaveCommandMode(), nil

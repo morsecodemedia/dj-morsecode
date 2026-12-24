@@ -27,7 +27,8 @@ type HistoryDeletion struct {
 
 func (r HistoryRange) match(record listeningRecord) bool {
 	inside := func(t time.Time) bool { return !t.Before(r.From) && t.Before(r.Until) }
-	return r.Stations && record.Station != nil && record.Station.Kind == StationTuneConfirmed && inside(record.Station.ObservedAt) ||
+	return record.Time != nil && inside(record.Time.Day) && (r.Stations && record.Time.StationID != "" || r.Media && record.Time.MediaKind != "") ||
+		r.Stations && record.Station != nil && record.Station.Kind == StationTuneConfirmed && inside(record.Station.ObservedAt) ||
 		r.Media && record.Media != nil && inside(record.Media.ObservedAt) ||
 		r.Tracks && record.Track != nil && inside(record.Track.PlayedAt)
 }
@@ -40,6 +41,9 @@ func (s *ListeningSink) previewHistoryDeletion(match func(listeningRecord) bool)
 	if s.path == "" {
 		return HistoryDeletion{}, errors.New("history is unavailable")
 	}
+	if err := s.FlushListeningTime(); err != nil {
+		return HistoryDeletion{}, err
+	}
 	plan := HistoryDeletion{match: match}
 	digest := sha256.New()
 	n, err := filterHistory(s.path, match, digest, io.Discard)
@@ -51,6 +55,9 @@ func (s *ListeningSink) previewHistoryDeletion(match func(listeningRecord) bool)
 func (s *ListeningSink) ApplyDeletion(plan HistoryDeletion) error {
 	if s.path == "" || plan.Count == 0 || plan.match == nil {
 		return errors.New("no reviewed listening entries to delete")
+	}
+	if err := s.FlushListeningTime(); err != nil {
+		return err
 	}
 	unlock, err := lockJournal(s.path)
 	if err != nil {
@@ -149,7 +156,9 @@ func (s *ListeningSink) PreviewRetention(r HistoryRetention, now time.Time) (His
 	}
 	stationCutoff, mediaCutoff, trackCutoff := now.AddDate(0, 0, -r.Stations), now.AddDate(0, 0, -r.Media), now.AddDate(0, 0, -r.Tracks)
 	matches := func(event listeningRecord) bool {
-		return r.Stations > 0 && event.Station != nil && event.Station.Kind == StationTuneConfirmed && event.Station.ObservedAt.Before(stationCutoff) ||
+		return event.Time != nil && (r.Stations > 0 && event.Time.StationID != "" && event.Time.Day.AddDate(0, 0, 1).Before(stationCutoff) ||
+			r.Media > 0 && event.Time.MediaKind != "" && event.Time.Day.AddDate(0, 0, 1).Before(mediaCutoff)) ||
+			r.Stations > 0 && event.Station != nil && event.Station.Kind == StationTuneConfirmed && event.Station.ObservedAt.Before(stationCutoff) ||
 			r.Media > 0 && event.Media != nil && event.Media.ObservedAt.Before(mediaCutoff) ||
 			r.Tracks > 0 && event.Track != nil && event.Track.PlayedAt.Before(trackCutoff)
 	}

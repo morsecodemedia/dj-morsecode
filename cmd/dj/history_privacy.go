@@ -47,6 +47,7 @@ func (m model) updateHistoryPrivacy(msg tea.KeyMsg) model {
 	case "ctrl+p":
 		m.ObservationHistory.Paused = !m.ObservationHistory.Paused
 		m.resetRadioListening()
+		m.ListeningSample = listeningSample{}
 	case "tab":
 		if v.Plan.Count == 0 {
 			v.Field = (v.Field + 1) % 3

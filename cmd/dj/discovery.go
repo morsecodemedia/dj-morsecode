@@ -20,6 +20,7 @@ type discoveryRow struct {
 	AppleMusicURL string
 	Station       string
 	Media         source.MediaItem
+	Copies        []discoveryRow
 	History       *history.Entry
 	Bookmark      *observation.SavedTrack
 	Note          *recapNote
@@ -31,19 +32,20 @@ type appleMusicOpenedMsg struct {
 }
 
 type discoveryView struct {
-	Open, Editing, Recap bool
-	Scope                string
-	Query, Status        string
-	ExecutedQuery        string
-	SourcesOpen          bool
-	SourceIndex          int
-	Sources              []discoverySourceState
-	Context              context.Context
-	Index, Pending       int
-	Request              uint64
-	Rows                 []discoveryRow
-	Detail               []string
-	Cancel               context.CancelFunc
+	Open, Editing, Recap    bool
+	Scope                   string
+	Query, Status           string
+	ExecutedQuery           string
+	SourcesOpen, CopiesOpen bool
+	CopyIndex               int
+	SourceIndex             int
+	Sources                 []discoverySourceState
+	Context                 context.Context
+	Index, Pending          int
+	Request                 uint64
+	Rows                    []discoveryRow
+	Detail                  []string
+	Cancel                  context.CancelFunc
 }
 
 func (m model) discoveryScopes() []string {
@@ -193,6 +195,9 @@ func (m model) searchDiscovery() (tea.Model, tea.Cmd) {
 func (m model) updateDiscoveryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	v := &m.Discovery
 	key := msg.String()
+	if v.CopiesOpen {
+		return m.updateDiscoveryCopies(key), nil
+	}
 	if key == "esc" {
 		if v.SourcesOpen {
 			v.SourcesOpen = false
@@ -262,11 +267,24 @@ func (m model) updateDiscoveryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		v.Index = max(0, v.Index-1)
 	case "down", "j":
 		v.Index = min(v.Index+1, max(0, len(v.Rows)-1))
-	case "enter", "a", "d", "l":
+	case "enter", "a", "d", "l", "o", "N":
 		if v.Index >= len(v.Rows) {
 			return m, nil
 		}
 		row := v.Rows[v.Index]
+		if key == "o" {
+			if len(row.Copies) > 0 {
+				v.CopiesOpen, v.CopyIndex, v.Status = true, 0, ""
+			}
+			return m, nil
+		}
+		if key == "N" {
+			if row.Media.Valid() && m.NamedQueues.Mode != "edit" {
+				m = m.queueMediaGroup([]source.MediaItem{row.Media}, true)
+				m.Discovery.Status = m.PlaybackStatus
+			}
+			return m, nil
+		}
 		if m.NamedQueues.Mode == "edit" && key == "enter" {
 			if row.Media.Valid() {
 				m.NamedQueues.Draft = append(m.NamedQueues.Draft, row.Media)
@@ -354,9 +372,12 @@ func (m model) updateDiscoveryKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m model) renderDiscovery() string {
 	v := m.Discovery
-	title, footer := "SEARCH SOURCES", "/ search • enter play or open • a queue • d details • esc back"
+	title, footer := "SEARCH SOURCES", "/ search • enter play or open • a queue • N next • o copies • d details • esc back"
 	if v.Recap {
 		title, footer = "DISCOVERY RECAP", "enter open • a queue • l related • d details • esc back"
+	}
+	if v.CopiesOpen {
+		return m.renderDiscoveryCopies()
 	}
 	if v.SourcesOpen {
 		return m.renderDiscoverySources()
@@ -379,6 +400,9 @@ func (m model) renderDiscovery() string {
 			label := row.Group + "  " + row.Label
 			if m.Width > 0 && m.Width < 48 {
 				label = row.Label + " · " + row.Group
+			}
+			if len(row.Copies) > 0 {
+				label += fmt.Sprintf(" · %d copies", len(row.Copies)+1)
 			}
 			if i+start == v.Index {
 				label = "▶ " + label

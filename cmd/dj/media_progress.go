@@ -17,18 +17,16 @@ func openMediaProgress() (string, map[string]time.Duration, error) {
 		return "", nil, err
 	}
 	path := filepath.Join(dir, "dj-morsecode", "media-progress.json")
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return path, nil, nil
-	}
+	positions, err := readMediaProgress(path)
+	return path, positions, err
+}
+
+func readMediaProgress(path string) (map[string]time.Duration, error) {
+	positions, err := readOptionalJSON[map[string]time.Duration](path)
 	if err != nil {
-		return "", nil, err
+		return nil, fmt.Errorf("read media progress: %w", err)
 	}
-	var positions map[string]time.Duration
-	if err = json.Unmarshal(data, &positions); err != nil {
-		return "", nil, fmt.Errorf("read media progress: %w", err)
-	}
-	return path, positions, nil
+	return positions, nil
 }
 
 func progressKey(item source.MediaItem) string {
@@ -53,22 +51,44 @@ func (m model) storeMediaPosition(item source.MediaItem, position time.Duration)
 	if !item.Valid() || position == m.mediaPosition(item) {
 		return m
 	}
-	positions := maps.Clone(m.MediaPositions)
-	if positions == nil {
-		positions = make(map[string]time.Duration)
+	key := progressKey(item)
+	if key == m.MediaProgressConflict {
+		return m
 	}
-	if position == 0 {
-		delete(positions, progressKey(item))
-	} else {
-		positions[progressKey(item)] = position
-	}
-	if m.MediaProgressPath != "" {
-		if err := saveStateJSON(m.MediaProgressPath, positions); err != nil {
-			m.PlaybackStatus = "Save media progress: " + err.Error()
-			return m
+	change := func(positions map[string]time.Duration) map[string]time.Duration {
+		if positions == nil {
+			positions = make(map[string]time.Duration)
 		}
+		if position == 0 {
+			delete(positions, key)
+		} else {
+			positions[key] = position
+		}
+		return positions
 	}
-	m.MediaPositions = positions
+	if m.MediaProgressPath == "" {
+		m.MediaPositions = change(maps.Clone(m.MediaPositions))
+		return m
+	}
+	err := withStateLock(m.MediaProgressPath, func() error {
+		current, err := readMediaProgress(m.MediaProgressPath)
+		if err != nil {
+			return err
+		}
+		if current[key] != m.MediaPositions[key] {
+			m.MediaPositions, m.MediaProgressConflict = current, key
+			return errStateChanged
+		}
+		current = change(current)
+		if err := saveStateJSON(m.MediaProgressPath, current); err != nil {
+			return err
+		}
+		m.MediaPositions = current
+		return nil
+	})
+	if err != nil {
+		m.PlaybackStatus = "Save media progress: " + err.Error()
+	}
 	return m
 }
 
@@ -89,6 +109,12 @@ func (m model) checkpointMedia(snapshot playbackSnapshot, now time.Time, force b
 }
 
 func (m model) resumeMedia(item source.MediaItem) (model, bool) {
+	if m.MediaProgressPath != "" {
+		if positions, err := readMediaProgress(m.MediaProgressPath); err == nil {
+			m.MediaPositions = positions
+			m.MediaProgressConflict = ""
+		}
+	}
 	offset := m.mediaPosition(item)
 	if offset <= 0 {
 		m.PlaybackStatus = "No saved position for this item."

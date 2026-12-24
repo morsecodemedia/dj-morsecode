@@ -69,7 +69,18 @@ func planExternalCatalog(ctx context.Context, location string) (*stationFeedRefr
 	if err != nil {
 		return nil, err
 	}
-	plan := &stationFeedRefresh{Catalog: catalog, Origin: location, External: true}
+	path, err := catalogBaselinePath(location)
+	if err != nil {
+		return nil, err
+	}
+	baseline, err := readOptionalJSON[catalogBaseline](path)
+	if err != nil {
+		return nil, err
+	}
+	if baseline == nil {
+		baseline = make(catalogBaseline)
+	}
+	plan := &stationFeedRefresh{Catalog: catalog, Origin: location, External: true, BaselinePath: path, Baseline: baseline, Publisher: make(catalogBaseline), Conflicts: make(map[string][]string)}
 	local := catalog.Stations()
 	owned, used := make(map[string]radio.Station), make(map[string]bool)
 	endpoints := make(map[string]radio.Station)
@@ -142,6 +153,17 @@ func planExternalCatalog(ctx context.Context, location string) (*stationFeedRefr
 		s.ImportedFrom, s.FeedItemID = location, externalFeedPrefix+originID
 		if exists {
 			s.ID, s.Aliases = old.ID, old.Aliases
+			plan.Publisher[s.FeedItemID] = s
+			base, known := baseline[s.FeedItemID]
+			merged, conflicts, err := mergeCatalogStation(old, base, s, known)
+			if err != nil {
+				return nil, err
+			}
+			s = merged
+			if len(conflicts) > 0 {
+				plan.Conflicts[s.ID] = conflicts
+				plan.Rows = append(plan.Rows, fmt.Sprintf("%s · kept local %s", s.Name, strings.Join(conflicts, ", ")))
+			}
 			if reflect.DeepEqual(s, old) {
 				continue
 			}
@@ -156,6 +178,7 @@ func planExternalCatalog(ctx context.Context, location string) (*stationFeedRefr
 				s.ID = nextStationID(s.Name, used)
 			}
 			used[s.ID] = true
+			plan.Publisher[s.FeedItemID] = s
 			plan.Rows = append(plan.Rows, fmt.Sprintf("Add %q [%s]", s.Name, s.ID))
 		}
 		plan.Upserts = append(plan.Upserts, s)

@@ -56,6 +56,11 @@ func (m model) openTranscript() (tea.Model, tea.Cmd) {
 		}
 	}
 	m.Transcript.Versions = len(podcast.TranscriptVersions(m.Transcript.Item))
+	if offline := readOfflineEpisodeMetadata(m.Transcript.Item); len(offline.Transcript.Cues) > 0 {
+		m.Transcript.Data, m.Transcript.Version, m.Transcript.Follow = offline.Transcript, offline.TranscriptVersion, offline.Transcript.Timed
+		m.Transcript.Status = "Downloaded publisher transcript."
+		return m, nil
+	}
 	if m.Transcript.Versions == 0 {
 		m.Transcript.Status = "No publisher transcript is available for this episode."
 		return m, nil

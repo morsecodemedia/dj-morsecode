@@ -4,14 +4,23 @@ on:
   push:
     tags:
       - 'v*'
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'tools/release/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Package macOS and Linux binaries
-    runs-on: ubuntu-latest
+    name: Verify ${{ matrix.runner }} archive
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -20,28 +29,41 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - run: go test ./... && go vet ./...
-      - run: |
-          mkdir -p dist
-          for target in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
-            os=${target%/*}
-            arch=${target#*/}
-            name="dj-morsecode-${GITHUB_REF_NAME}-${os}-${arch}"
-            mkdir -p "pkg/$name"
-            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -o "pkg/$name/dj" ./cmd/dj
-            cp README.md LICENSE "pkg/$name/"
-            tar -C pkg -czf "dist/$name.tar.gz" "$name"
-          done
-          cd dist
-          sha256sum ./*.tar.gz > SHA256SUMS
+      - name: Package native binary
+        shell: bash
+        run: |
+          version="ci-$GITHUB_SHA"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="$GITHUB_REF_NAME"; fi
+          bash tools/release/package.sh "$version"
+      - name: Verify macOS installation and playback
+        if: runner.os == 'macOS'
+        run: |
+          brew list --versions mpv || brew install mpv
+          python3 tools/release/smoke_archive.py dist/*.tar.gz
+          DJ_TEST_LIVE_MPV=1 go test ./cmd/dj -run '^TestLiveMPVQueueAndStationFallback$' -count=1 -timeout=45s
+      - name: Verify Linux installation and playback
+        if: runner.os == 'Linux'
+        run: |
+          CGO_ENABLED=0 go test -c -o dist/dj-mpv-smoke ./cmd/dj
+          docker run --rm -v "$PWD/dist:/pkg:ro" -v "$PWD/tools/release:/tools:ro" debian:trixie-slim \
+            sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends mpv python3 &&
+              python3 /tools/smoke_archive.py /pkg/*.tar.gz &&
+              DJ_TEST_LIVE_MPV=1 /pkg/dj-mpv-smoke -test.run=TestLiveMPVQueueAndStationFallback -test.timeout=45s'
       - uses: actions/upload-artifact@v4
         with:
-          name: release
-          path: dist/
+          name: release-${{ matrix.runner }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
           if-no-files-found: error
 
   publish:
     name: Publish GitHub release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -49,14 +71,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
           path: dist
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          cd dist
+          cat ./*.sha256 > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/*
+            gh release upload "$GITHUB_REF_NAME" ./*.tar.gz SHA256SUMS
           else
-            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+            gh release create "$GITHUB_REF_NAME" ./*.tar.gz SHA256SUMS --verify-tag --generate-notes
           fi

@@ -135,13 +135,16 @@ func (m model) updateHomeLayout(key string) model {
 			view.Draft.Order = append(view.Draft.Order, row.layoutID())
 		}
 		path, err := homeLayoutPath()
+		baseline := m.persistedProfile()
 		if err == nil {
-			err = saveStateJSON(path, view.Draft)
+			err = saveReviewedPreference(path, readHomeLayout, baseline.Home, view.Draft)
 		}
 		if err != nil {
 			view.Status = err.Error()
 			break
 		}
+		baseline.Home = view.Draft
+		m.setProfileBaseline(baseline)
 		m.HomeLayout = view.Draft
 		m.HomeIndex = 0
 		view.Open = false

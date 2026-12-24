@@ -17,9 +17,11 @@ import (
 func (m model) loadStation(station radio.Station) (model, bool) {
 	m = m.clearRadioInterlude()
 	m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
+	requested := time.Now()
+	m = m.notePlaybackIncident(requested, incidentStationRequest, time.Time{})
 	next, started := m.tryStationEndpoints(station.ID, station.Endpoints(m.StreamPreference), false)
 	if !started {
-		return next, false
+		return next.notePlaybackIncident(time.Now(), incidentFailed, time.Time{}), false
 	}
 
 	m = next.clearLoadedPlayback()
@@ -27,7 +29,7 @@ func (m model) loadStation(station radio.Station) (model, bool) {
 	m.PendingStationID = station.ID
 	m.StationEndpoint = next.StationEndpoint
 	m.StationEndpoints = next.StationEndpoints
-	m.PendingSince = time.Now()
+	m.PendingSince = requested
 	m.observeStation(observation.StationTuneRequested, station.ID)
 	m.PlaybackStatus = "Tuning " + station.Name + "…"
 	m = m.applyMediaSpeed(source.MediaItem{}).applyAudioLeveling(source.MediaItem{}, true)
@@ -55,6 +57,10 @@ func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
 }
 
 func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
+	return m.loadSourceMediaForQueue(item, false)
+}
+
+func (m model) loadSourceMediaForQueue(item source.MediaItem, suspendSet bool) (model, bool) {
 	address, err := m.mediaPlaybackAddress(item)
 	if err != nil {
 		m.PlaybackStatus = safeDiagnostic(err.Error())
@@ -77,6 +83,8 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 			return m, false
 		}
 	}
+	requested := time.Now()
+	m = m.notePlaybackIncident(requested, incidentMediaRequest, time.Time{})
 	var id int64
 	if item.Ref.Source.Kind == source.KindLocal {
 		id, err = m.Player.Load(address)
@@ -86,15 +94,19 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 	}
 	if err != nil {
 		m.PlaybackStatus = safeDiagnostic(err.Error())
-		return m, false
+		return m.notePlaybackIncident(time.Now(), incidentFailed, requested), false
 	}
 
 	m = m.clearLoadedPlayback().clearRadioInterlude()
 	m.PendingEntryID = id
 	m.PendingMedia = item
-	m = m.cancelActiveDJSet()
+	if suspendSet {
+		m = m.clearDJSetProgress()
+	} else {
+		m = m.cancelActiveDJSet()
+	}
 	m.DJSet = djSet{}
-	m.PendingSince = time.Now()
+	m.PendingSince = requested
 	m.ActiveIntent = radio.Intent{}
 	m.FailedStationIDs = nil
 	m.PlaybackStatus = "Opening " + item.Ref.Name + "…"
@@ -120,6 +132,7 @@ func (m model) clearLoadedPlayback() model {
 	m.resetRadioListening()
 	m.CurrentStationID = ""
 	m.SourceMedia = source.MediaItem{}
+	m.PlayingBook = audiobookParts{}
 	m.SavedTrackPlayback = nil
 	m.PlayingFromQueue = false
 	m.PendingMediaOffset = 0
@@ -128,6 +141,7 @@ func (m model) clearLoadedPlayback() model {
 	m.PlayingEntryID = 0
 	m.MediaIdleSince = time.Time{}
 	m.LastStationConfirmedAt = time.Time{}
+	m.StationRotation = stationRotation{}
 	m.PendingNavigation = nil
 	m.PendingEnergy = 0
 	m.StationEndpoints = nil
@@ -154,6 +168,12 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 	}
 	if m.PendingEntryID != 0 {
 		if snapshot.RootID == m.PendingEntryID && !snapshot.IsIdle && snapshot.Path != "" {
+			phase := incidentConfirm
+			since := m.PendingSince
+			if m.RecoveringStation {
+				phase, since = incidentRecovered, m.RecoveryStarted
+			}
+			m = m.notePlaybackIncident(now, phase, since)
 			m.PlayingEntryID = m.PendingEntryID
 			m.CurrentStationID = m.PendingStationID
 			m.SourceMedia = m.PendingMedia
@@ -202,11 +222,13 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 		} else if snapshot.Paused {
 			m.PendingSince = now
 		} else if now.Sub(m.PendingSince) >= stationTuneGracePeriod {
+			m = m.notePlaybackIncident(now, incidentTimeout, m.PendingSince)
 			failed := m.PendingStationID
 			if failed != "" {
 				m = m.recordEndpoint(failed, m.StationEndpoint, m.endpointPhase()+" timeout")
 				if next, started := m.tryStationEndpoints(failed, m.StationEndpoints, m.RecoveringStation); started {
-					next.PendingSince = now
+					next.PendingSince = time.Now()
+					next = next.notePlaybackIncident(next.PendingSince, incidentFallback, time.Time{})
 					next.PlaybackStatus = "Trying backup for " + failed + "…"
 					return next, false
 				} else {
@@ -214,7 +236,7 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 				}
 			}
 			if m.PendingMedia.Valid() && m.PlayingFromQueue {
-				if !m.recordSkippedMedia(m.MediaQueue, m.PendingMedia, "Timed out waiting for playback.") {
+				if !m.recordFailedQueuePlayback(m.PendingMedia, "Timed out waiting for playback.") {
 					m.PendingSince = now
 					return m, false
 				}
@@ -241,7 +263,8 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 		id := m.CurrentStationID
 		m = m.recordEndpoint(id, m.StationEndpoint, "interrupted after playback started")
 		endpoints, reasons := m.StationEndpoints, m.StationReasons
-		m = m.clearLoadedPlayback()
+		m = m.notePlaybackIncident(now, incidentRecovery, m.StationIdleSince).clearLoadedPlayback()
+		m.RecoveryStarted = now
 		if next, started := m.tryStationEndpoints(id, endpoints, true); started {
 			next.PendingStationID = id
 			next.PendingSince = now
@@ -298,6 +321,9 @@ func (m model) tryStationEndpoints(stationID string, endpoints []string, recover
 		phase = "recovery"
 	}
 	for i, address := range endpoints {
+		if i > 0 {
+			m = m.notePlaybackIncident(time.Now(), incidentFallback, time.Time{})
+		}
 		if _, err := remote.URL(address, nil); err != nil {
 			m = m.recordEndpoint(stationID, address, phase+" invalid URL")
 			m.PlaybackStatus = safeDiagnostic(err.Error())
@@ -319,7 +345,11 @@ func (m model) tryStationEndpoints(stationID string, endpoints []string, recover
 }
 
 func (m model) stationPlaybackFailed(stationID string, interrupted bool) model {
-	m = m.clearLoadedPlayback()
+	since := m.PendingSince
+	if interrupted {
+		since = m.RecoveryStarted
+	}
+	m = m.notePlaybackIncident(time.Now(), incidentFailed, since).clearLoadedPlayback()
 	m.PlaybackStatus = "Playback did not start."
 	if interrupted {
 		m.PlaybackStatus = "Station dropped and recovery ran out of endpoints."
@@ -342,9 +372,14 @@ func (m model) stationPlaybackFailed(stationID string, interrupted bool) model {
 }
 
 func (m model) recordEndpoint(id, address, status string) model {
+	now := time.Now()
+	var startup time.Duration
+	if status == "playing" && !m.PendingSince.IsZero() {
+		startup = now.Sub(m.PendingSince)
+	}
 	if address != "" {
 		if m.ObservationHistory != nil && !strings.HasSuffix(status, " requested") {
-			m.ObservationHistory.RecordEndpoint(observation.EndpointOutcome{StationID: id, Address: address, Status: status, At: time.Now()})
+			m.ObservationHistory.RecordEndpoint(observation.EndpointOutcome{StationID: id, Address: address, Status: status, At: now, Startup: startup})
 		}
 		const limit = 12
 		events := m.EndpointEvents

@@ -90,7 +90,10 @@ type model struct {
 	DJSet                        djSet
 	DJStageEditor                djStageEditor
 	DJSetRecaps                  setRecapView
+	FollowedRadioShows           followedRadioShowView
 	ShowGuide                    showGuide
+	ListeningProfiles            listeningProfilesView
+	ProfileBaseline              *listeningProfile
 	ProviderDiagnostics          providerDiagnostics
 	AudioLeveling                audioLeveling
 	AudioLevelOpen               bool
@@ -110,6 +113,8 @@ type model struct {
 	NowPlaying                   string
 	LastTrack                    string
 	PlaybackItem                 metadata.PlaybackItem
+	AudiobookParts               audiobookPartsView
+	PlayingBook                  audiobookParts
 	SourceMedia                  source.MediaItem
 	LyricsState                  lyricsState
 	LyricsLookupDuration         time.Duration
@@ -163,6 +168,8 @@ type model struct {
 	HistorySearchError           string
 	TrendsOpen                   bool
 	TrendsMonth                  bool
+	TrendsTime                   bool
+	ListeningSample              listeningSample
 	TrendsOffset                 int
 	MusicLinks                   musicLinksView
 	SavedTrackPlayback           *observation.SavedTrack
@@ -201,6 +208,8 @@ type model struct {
 	VarietyOpen                  bool
 	VarietyField                 int
 	VarietyStatus                string
+	LocalRelink                  localRelinkView
+	QueuePreflight               queuePreflight
 	SmartQueues                  smartQueueView
 	RadioInterlude               radioInterlude
 	MediaQueuePath               string
@@ -229,6 +238,7 @@ type model struct {
 	MediaProgressPath            string
 	MediaPositions               map[string]time.Duration
 	MediaProgressAt              time.Time
+	MediaProgressConflict        string
 	MediaProgressStarted         bool
 	PendingMediaOffset           time.Duration
 	HelpOpen                     bool
@@ -247,6 +257,8 @@ type model struct {
 	StationHistory               radio.History
 	ActiveIntent                 radio.Intent
 	LastPlayback                 playbackSnapshot
+	PlaybackIncidents            []playbackIncident
+	RecoveryStarted              time.Time
 	DJNote                       string
 	DJNoteForTrack               bool
 	LastDJNote                   time.Time
@@ -260,6 +272,7 @@ type model struct {
 	EndpointEvents               []string
 	PendingEnergy                int
 	LastStationConfirmedAt       time.Time
+	StationRotation              stationRotation
 	PendingEntryID               int64
 	PendingMedia                 source.MediaItem
 	PendingStationID             string
@@ -690,9 +703,20 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case directoryMsg:
 		return m.updateDirectoryResult(msg), nil
 	case episodeCacheMsg:
-		return m.updateEpisodeCache(msg), nil
+		accepted := m.Podcasts.Open && m.Podcasts.New && m.Podcasts.Request == msg.Request && m.Podcasts.Cancel != nil
+		next := m.updateEpisodeCache(msg)
+		if accepted && next.Podcasts.DownloadCancel == nil {
+			if items := next.autoPodcastDownloads(msg.Feeds); len(items) > 0 {
+				return next.startInboxDownloads(items)
+			}
+		}
+		return next, nil
+	case localRelinkResult:
+		return m.receiveLocalRelink(msg), nil
 	case smartQueueResult:
 		return m.receiveSmartQueue(msg), nil
+	case followedRadioScheduleMsg:
+		return m.receiveFollowedRadioShow(msg), nil
 	case scheduleResult:
 		return m.updateShowGuideResult(msg), nil
 	case providerReport:
@@ -700,7 +724,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case episodeDownloadMsg:
 		return m.receiveEpisodeDownload(msg), nil
 	case podcastFeedMsg:
-		return m.updatePodcastFeed(msg), nil
+		accepted := m.Podcasts.Open && m.Podcasts.Request == msg.Request && m.Podcasts.Cancel != nil
+		next := m.updatePodcastFeed(msg)
+		if accepted && msg.Err == nil && next.Podcasts.DownloadCancel == nil {
+			if items := next.autoPodcastDownloads(map[string]podcast.Feed{msg.Feed.URL: msg.Feed}); len(items) > 0 {
+				return next.startInboxDownloads(items)
+			}
+		}
+		return next, nil
 	case chaptersMsg:
 		return m.updateChapters(msg), nil
 	case transcriptMsg:
@@ -722,6 +753,21 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
+	if m.AudiobookParts.Open {
+		return m.renderAudiobookParts()
+	}
+	if m.LocalRelink.Open {
+		return m.renderLocalRelink()
+	}
+	if m.QueuePreflight.Open {
+		return m.renderQueuePreflight()
+	}
+	if m.FollowedRadioShows.Open {
+		return m.renderFollowedRadioShows()
+	}
+	if m.ListeningProfiles.Open {
+		return m.renderListeningProfiles()
+	}
 	if m.VarietyOpen {
 		return m.renderVariety()
 	}
@@ -986,7 +1032,7 @@ func main() {
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 && !(len(os.Args) == 4 && (os.Args[1] == "import-station" || os.Args[1] == "queue-import-m3u8" || os.Args[1] == "queue-export-m3u8")) &&
 			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor" || os.Args[1] == "dj-note-candidates" || os.Args[1] == "catalog-undo" || os.Args[1] == "catalog-history")) &&
-			!(len(os.Args) == 4 && os.Args[1] == "audit-stations") && os.Args[1] != "find-station" {
+			!(len(os.Args) == 4 && os.Args[1] == "audit-stations") && !(len(os.Args) == 5 && os.Args[1] == "state-import" && os.Args[3] == "--map") && os.Args[1] != "find-station" {
 			stationImportUsage()
 		}
 		var err error
@@ -1019,7 +1065,11 @@ func main() {
 		case "state-export":
 			err = exportState(os.Args[2])
 		case "state-import":
-			err = importState(os.Args[2], os.Stdin, os.Stdout)
+			if len(os.Args) == 5 {
+				err = importState(os.Args[2], os.Stdin, os.Stdout, os.Args[4])
+			} else {
+				err = importState(os.Args[2], os.Stdin, os.Stdout)
+			}
 		case "opml-export":
 			err = exportOPML(os.Args[2])
 		case "opml-import":
@@ -1092,7 +1142,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | dj-note-candidates | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage|catalog] name|genre|country|url|location QUERY | catalog-undo | catalog-history | queue-import-m3u8 FILE NAME | queue-export-m3u8 NAME FILE | catalog-export FILE | catalog-import FILE | state-export FILE | state-import FILE | opml-export FILE | opml-import FILE]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [doctor | dj-note-candidates | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage|catalog] name|genre|country|url|location QUERY | catalog-undo | catalog-history | queue-import-m3u8 FILE NAME | queue-export-m3u8 NAME FILE | catalog-export FILE | catalog-import FILE | state-export FILE | state-import FILE [--map FILE] | opml-export FILE | opml-import FILE]")
 	os.Exit(2)
 }
 
@@ -1283,6 +1333,7 @@ func runDJ(catalogStatus string) error {
 	})
 
 	final, err := p.Run()
+	_ = observationSink.FlushListeningTime()
 	_ = observationSink.Checkpoint()
 	if state, ok := final.(model); ok {
 		state.stopStationPreview()

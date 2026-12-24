@@ -121,3 +121,28 @@ func (m model) updateEpisodeCache(msg episodeCacheMsg) model {
 	}
 	return m
 }
+
+func (m model) autoPodcastDownloads(feeds map[string]podcast.Feed) []source.MediaItem {
+	var items []source.MediaItem
+	for _, sub := range m.PodcastSubscriptions {
+		if sub.AutoDownload <= 0 {
+			continue
+		}
+		episodeList := slices.Clone(feeds[sub.URL].Episodes)
+		slices.SortStableFunc(episodeList, func(a, b source.MediaItem) int { return b.PublishedAt.Compare(a.PublishedAt) })
+		picked := 0
+		for _, item := range episodeList {
+			if item.PublishedAt.IsZero() || m.episodeState(item) == episodeFinished {
+				continue
+			}
+			picked++
+			if _, size := localPodcastEpisode(item); size == 0 {
+				items = append(items, item)
+			}
+			if picked == min(5, sub.AutoDownload) {
+				break
+			}
+		}
+	}
+	return items
+}

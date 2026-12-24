@@ -270,11 +270,11 @@ The application owns a persistent queue of upcoming local tracks and books, cura
 
 Named queues save editable snapshots. Loading a reviewed snapshot can append or replace upcoming media. Smart queues save generation rules and preview their results before replacing the queue. Local M3U8 exchange validates each file against its configured music folder. Saved Tracks can retain multiple approved source items and offer alternates after the primary fails.
 
-When a finite queue starts during radio, the model holds the station and intent for an explicit return after the queue is exhausted. Manual tuning, Stop, and a fired sleep timer clear that pending return. Audio leveling applies a labeled mpv filter according to the radio, spoken-word, or music profile.
+When a finite queue starts during radio, the model holds the station and intent for an explicit return after the queue is exhausted. An active DJ Set adds a stage and elapsed checkpoint, which freezes its clock during the interlude. Scheduled rotation waits for a verified track boundary or the bounded deadline. Manual tuning and endpoint recovery keep their immediate paths. Manual tuning, Stop, and a fired sleep timer clear that pending return. Audio leveling applies a labeled mpv filter according to the radio, spoken-word, or music profile.
 
 ### Podcasts and audiobooks
 
-`internal/podcast` reads RSS audio enclosures, publisher chapter JSON, and transcript links. The inbox projects cached episode lists and persisted episode status. Conditional refreshes run with bounded concurrency. Episode identity is scoped to the feed URL and episode GUID or enclosure fallback.
+`internal/podcast` reads RSS audio enclosures, publisher chapter JSON, and transcript links. The inbox projects cached episode lists and persisted episode status. Per-subscription opt-in rules use the same budgeted downloads as manual requests. Publisher transcripts and chapters can be stored beside a download and read before trying the publisher. Conditional refreshes run with bounded concurrency. Episode identity is scoped to the feed URL and episode GUID or enclosure fallback.
 
 A downloaded episode retains that identity. Downloads use a bounded HTTP transfer, a private temporary file, a disk budget check, and publication of a completed audio file. A download can substitute for the normal podcast stream when the app resolves the playback address. Clearing a download keeps its resume position, status, and Saved Moments.
 
@@ -292,7 +292,7 @@ Media observations -------+--> history.Derive() --> []history.Entry --> UI
 Qualified radio listens --+
 ```
 
-Home previews up to three recent entries when space permits. The full history groups entries by local day and supports entry-type filters, text and date search, CSV or JSON export, and entry details. Per-launch summaries count station visits, qualified radio tracks, and finite-media plays. The separate 7- and 30-day trends use confirmed tunes for station counts and first visits, and qualified radio tracks for artist counts.
+Home previews up to three recent entries when space permits. The full history groups entries by local day and supports entry-type filters, text and date search, CSV or JSON export, and entry details. Per-launch summaries count station visits, qualified radio tracks, and finite-media plays. The separate 7- and 30-day trends use confirmed tunes for station counts and first visits, and qualified radio tracks for artist counts. A separate projection aggregates confirmed playback samples by station or media type, with distinct audible, paused, and buffering durations. The journal batches these durations by day and applies the same pause, deletion, and retention rules.
 
 The current projection includes:
 
@@ -1089,4 +1089,4 @@ HTTP probes and podcast requests share a bounded redirect policy. A user-entered
 
 Listening views reuse a chronological history projection until new listening records arrive. Podcast refreshes reuse validators from the cached feed. Unified search reads the local catalog and history immediately, and additional sources return through independent commands.
 
-Portable state uses a versioned JSON export with reviewed merge. Local media identifiers stay relative to the library and can carry a stable named-root ID. Named queues, station collections, Music Links collections, personal DJ Notes, and DJ Set recaps are portable. Provider configuration and credential-bearing media references are excluded. OPML handles podcast subscriptions, and catalog transfer handles user stations and edited built-ins.
+Portable state uses a versioned JSON export with reviewed merge. Local media identifiers stay relative to the library and can carry a stable named-root ID. Import can translate these IDs, preview configuration and file resolution, and recheck it before applying changes. Queue edits and media-progress updates use advisory locks with a fresh on-disk read to preserve concurrent work. Settings editors reject stale writes under the same locking mechanism. Named queues, station collections, Music Links collections, personal DJ Notes, and DJ Set recaps are portable. Provider configuration and credential-bearing media references are excluded. OPML handles podcast subscriptions, and catalog transfer handles user stations and edited built-ins.

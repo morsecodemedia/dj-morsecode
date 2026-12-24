@@ -54,6 +54,12 @@ func (m model) openChapters() (tea.Model, tea.Cmd) {
 		m.Chapters.Index = max(0, m.activeChapter())
 		return m, nil
 	}
+	if offline := readOfflineEpisodeMetadata(m.SourceMedia); len(offline.Chapters) > 0 {
+		m.Chapters.Chapters = offline.Chapters
+		m.Chapters.Index = max(0, m.activeChapter())
+		m.Chapters.Status = "Downloaded publisher chapters."
+		return m, nil
+	}
 	address, origin := m.SourceMedia.ChaptersURL, m.SourceMedia.Ref.Source.URI
 	if address == "" {
 		m.Chapters.Status = "No publisher chapter list is available for this item."

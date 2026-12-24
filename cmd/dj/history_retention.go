@@ -13,12 +13,12 @@ import (
 )
 
 type historyRetentionView struct {
-	Open, Review bool
-	Index        int
-	Fields       [3]string
-	Draft        observation.HistoryRetention
-	Plan         observation.HistoryDeletion
-	Status       string
+	Open, Review    bool
+	Index           int
+	Fields          [3]string
+	Draft, Baseline observation.HistoryRetention
+	Plan            observation.HistoryDeletion
+	Status          string
 }
 
 func historyRetentionPath() (string, error) {
@@ -48,7 +48,7 @@ func (m model) openHistoryRetention() model {
 	if err == nil {
 		rule, err = readOptionalJSON[observation.HistoryRetention](path)
 	}
-	v := historyRetentionView{Open: true, Fields: [3]string{strconv.Itoa(rule.Stations), strconv.Itoa(rule.Media), strconv.Itoa(rule.Tracks)}}
+	v := historyRetentionView{Open: true, Baseline: rule, Fields: [3]string{strconv.Itoa(rule.Stations), strconv.Itoa(rule.Media), strconv.Itoa(rule.Tracks)}}
 	if err != nil {
 		v.Status = err.Error()
 	}
@@ -98,16 +98,23 @@ func (m model) updateHistoryRetention(key tea.KeyMsg) model {
 		if key.String() != "y" {
 			return m
 		}
-		if v.Plan.Count > 0 {
-			if err := m.ObservationHistory.ApplyDeletion(v.Plan); err != nil {
-				v.Status = err.Error()
-				v.Review = false
-				return m
-			}
-		}
 		path, err := historyRetentionPath()
 		if err == nil {
-			err = saveStateJSON(path, v.Draft)
+			err = withStateLock(path, func() error {
+				current, err := readOptionalJSON[observation.HistoryRetention](path)
+				if err != nil {
+					return err
+				}
+				if current != v.Baseline {
+					return fmt.Errorf("retention changed in another instance; reopen the editor")
+				}
+				if v.Plan.Count > 0 {
+					if err := m.ObservationHistory.ApplyDeletion(v.Plan); err != nil {
+						return err
+					}
+				}
+				return saveStateJSON(path, v.Draft)
+			})
 		}
 		if err != nil {
 			v.Status = err.Error()

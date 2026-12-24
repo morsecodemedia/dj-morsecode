@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"time"
 
@@ -46,23 +47,28 @@ func openDJSetProgress() (string, djSetProgress, error) {
 		return "", djSetProgress{}, err
 	}
 	path := filepath.Join(dir, "dj-morsecode", "active-dj-set.json")
+	state, err := readDJSetProgress(path)
+	return path, state, err
+}
+
+func readDJSetProgress(path string) (djSetProgress, error) {
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return path, djSetProgress{}, nil
+		return djSetProgress{}, nil
 	}
 	if err != nil {
-		return path, djSetProgress{}, err
+		return djSetProgress{}, err
 	}
 	defer file.Close()
 	data, err := remote.ReadLimit(file, 64<<10)
 	if err != nil {
-		return path, djSetProgress{}, err
+		return djSetProgress{}, err
 	}
 	var state djSetProgress
 	if json.Unmarshal(data, &state) != nil || !state.valid() {
-		return path, djSetProgress{}, fmt.Errorf("invalid saved DJ Set progress")
+		return djSetProgress{}, fmt.Errorf("invalid saved DJ Set progress")
 	}
-	return path, state, nil
+	return state, nil
 }
 
 func (m model) saveDJSetProgress(now time.Time, force bool) model {
@@ -76,25 +82,13 @@ func (m model) saveDJSetProgress(now time.Time, force bool) model {
 	if !force && now.Sub(m.DJSetSavedAt) < djSetCheckpointInterval {
 		return m
 	}
-	duration := setDurations[set.Duration]
-	elapsed := max(0, now.Sub(set.Started))
-	if elapsed >= set.length() {
+	progress := m.currentDJSetProgress(now)
+	if !progress.valid() {
 		return m.clearDJSetProgress()
-	}
-	id := m.CurrentStationID
-	if id == "" {
-		id = m.PendingStationID
-	}
-	if id == "" {
-		id = m.SavedDJSetProgress.StationID
-	}
-	progress := djSetProgress{VibeID: set.Intent.ID, Name: set.Name, StationID: id, Duration: duration, Elapsed: elapsed, Phase: set.Phase, Visits: set.Visits, Custom: set.Custom}
-	for i := range progress.Stages {
-		progress.Stages[i] = set.target(i)
 	}
 	m.DJSetSavedAt = now
 	if m.DJSetProgressPath != "" {
-		if err := saveStateJSON(m.DJSetProgressPath, progress); err != nil {
+		if err := m.persistDJSetProgress(progress); err != nil {
 			m.PlaybackStatus = "Save DJ Set progress: " + err.Error()
 			return m
 		}
@@ -103,9 +97,48 @@ func (m model) saveDJSetProgress(now time.Time, force bool) model {
 	return m
 }
 
+func (m model) currentDJSetProgress(now time.Time) djSetProgress {
+	set := m.DJSet
+	duration := setDurations[set.Duration]
+	elapsed := max(0, now.Sub(set.Started))
+
+	id := m.CurrentStationID
+	if id == "" {
+		id = m.PendingStationID
+	}
+	if id == "" {
+		id = m.SavedDJSetProgress.StationID
+	}
+	progress := djSetProgress{VibeID: set.Intent.ID, Name: set.Name, StationID: id, Duration: duration, Elapsed: elapsed, Phase: set.Phase, Visits: slices.Clone(set.Visits), Custom: set.Custom}
+	for i := range progress.Stages {
+		progress.Stages[i] = set.target(i)
+	}
+	return progress
+}
+
+func (m model) persistDJSetProgress(next djSetProgress) error {
+	path := m.DJSetProgressPath
+	return withStateLock(path, func() error {
+		current, err := readDJSetProgress(path)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(current, m.SavedDJSetProgress) {
+			return errStateChanged
+		}
+		if !next.valid() {
+			if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			return nil
+		}
+		return saveStateJSON(path, next)
+	})
+}
+
 func (m model) clearDJSetProgress() model {
-	if m.DJSetProgressPath != "" {
-		if err := os.Remove(m.DJSetProgressPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if m.DJSetProgressPath != "" && m.SavedDJSetProgress.valid() {
+		if err := m.persistDJSetProgress(djSetProgress{}); err != nil {
 			m.PlaybackStatus = "Clear DJ Set progress: " + err.Error()
 		}
 	}
@@ -123,8 +156,11 @@ func (m model) cancelActiveDJSet() model {
 }
 
 func (m model) resumeDJSet(now time.Time) model {
+	return m.resumeDJSetProgress(now, m.SavedDJSetProgress)
+}
+
+func (m model) resumeDJSetProgress(now time.Time, saved djSetProgress) model {
 	m = m.leaveCommandMode()
-	saved := m.SavedDJSetProgress
 	if !saved.valid() {
 		return m
 	}

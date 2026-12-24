@@ -81,6 +81,21 @@ var djStories = map[string]metadata.TrackNote{
 		Source: "The Ringer",
 		URL:    "https://www.theringer.com/2020/09/28/music/robin-pecknold-fleet-foxes-shore-interview-new-album",
 	},
+	"276942c0-bbad-4e14-ac8e-6be5154c2d1a": {
+		Text:   "Ben Gibbard and Jimmy Tamborello were already jokingly calling this the hit while they made the album by trading recordings between Washington and California.",
+		Source: "Sub Pop label archive",
+		URL:    "https://www.subpop.com/artists/the_postal_service/",
+	},
+	"456133fb-97d3-4572-b7b8-e4d57a8fa175": {
+		Text:   "Paul Rigby plays electric 12-string, while Neko Case sings and plays tambourine. The label credits sessions at Wavelab and Seaside Lounge.",
+		Source: "ANTI- track credits",
+		URL:    "https://www.anti.com/releases/middle-cyclone/tracks/people-got-a-lotta-nerve/",
+	},
+	"81d53b65-6f7b-4b9f-86c9-2864536fde34": {
+		Text:   "Jim O’Rourke mixed the album version at Soma E.M.S. after contributing additional engineering.",
+		Source: "Nonesuch album credits",
+		URL:    "https://www.nonesuch.com/albums/yankee-hotel-foxtrot",
+	},
 }
 
 func curatedDJStory(track metadata.CanonicalTrack) (metadata.TrackNote, bool) {

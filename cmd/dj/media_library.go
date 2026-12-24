@@ -16,21 +16,22 @@ import (
 )
 
 type libraryPicker struct {
-	MatchedTrack observation.SavedTrack
-	Open         bool
-	Index        int
-	Items        []source.MediaItem
-	Query        string
-	Searching    bool
-	Status       string
-	CancelScan   context.CancelFunc
-	Request      uint64
-	Scanned      bool
-	Remote       source.Kind
-	Matches      bool
-	RemoteTrail  []libraryPage
-	QueueAlbum   bool
-	PageTitle    string
+	MatchedTrack   observation.SavedTrack
+	Open           bool
+	Index          int
+	Items          []source.MediaItem
+	Query          string
+	Searching      bool
+	Status         string
+	CancelScan     context.CancelFunc
+	Request        uint64
+	Scanned        bool
+	Remote         source.Kind
+	Matches        bool
+	RemoteTrail    []libraryPage
+	QueueAlbum     bool
+	QueueAlbumNext bool
+	PageTitle      string
 }
 
 type libraryPage struct {
@@ -89,13 +90,11 @@ func (m model) updateLibraryItems(msg libraryItemsMsg) model {
 	}
 	picker.CancelScan = nil
 	if picker.QueueAlbum {
-		picker.QueueAlbum = false
+		next := picker.QueueAlbumNext
+		picker.QueueAlbum, picker.QueueAlbumNext = false, false
 		if msg.Err == nil && len(msg.Items) > 0 {
-			if m.replaceMediaQueue(append(slices.Clone(m.MediaQueue), msg.Items...)) {
-				picker.Status = fmt.Sprintf("Queued %d tracks.", len(msg.Items))
-			} else {
-				picker.Status = m.PlaybackStatus
-			}
+			m = m.queueMediaGroup(msg.Items, next)
+			m.LibraryPicker.Status = m.PlaybackStatus
 			return m
 		} else if msg.Err != nil {
 			picker.Status = msg.Err.Error()
@@ -184,11 +183,14 @@ func (m model) updateLocalLibrary(msg tea.KeyMsg) model {
 		p.Index = max(0, p.Index-1)
 	case "down", "j":
 		p.Index = min(p.Index+1, max(0, len(items)-1))
-	case "a", "A", "F", "enter", "p":
+	case "a", "A", "F", "enter", "p", "N", "B", "G":
 		if p.Index >= len(items) {
 			return m
 		}
 		item := items[p.Index]
+		if msg.String() == "G" {
+			return m.openAudiobookParts(item)
+		}
 		if msg.String() == "p" {
 			if item.Kind != source.MediaAudiobook {
 				return m
@@ -202,6 +204,16 @@ func (m model) updateLocalLibrary(msg tea.KeyMsg) model {
 			return next
 		}
 		if (p.Remote != "" || p.Matches) && (msg.String() == "A" || msg.String() == "F") {
+			return m
+		}
+		if msg.String() == "N" {
+			m = m.queueMediaGroup([]source.MediaItem{item}, true)
+			m.LibraryPicker.Status = m.PlaybackStatus
+			return m
+		}
+		if msg.String() == "B" && p.Remote == "" && !p.Matches {
+			m = m.enqueueLibraryGroup(item, true, true)
+			m.LibraryPicker.Status = m.PlaybackStatus
 			return m
 		}
 		if msg.String() == "A" || msg.String() == "F" {
@@ -260,7 +272,7 @@ func (m model) renderLocalLibrary() string {
 	if p.Searching || p.Query != "" {
 		rows = append([]string{"Search  " + p.Query}, rows...)
 	}
-	footer := "/ search • enter play • a track • A album • F folder • p resume book • r rescan • esc back"
+	footer := "/ search • enter play • a track • A album • N next • B album next • F folder • p resume book • G book parts • r rescan • esc back"
 	if p.Searching {
 		footer = "enter done • ctrl+u clear • esc back to list"
 	}
@@ -268,7 +280,7 @@ func (m model) renderLocalLibrary() string {
 		return ui.RenderWrappedControls("PLAYABLE MATCHES", rows, m.Width, "enter play • a queue • s attach • P primary • D remove alternate • esc back")
 	}
 	if p.Remote != "" {
-		footer = "/ search • enter open/play • a queue track/album • esc back"
+		footer = "/ search • enter open/play • a queue track/album • N play next • esc back"
 		if p.Searching {
 			footer = "enter search • ctrl+u clear • esc back to list"
 		}
@@ -280,7 +292,7 @@ func (m model) renderLocalLibrary() string {
 	return ui.RenderInfoList("LOCAL MUSIC", rows, m.Width, footer)
 }
 
-func (m model) enqueueLibraryGroup(selected source.MediaItem, album bool) model {
+func (m model) enqueueLibraryGroup(selected source.MediaItem, album bool, playNext ...bool) model {
 	if album && selected.Album == "" {
 		m.PlaybackStatus = "No album tag. Press F to queue the folder."
 		return m
@@ -319,6 +331,9 @@ func (m model) enqueueLibraryGroup(selected source.MediaItem, album bool) model 
 		}
 		return cmp.Compare(a.Ref.ID, b.Ref.ID)
 	})
+	if len(playNext) > 0 && playNext[0] {
+		return m.queueMediaGroup(group, true)
+	}
 	if len(group) > 0 && m.replaceMediaQueue(append(slices.Clone(m.MediaQueue), group...)) {
 		m.PlaybackStatus = fmt.Sprintf("Queued %d tracks.", len(group))
 	}
@@ -381,7 +396,7 @@ func (m model) searchRemoteMusic() (tea.Model, tea.Cmd) {
 	request, query := p.Request, p.Query
 	p.Searching = false
 	p.RemoteTrail = nil
-	p.QueueAlbum = false
+	p.QueueAlbum, p.QueueAlbumNext = false, false
 	p.PageTitle = ""
 	p.Items = nil
 	p.Index = 0
@@ -407,17 +422,17 @@ func (m model) updateRemoteMusic(key string) (tea.Model, tea.Cmd, bool) {
 		p.RemoteTrail = p.RemoteTrail[:len(p.RemoteTrail)-1]
 		p.Items, p.Index, p.PageTitle, p.Status = page.Items, page.Index, page.Title, ""
 		p.Request++
-		p.QueueAlbum = false
+		p.QueueAlbum, p.QueueAlbumNext = false, false
 		return m, nil, true
 	}
-	if (key != "enter" && key != "a") || p.Index >= len(p.Items) {
+	if (key != "enter" && key != "a" && key != "N") || p.Index >= len(p.Items) {
 		return m, nil, false
 	}
 	item := p.Items[p.Index]
 	if item.Kind != source.MediaAlbum && item.Kind != source.MediaArtist {
 		return m, nil, false
 	}
-	if key == "a" && item.Kind != source.MediaAlbum {
+	if key != "enter" && item.Kind != source.MediaAlbum {
 		return m, nil, true
 	}
 	if p.CancelScan != nil {
@@ -427,7 +442,7 @@ func (m model) updateRemoteMusic(key string) (tea.Model, tea.Cmd, bool) {
 	p.CancelScan = cancel
 	p.Request++
 	request := p.Request
-	p.QueueAlbum = key == "a"
+	p.QueueAlbum, p.QueueAlbumNext = key != "enter", key == "N"
 	if !p.QueueAlbum {
 		p.RemoteTrail = append(slices.Clone(p.RemoteTrail), libraryPage{p.Items, p.Index, p.PageTitle})
 		p.Items, p.Index, p.PageTitle = nil, 0, item.Ref.Name

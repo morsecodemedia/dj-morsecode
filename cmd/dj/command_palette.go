@@ -32,8 +32,10 @@ func (m model) paletteCommands() []paletteCommand {
 		{Label: "Customize Home", Shortcut: "H"},
 		{Label: "Audio leveling"},
 		{Label: "Radio show guide"},
+		{Label: "Followed radio shows"},
 		{Label: "Smart queues"},
 		{Label: "Discovery variety"},
+		{Label: "Listening profiles"},
 	}
 	for _, item := range m.homeActions() {
 		shortcut := ""
@@ -91,12 +93,18 @@ func (m model) updatePalette(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.SleepTimer.Open = true
 			return m, nil
 		}
+		if command.Label == "Listening profiles" {
+			return m.openListeningProfiles(), nil
+		}
 		if command.Label == "Discovery variety" {
 			m.VarietyOpen = true
 			return m, nil
 		}
 		if command.Label == "Smart queues" {
 			return m.openSmartQueues(), nil
+		}
+		if command.Label == "Followed radio shows" {
+			return m.openFollowedRadioShows()
 		}
 		if command.Label == "Radio show guide" {
 			return m.openRadioShowGuide()

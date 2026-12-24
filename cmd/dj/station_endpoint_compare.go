@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
@@ -45,6 +46,12 @@ func (m model) updateEndpointComparison(key string) (tea.Model, tea.Cmd) {
 			e.After.StreamURL, e.After.BackupURLs = rows[0], rows[1:]
 			e.Endpoint = target
 		}
+	case "u":
+		if i := m.preferredHealthEndpoint(rows); i > 0 {
+			rows = append([]string{rows[i]}, append(rows[:i:i], rows[i+1:]...)...)
+			e.After.StreamURL, e.After.BackupURLs, e.Endpoint = rows[0], rows[1:], 0
+			e.Compare, e.Review, e.Offset = false, true, 0
+		}
 	case "p":
 		return m.toggleStationPreviewURL(rows[e.Endpoint])
 	case "enter":
@@ -63,6 +70,10 @@ func (m model) renderEndpointComparison() string {
 	footer := "p preview/stop • [/] reorder • enter review • esc back"
 	if m.Height > 0 && m.Height <= 9 {
 		footer = "p preview • [/] move • ↵ review • esc"
+	}
+	suggestion := m.preferredHealthEndpoint(addresses)
+	if suggestion > 0 {
+		footer = "u review suggested backup • " + footer
 	}
 	reserved := 1
 	if m.Directory.PreviewStatus != "" {
@@ -83,6 +94,16 @@ func (m model) renderEndpointComparison() string {
 		if m.ObservationHistory != nil {
 			if latest, ok := m.ObservationHistory.EndpointOutcomes(e.After.ID)[address]; ok {
 				label += fmt.Sprintf(" • %s %s", latest.Status, latest.At.Local().Format("01-02 15:04"))
+				stats := m.ObservationHistory.EndpointReliability(e.After.ID, address)
+				if stats.Started+stats.Failed+stats.Dropouts > 0 {
+					label += fmt.Sprintf(" · %d/%d starts · %d drops", stats.Started, stats.Started+stats.Failed, stats.Dropouts)
+				}
+				if stats.Timed > 0 {
+					label += " · avg " + stats.MeanStartup.Round(100*time.Millisecond).String()
+				}
+				if index == suggestion {
+					label += " · suggested"
+				}
 			} else {
 				label += " • Untested"
 			}
@@ -93,4 +114,24 @@ func (m model) renderEndpointComparison() string {
 		rows = append(rows, m.Directory.PreviewStatus)
 	}
 	return ui.RenderWrappedControls("COMPARE ENDPOINTS", rows, m.Width, footer)
+}
+
+func (m model) preferredHealthEndpoint(addresses []string) int {
+	if m.ObservationHistory == nil || len(addresses) < 2 {
+		return -1
+	}
+	id := m.Editor.After.ID
+	base := m.ObservationHistory.EndpointReliability(id, addresses[0])
+	if base.Started+base.Failed < 3 {
+		return -1
+	}
+	pick := -1
+	for i, address := range addresses[1:] {
+		stats := m.ObservationHistory.EndpointReliability(id, address)
+		if stats.Started+stats.Failed >= 3 && stats.Dropouts <= base.Dropouts &&
+			stats.Started*(base.Started+base.Failed) > base.Started*(stats.Started+stats.Failed) {
+			base, pick = stats, i+1
+		}
+	}
+	return pick
 }

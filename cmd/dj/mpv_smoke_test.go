@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,6 +115,21 @@ func TestLiveMPVQueueAndStationFallback(t *testing.T) {
 		t.Fatalf("playback did not reach expected state, status=%q", m.PlaybackStatus)
 	}
 	advance(func(current model) bool { return current.SourceMedia.Ref.ID == "second.wav" })
+	// A second instance edits the queue while this instance is playing.
+	_, otherState, err := openQueueState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "first.wav"), smokeWAV(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	other := model{MusicDirectory: dir, MediaQueuePath: path, MediaQueue: otherState.Upcoming, SkippedMedia: otherState.Skipped}
+	other = other.enqueueMedia(tracks[0])
+	if len(other.MediaQueue) != 1 {
+		t.Fatalf("second instance could not queue a track: %v", other.PlaybackStatus)
+	}
+	advance(func(current model) bool { return current.SourceMedia.Ref.ID == "first.wav" })
+
 	advance(func(current model) bool { return current.PlayingEntryID == 0 && current.PendingEntryID == 0 })
 	_, state, err = openQueueState()
 	if err != nil || len(state.Upcoming) != 0 || len(state.Skipped) != 1 {
@@ -136,6 +152,41 @@ func TestLiveMPVQueueAndStationFallback(t *testing.T) {
 	advance(func(current model) bool {
 		return current.CurrentStationID == "fixture" && current.StationEndpoint == server.URL+"/working"
 	})
+
+	report := m.diagnosticReport()
+	if !strings.Contains(report, "startup timeout") || !strings.Contains(report, "backup endpoint") ||
+		!strings.Contains(report, "confirmed") || strings.Contains(report, server.URL) {
+		t.Fatalf("unexpected playback incident report: %s", report)
+	}
+
+	// A queued interlude suspends the actual DJ Set clock and resumes its exact stage.
+	intent := radio.VibeIntent(radio.Presets[0])
+	compatible := slices.IndexFunc(radio.Stations, intent.Criteria.Matches)
+	if compatible < 0 {
+		t.Fatal("test vibe has no compatible stations")
+	}
+	originalStations := radio.Stations
+	t.Cleanup(func() { radio.Stations = originalStations })
+	fixture := originalStations[compatible]
+	fixture.ID, fixture.StreamURL, fixture.BackupURLs = "fixture", server.URL+"/working", nil
+	radio.Stations = []radio.Station{fixture}
+	m.DJSetProgressPath, _, err = openDJSetProgress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.ActiveIntent = intent
+	m.DJSet = djSet{Intent: intent, Phase: 1, Started: time.Now().Add(-7 * time.Minute)}
+	m = m.saveDJSetProgress(time.Now(), true)
+	m = m.enqueueMedia(tracks[1]).playNextQueuedMedia()
+	suspended := m.RadioInterlude.Set
+	if !suspended.valid() || suspended.Phase != 1 || m.DJSet.active() {
+		t.Fatalf("DJ Set was not suspended on queue start: %+v", suspended)
+	}
+	advance(func(current model) bool { return current.RadioInterlude.Ready })
+	m = m.resumeRadioInterlude()
+	if !m.DJSet.active() || m.DJSet.Phase != suspended.Phase || m.SavedDJSetProgress.Elapsed != suspended.Elapsed {
+		t.Fatalf("DJ Set resumed at the wrong position: %+v (wanted %+v)", m.SavedDJSetProgress, suspended)
+	}
 
 	// Exercise saving and reopening a bookmark before loading an audiobook at that moment.
 	wave := smokeWAV()

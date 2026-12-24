@@ -60,19 +60,50 @@ func (m *model) setEpisodeStatus(item source.MediaItem, status episodeStatus) bo
 	if item.Ref.Source.Kind != source.KindPodcast {
 		return false
 	}
-	records := maps.Clone(m.EpisodeRecords)
-	if records == nil {
-		records = make(map[string]episodeRecord)
-	}
-	records[progressKey(item)] = episodeRecord{Item: item, Status: status, Updated: time.Now()}
-	if m.EpisodeStatusPath != "" {
-		if err := saveStateJSON(m.EpisodeStatusPath, records); err != nil {
-			m.PlaybackStatus = "Save episode status: " + err.Error()
-			return false
+	return m.setEpisodeStatuses([]source.MediaItem{item}, status)
+}
+
+func (m *model) setEpisodeStatuses(items []source.MediaItem, status episodeStatus) bool {
+	now := time.Now()
+	apply := func(records map[string]episodeRecord) error {
+		if records == nil {
+			records = make(map[string]episodeRecord)
 		}
+		for _, item := range items {
+			key := progressKey(item)
+			before, latest := m.EpisodeRecords[key], records[key]
+			if before.Status != latest.Status || !before.Updated.Equal(latest.Updated) {
+				m.EpisodeRecords = records
+				return errStateChanged
+			}
+		}
+		for _, item := range items {
+			records[progressKey(item)] = episodeRecord{Item: item, Status: status, Updated: now}
+		}
+		if m.EpisodeStatusPath != "" {
+			if err := saveStateJSON(m.EpisodeStatusPath, records); err != nil {
+				return err
+			}
+		}
+		m.EpisodeRecords = records
+		return nil
 	}
-	m.EpisodeRecords = records
-	return true
+	var err error
+	if m.EpisodeStatusPath == "" {
+		err = apply(maps.Clone(m.EpisodeRecords))
+	} else {
+		err = withStateLock(m.EpisodeStatusPath, func() error {
+			records, err := readOptionalJSON[map[string]episodeRecord](m.EpisodeStatusPath)
+			if err != nil {
+				return err
+			}
+			return apply(records)
+		})
+	}
+	if err != nil {
+		m.PlaybackStatus = "Save episode status: " + err.Error()
+	}
+	return err == nil
 }
 
 func (m model) unfinishedEpisode() source.MediaItem {

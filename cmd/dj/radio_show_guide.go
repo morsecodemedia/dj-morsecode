@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -17,24 +18,26 @@ import (
 
 type radioProgram struct {
 	Title, Description string
+	ShowID             string
 	Start, End         time.Time
 }
 
 type stationSchedule struct {
 	TimeZone  string
+	Publisher string
 	UpdatedAt time.Time
 	Programs  []radioProgram
 }
 
 type showGuide struct {
-	Open      bool
-	Index     int
-	Request   uint64
-	Stations  []radio.Station
-	Schedule  stationSchedule
-	CheckedAt time.Time
-	Cancel    context.CancelFunc
-	Status    string
+	Open           bool
+	Index, Program int
+	Request        uint64
+	Stations       []radio.Station
+	Schedule       stationSchedule
+	CheckedAt      time.Time
+	Cancel         context.CancelFunc
+	Status         string
 }
 
 type scheduleResult struct {
@@ -43,10 +46,13 @@ type scheduleResult struct {
 	Err      error
 }
 
-func fetchStationSchedule(ctx context.Context, address string) (stationSchedule, error) {
+func fetchStationSchedule(ctx context.Context, address string, week ...bool) (stationSchedule, error) {
 	url, err := remote.URL(address, nil)
 	if err != nil {
 		return stationSchedule{}, err
+	}
+	if isKEXPURL(address) && strings.TrimSuffix(url.Path, "/") == "/schedule" {
+		return readKEXPSchedule(ctx, time.Now(), week...)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url.String(), nil)
 	if err != nil {
@@ -70,6 +76,10 @@ func fetchStationSchedule(ctx context.Context, address string) (stationSchedule,
 	if err := json.Unmarshal(document, &schedule); err != nil {
 		return stationSchedule{}, errors.New("Invalid schedule JSON.")
 	}
+	return normalizeStationSchedule(schedule)
+}
+
+func normalizeStationSchedule(schedule stationSchedule) (stationSchedule, error) {
 	if _, err := time.LoadLocation(schedule.TimeZone); err != nil || schedule.TimeZone == "" {
 		return stationSchedule{}, errors.New("Schedule needs an IANA time zone.")
 	}
@@ -81,7 +91,7 @@ func fetchStationSchedule(ctx context.Context, address string) (stationSchedule,
 func (m model) openRadioShowGuide() (tea.Model, tea.Cmd) {
 	m = m.leaveCommandMode()
 	stations := slices.Clone(radio.Stations)
-	stations = slices.DeleteFunc(stations, func(s radio.Station) bool { return s.ScheduleURL == "" || m.HiddenStations.Contains(s.ID) })
+	stations = slices.DeleteFunc(stations, func(s radio.Station) bool { return guideScheduleURL(s) == "" || m.HiddenStations.Contains(s.ID) })
 	v := &m.ShowGuide
 	v.Open, v.Index, v.Stations, v.Status = true, 0, stations, ""
 	if len(stations) == 0 {
@@ -105,7 +115,8 @@ func (m model) refreshShowGuide() (tea.Model, tea.Cmd) {
 	v.Request++
 	v.Cancel, v.Status = cancel, "Loading publisher schedule…"
 	v.Schedule, v.CheckedAt = stationSchedule{}, time.Time{}
-	request, url := v.Request, v.Stations[v.Index].ScheduleURL
+	v.Program = 0
+	request, url := v.Request, guideScheduleURL(v.Stations[v.Index])
 	return m, func() tea.Msg {
 		schedule, err := fetchStationSchedule(ctx, url)
 		return scheduleResult{request, schedule, err}
@@ -121,6 +132,11 @@ func (m model) updateShowGuideResult(msg scheduleResult) model {
 	v.Cancel = nil
 	v.CheckedAt = time.Now()
 	v.Schedule, v.Status = msg.Schedule, ""
+	if i := slices.IndexFunc(msg.Schedule.Programs, func(p radioProgram) bool { return p.End.After(v.CheckedAt) }); i >= 0 {
+		v.Program = i
+	} else if len(msg.Schedule.Programs) > 0 {
+		v.Status = "Publisher listings have expired. Refresh for the latest schedule."
+	}
 	if msg.Err != nil {
 		v.Status = msg.Err.Error()
 	}
@@ -148,6 +164,14 @@ func (m model) updateShowGuide(key string) (tea.Model, tea.Cmd) {
 		next = max(0, next-1)
 	case "r":
 		return m.refreshShowGuide()
+	case "left":
+		v.Program = max(0, v.Program-1)
+	case "right":
+		v.Program = min(max(0, len(v.Schedule.Programs)-1), v.Program+1)
+	case "f":
+		return m.followGuideProgram(), nil
+	case "b":
+		return m.openFollowedRadioShows()
 	case "enter":
 		tuned, started := m.loadStation(v.Stations[v.Index])
 		if started {
@@ -170,7 +194,7 @@ func (m model) updateShowGuide(key string) (tea.Model, tea.Cmd) {
 
 func (m model) renderShowGuide() string {
 	v := m.ShowGuide
-	const footer = "↑/↓ station • enter tune • r refresh • esc back"
+	const footer = "↑/↓ station • ←/→ show • f follow • b followed • enter tune • r refresh • esc back"
 	if len(v.Stations) == 0 {
 		return ui.RenderWrappedControls("RADIO SHOW GUIDE", []string{"No stations have a configured publisher schedule."}, m.Width, footer)
 	}
@@ -187,6 +211,9 @@ func (m model) renderShowGuide() string {
 		if !v.CheckedAt.IsZero() {
 			freshness += " · checked " + v.CheckedAt.In(loc).Format("15:04 MST")
 		}
+		if v.Schedule.Publisher != "" {
+			rows = append(rows, v.Schedule.Publisher)
+		}
 		rows = append(rows, v.Schedule.TimeZone+" · "+freshness)
 		current, next := "No listing", "No listing"
 		for _, p := range v.Schedule.Programs {
@@ -199,6 +226,10 @@ func (m model) renderShowGuide() string {
 			}
 		}
 		rows = append(rows, "Now  "+current, "Up next  "+next)
+		if len(v.Schedule.Programs) > 0 {
+			p := v.Schedule.Programs[v.Program]
+			rows = append(rows, "▶ "+p.Start.In(loc).Format("Mon 15:04")+"  "+ui.PlainLine(p.Title))
+		}
 	}
 	return ui.RenderWrappedControls("RADIO SHOW GUIDE", rows, m.Width, footer)
 }

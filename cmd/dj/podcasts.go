@@ -16,8 +16,9 @@ import (
 )
 
 type podcastSubscription struct {
-	URL   string
-	Title string
+	URL          string
+	Title        string
+	AutoDownload int `json:",omitempty"`
 }
 
 type podcastView struct {
@@ -69,7 +70,10 @@ func openPodcastSubscriptions() (string, []podcastSubscription, error) {
 
 func (m *model) storeSubscriptions(items []podcastSubscription) bool {
 	if m.PodcastPath != "" {
-		if err := saveStateJSON(m.PodcastPath, items); err != nil {
+		read := func() ([]podcastSubscription, error) {
+			return readOptionalJSON[[]podcastSubscription](m.PodcastPath)
+		}
+		if err := saveReviewedPreference(m.PodcastPath, read, m.PodcastSubscriptions, items); err != nil {
 			m.Podcasts.Status = "Save podcasts: " + err.Error()
 			return false
 		}
@@ -125,6 +129,9 @@ func (m model) updatePodcastFeed(msg podcastFeedMsg) model {
 		subscriptions := slices.Clone(m.PodcastSubscriptions)
 		index := slices.IndexFunc(subscriptions, func(item podcastSubscription) bool { return item.URL == msg.Feed.URL })
 		subscription := podcastSubscription{URL: msg.Feed.URL, Title: msg.Feed.Title}
+		if index >= 0 {
+			subscription.AutoDownload = subscriptions[index].AutoDownload
+		}
 		if index < 0 {
 			subscriptions = append(subscriptions, subscription)
 		} else {
@@ -254,6 +261,20 @@ func (m model) updatePodcasts(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			view.Input = ""
 			view.Status = ""
 		}
+	case "D":
+		if !episodeView && count > 0 {
+			subscriptions := slices.Clone(m.PodcastSubscriptions)
+			sub := &subscriptions[index]
+			sizes := []int{0, 1, 3, 5}
+			sub.AutoDownload = sizes[(max(0, slices.Index(sizes, sub.AutoDownload))+1)%len(sizes)]
+			if m.storeSubscriptions(subscriptions) {
+				if sub.AutoDownload == 0 {
+					view.Status = "Automatic downloads are off for this show."
+				} else {
+					view.Status = fmt.Sprintf("Download up to %d recent unfinished episodes per refresh.", sub.AutoDownload)
+				}
+			}
+		}
 	case "d":
 		if !episodeView && count > 0 && m.storeSubscriptions(slices.Delete(slices.Clone(m.PodcastSubscriptions), index, index+1)) {
 			view.Index = min(index, max(0, count-2))
@@ -326,7 +347,7 @@ func (m model) renderPodcasts() string {
 	if len(view.Cleanup) > 0 {
 		return m.renderOfflineCleanup()
 	}
-	title, footer := "PODCASTS", "enter episodes • n new • o offline • f follow RSS • d unfollow • esc back"
+	title, footer := "PODCASTS", "enter episodes • n new • o offline • f follow RSS • D auto download • d unfollow • esc back"
 	var labels []string
 	if view.Editing {
 		labels = []string{"Feed URL  " + view.Input + "▏"}
@@ -372,7 +393,11 @@ func (m model) renderPodcasts() string {
 		}
 	} else {
 		for _, feed := range m.PodcastSubscriptions {
-			labels = append(labels, feed.Title)
+			label := feed.Title
+			if feed.AutoDownload > 0 {
+				label += fmt.Sprintf(" · auto download %d", feed.AutoDownload)
+			}
+			labels = append(labels, label)
 		}
 	}
 	var rows []string

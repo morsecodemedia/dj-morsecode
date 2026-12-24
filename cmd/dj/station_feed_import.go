@@ -35,6 +35,10 @@ type stationFeedImport struct {
 type stationFeedRefresh struct {
 	Catalog       *radio.Catalog
 	External      bool
+	BaselinePath  string
+	Baseline      catalogBaseline
+	Publisher     catalogBaseline
+	Conflicts     map[string][]string
 	Origin        string
 	Upserts       []radio.Station
 	Missing, Rows []string
@@ -337,16 +341,32 @@ func (m model) updateStationFeedRefresh(key string) model {
 			v.ConfirmRemovals = true
 			return m
 		}
-		if len(selected)+len(removals) == 0 {
+		if len(selected)+len(removals) == 0 && !plan.External {
 			v.Status = "No changes selected."
 			return m
 		}
 		v.ConfirmRemovals = false
-		if err := plan.Catalog.RefreshFeed(plan.Origin, selected, removals); err != nil {
-			v.Status = err.Error()
-			return m
+		if len(selected)+len(removals) > 0 {
+			if err := plan.Catalog.RefreshFeed(plan.Origin, selected, removals); err != nil {
+				v.Status = err.Error()
+				return m
+			}
+			radio.Stations = plan.Catalog.Stations()
 		}
-		radio.Stations = plan.Catalog.Stations()
+		if plan.External {
+			for i, station := range plan.Upserts {
+				if v.RefreshExcluded[i] {
+					delete(plan.Publisher, station.FeedItemID)
+				}
+			}
+			for id, station := range plan.Publisher {
+				plan.Baseline[id] = station
+			}
+			if err := saveStateJSON(plan.BaselinePath, plan.Baseline); err != nil {
+				v.Status = "Catalog saved, but publisher baseline failed: " + safeDiagnostic(err.Error())
+				return m
+			}
+		}
 		v.Open = false
 		m.PlaybackStatus = fmt.Sprintf("Saved %d station changes and removed %d missing stations.", len(selected), len(removals))
 	}
@@ -384,6 +404,9 @@ func (m model) renderStationFeedRefresh() string {
 			label = "Update " + station.Name
 			if v.Index == i {
 				if plan.External {
+					if fields := plan.Conflicts[station.ID]; len(fields) > 0 {
+						details = append(details, "Kept local values for: "+strings.Join(fields, ", "))
+					}
 					var diff bytes.Buffer
 					if showCatalogChanges(&diff, old, station) == nil {
 						details = append(details, strings.Split(strings.TrimSpace(diff.String()), "\n")...)

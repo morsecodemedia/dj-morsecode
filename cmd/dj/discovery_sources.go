@@ -135,6 +135,18 @@ func (m model) updateDiscoveryResults(msg discoveryResultsMsg) model {
 	if len(view.Rows) > 0 {
 		selected = view.Rows[min(view.Index, len(view.Rows)-1)]
 	}
+	var expanded []discoveryRow
+	for _, row := range view.Rows {
+		copies := row.Copies
+		row.Copies = nil
+		expanded = append(expanded, row)
+		expanded = append(expanded, copies...)
+	}
+	if len(expanded) != len(view.Rows) {
+		view.CopiesOpen = false
+		view.Rows = expanded
+	}
+
 	if msg.Source == "Local music" && msg.Err == nil {
 		rows := make([]discoveryRow, 0, len(view.Rows)+len(msg.Rows))
 		replaced := false
@@ -187,6 +199,20 @@ func (m model) updateDiscoveryResults(msg discoveryResultsMsg) model {
 	if view.Pending == 0 && view.Cancel != nil {
 		view.Cancel()
 		view.Context, view.Cancel = nil, nil
+		combined, removed := discoveryRowsWithCopies(view.Rows)
+		if removed > 0 {
+			view.Rows = combined
+			if index := slices.IndexFunc(combined, func(row discoveryRow) bool {
+				if row.Group == selected.Group && row.Label == selected.Label {
+					return true
+				}
+				return slices.ContainsFunc(row.Copies, func(copy discoveryRow) bool { return copy.Group == selected.Group && copy.Label == selected.Label })
+			}); index >= 0 {
+				view.Index = index
+			} else {
+				view.Index = min(view.Index, len(combined)-1)
+			}
+		}
 	}
 	return m
 }

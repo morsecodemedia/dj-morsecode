@@ -48,6 +48,10 @@ func (m model) savedTracks() []observation.SavedTrack {
 func (m model) updateSavedTracks(key string) (tea.Model, tea.Cmd) {
 	tracks := m.savedTracks()
 	index := min(m.SavedTracksIndex, max(0, len(tracks)-1))
+	if key == "L" && len(tracks) > 0 {
+		return m.findLocalRelink(tracks[index].Media)
+	}
+
 	switch key {
 	case "esc":
 		m.SavedTracksOpen = false

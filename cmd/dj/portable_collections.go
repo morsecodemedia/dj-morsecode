@@ -101,7 +101,7 @@ type collectionWrite struct {
 	data any
 }
 
-func reviewCollections(state portableState, root string, out io.Writer) ([]collectionWrite, error) {
+func reviewCollections(state portableState, restore func(source.MediaItem) source.MediaItem, out io.Writer) ([]collectionWrite, error) {
 	var writes []collectionWrite
 	planned := make(map[string]bool)
 	add := func(path, label string, data any) error {
@@ -134,7 +134,7 @@ func reviewCollections(state portableState, root string, out io.Writer) ([]colle
 		}
 		var items []source.MediaItem
 		for _, item := range queue.Items {
-			if restored := restorePortableItem(item, root); restored.Valid() {
+			if restored := restore(item); restored.Valid() {
 				items = append(items, restored)
 			} else {
 				invalid++
@@ -150,7 +150,7 @@ func reviewCollections(state portableState, root string, out io.Writer) ([]colle
 	}
 	momentIndex := make(map[string][]mediaBookmark)
 	for _, moment := range state.Moments {
-		moment.Item = restorePortableItem(moment.Item, root)
+		moment.Item = restore(moment.Item)
 		if !moment.Item.Valid() || !isSpokenWord(moment.Item) || moment.Position < 0 || !validQueueName(moment.Name) {
 			invalid++
 			continue

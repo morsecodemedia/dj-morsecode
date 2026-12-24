@@ -31,6 +31,7 @@ func (m model) playbackInspectorRows() []string {
 		"Track ID  " + m.LastTrack,
 		fmt.Sprintf("Lyrics  %s  lookup %s", m.LyricsState, m.LyricsLookupDuration),
 	}
+	rows = append(rows, m.playbackIncidentRows()...)
 	rows = append(rows, m.EndpointEvents...)
 	if snapshot.Error != "" {
 		rows = append(rows, "mpv  "+snapshot.Error)

@@ -69,6 +69,7 @@ func (m model) cycleSpokenSpeed() model {
 	}
 	index := slices.Index(spokenSpeeds, m.spokenSpeed())
 	next := spokenSpeeds[(index+1)%len(spokenSpeeds)]
+	baseline := m.persistedProfile()
 	old := m.SpokenSpeed
 	m.SpokenSpeed = next
 	m = m.applyMediaSpeed(m.SourceMedia)
@@ -77,11 +78,22 @@ func (m model) cycleSpokenSpeed() model {
 		return m
 	}
 	if m.SpokenSpeedPath != "" {
-		if err := saveStateJSON(m.SpokenSpeedPath, next); err != nil {
+		read := func() (float64, error) {
+			value, err := readOptionalJSON[float64](m.SpokenSpeedPath)
+			if value == 0 {
+				value = 1
+			}
+			return value, err
+		}
+		if err := saveReviewedPreference(m.SpokenSpeedPath, read, baseline.Speed, next); err != nil {
+			m.SpokenSpeed = old
+			m = m.applyMediaSpeed(m.SourceMedia)
 			m.PlaybackStatus = "Save playback speed: " + err.Error()
 			return m
 		}
 	}
+	baseline.Speed = next
+	m.setProfileBaseline(baseline)
 	m.PlaybackStatus = fmt.Sprintf("Playback speed %g×.", next)
 	return m
 }

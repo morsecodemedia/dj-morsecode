@@ -83,13 +83,16 @@ func (m model) updateAudioLeveling(key string) model {
 		i := m.AudioLevelIndex
 		level[i] = (level[i] + delta + len(audioLevelStrengths)) % len(audioLevelStrengths)
 		path, err := audioLevelingPath()
+		baseline := m.persistedProfile()
 		if err == nil {
-			err = saveStateJSON(path, level)
+			err = saveReviewedPreference(path, loadAudioLeveling, baseline.Level, level)
 		}
 		if err != nil {
 			m.AudioLevelStatus = err.Error()
 			return m
 		}
+		baseline.Level = level
+		m.setProfileBaseline(baseline)
 		m.AudioLeveling = level
 		if m.PendingStationID != "" || m.CurrentStationID != "" {
 			return m.applyAudioLeveling(source.MediaItem{}, true)

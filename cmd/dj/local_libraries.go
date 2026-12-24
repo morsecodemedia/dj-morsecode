@@ -80,6 +80,23 @@ func (m model) cachedMusic(entries map[string]cachedLocalTrack) []source.MediaIt
 }
 
 func (m model) localPlaybackPath(item source.MediaItem) (string, error) {
+	address, err := m.configuredLocalPlaybackPath(item)
+	if err == nil {
+		return address, nil
+	}
+	path, pathErr := localRelinkPath()
+	if pathErr == nil {
+		entries, _ := readOptionalJSON[map[string]source.MediaItem](path)
+		if replacement, ok := entries[progressKey(item)]; ok && replacement.Kind == item.Kind {
+			if address, relErr := m.configuredLocalPlaybackPath(replacement); relErr == nil {
+				return address, nil
+			}
+		}
+	}
+	return "", err
+}
+
+func (m model) configuredLocalPlaybackPath(item source.MediaItem) (string, error) {
 	id := item.Ref.Source.ID
 	if id != "" {
 		path, ok := m.MusicRoots[id]

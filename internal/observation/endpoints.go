@@ -3,6 +3,7 @@ package observation
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -11,9 +12,25 @@ type EndpointOutcome struct {
 	Address   string
 	Status    string
 	At        time.Time
+	Startup   time.Duration
 }
 
 func (s *ListeningSink) applyEndpoint(event EndpointOutcome) {
+	if relevantEndpointOutcome(event.Status) {
+		if s.endpointRecent == nil {
+			s.endpointRecent = make(map[string]map[string][]EndpointOutcome)
+		}
+		records := s.endpointRecent[event.StationID]
+		if records == nil {
+			records = make(map[string][]EndpointOutcome)
+			s.endpointRecent[event.StationID] = records
+		}
+		prior := records[event.Address]
+		if len(prior) >= 20 {
+			prior = prior[1:]
+		}
+		records[event.Address] = append(prior, event)
+	}
 	if s.endpoints == nil {
 		s.endpoints = make(map[string]map[string]EndpointOutcome)
 	}
@@ -41,4 +58,35 @@ func (s *ListeningSink) EndpointStations() []string {
 
 func (s *ListeningSink) EndpointOutcomes(stationID string) map[string]EndpointOutcome {
 	return maps.Clone(s.endpoints[stationID])
+}
+
+func relevantEndpointOutcome(status string) bool {
+	return status == "playing" || strings.HasSuffix(status, " timeout") || strings.Contains(status, " load failed:") || strings.HasPrefix(status, "interrupted ")
+}
+
+type EndpointReliability struct {
+	Started, Failed, Dropouts, Timed int
+	MeanStartup                      time.Duration
+}
+
+func (s *ListeningSink) EndpointReliability(stationID, address string) EndpointReliability {
+	var value EndpointReliability
+	for _, event := range s.endpointRecent[stationID][address] {
+		switch {
+		case event.Status == "playing":
+			value.Started++
+			if event.Startup > 0 {
+				value.Timed++
+				value.MeanStartup += event.Startup
+			}
+		case strings.HasPrefix(event.Status, "interrupted "):
+			value.Dropouts++
+		default:
+			value.Failed++
+		}
+	}
+	if value.Timed > 0 {
+		value.MeanStartup /= time.Duration(value.Timed)
+	}
+	return value
 }

@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
@@ -41,7 +39,7 @@ func offlineDiskUsage(dir string) (int64, error) {
 	}
 	var total int64
 	for _, file := range files {
-		if !file.Type().IsRegular() || !strings.HasSuffix(file.Name(), ".audio") {
+		if !file.Type().IsRegular() || !(strings.HasSuffix(file.Name(), ".audio") || strings.HasSuffix(file.Name(), ".audio.publisher.json")) {
 			continue
 		}
 		info, err := file.Info()
@@ -55,32 +53,43 @@ func offlineDiskUsage(dir string) (int64, error) {
 
 func installEpisodeDownload(temp, path string, size int64, item source.MediaItem) error {
 	dir := filepath.Dir(path)
-	lock, err := os.OpenFile(filepath.Join(dir, ".budget-lock"), os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err := unix.Flock(int(lock.Fd()), unix.LOCK_EX); err != nil {
-		return err
-	}
-	if _, existing := localPodcastEpisode(item); existing > 0 {
+	return withFileLock(filepath.Join(dir, ".budget-lock"), func() error {
+		if _, existing := localPodcastEpisode(item); existing > 0 {
+			return nil
+		}
+		usage, err := offlineDiskUsage(dir)
+		if err != nil {
+			return err
+		}
+		if usage+size > podcastBudget() {
+			return fmt.Errorf("offline storage budget reached; review downloads to free space")
+		}
+		if err := saveStateJSON(path+".json", item); err != nil {
+			return err
+		}
+		if err := os.Link(temp, path); err != nil {
+			_ = os.Remove(path + ".json")
+			return err
+		}
 		return nil
-	}
-	usage, err := offlineDiskUsage(dir)
-	if err != nil {
-		return err
-	}
-	if usage+size > podcastBudget() {
-		return fmt.Errorf("offline storage budget reached; review downloads to free space")
-	}
-	if err := saveStateJSON(path+".json", item); err != nil {
-		return err
-	}
-	if err := os.Link(temp, path); err != nil {
+	})
+}
+
+func deleteOfflineEpisode(path string, preserveProtected bool) error {
+	return withFileLock(filepath.Join(filepath.Dir(path), ".budget-lock"), func() error {
+		if preserveProtected {
+			if _, err := os.Lstat(path + ".keep"); !os.IsNotExist(err) {
+				return fmt.Errorf("download is protected or could not be checked")
+			}
+		}
+		if err := os.Remove(path); err != nil {
+			return err
+		}
 		_ = os.Remove(path + ".json")
-		return err
-	}
-	return nil
+		_ = os.Remove(path + ".publisher.json")
+		_ = os.Remove(path + ".keep")
+		return nil
+	})
 }
 
 func episodeProtected(item source.MediaItem) bool {
@@ -144,8 +153,7 @@ func (m model) updateOfflineCleanup(key string) model {
 			if path == "" {
 				continue
 			}
-			if err := os.Remove(path); err == nil {
-				_ = os.Remove(path + ".json")
+			if err := deleteOfflineEpisode(path, true); err == nil {
 				deleted++
 			}
 		}

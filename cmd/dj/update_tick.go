@@ -31,6 +31,7 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 	}
 	snapshot := msg.Snapshot
 	m.LastPlayback = snapshot
+	m.measureListeningTime(snapshot, now)
 	if next, stopped := m.checkSleepTimer(snapshot, now); stopped {
 		return next, tick()
 	} else {
@@ -65,15 +66,18 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 	if snapshot.Duration > 0 {
 		m.Song.Duration = snapshot.Duration
 	}
+	previous := m.PlaybackItem
 	m, resolved := m.resolvePlaybackTrack(snapshot)
 	if snapshot.IsRadio && resolved.Observed {
 		m.observePlayback(m.PlaybackItem, m.CurrentStationID, resolved.TrackID)
 	}
 	m.sampleRadioListening(snapshot, resolved.Observed)
 	position := m.playbackPosition()
-	if !snapshot.Paused && !snapshot.IsIdle && m.shouldRotateStation(now) {
-		return m.nextStation(), tick()
+	next, rotated := m.scheduledStationRotation(now, snapshot, previous, resolved.Observed)
+	if rotated {
+		return next, tick()
 	}
+	m = next
 
 	track := resolved.Track
 

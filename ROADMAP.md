@@ -2,13 +2,26 @@
 
 DJ MorseCode optimizes for discovery.
 
-This roadmap records what is available on `main` and the product directions still open. See the [user manual](docs/USER-MANUAL.md) for setup and controls, or the [architecture guide](docs/ARCHITECTURE.md) for runtime and storage details.
+This roadmap records implemented features and the product directions still open. See the [user manual](docs/USER-MANUAL.md) for setup and controls, or the [architecture guide](docs/ARCHITECTURE.md) for runtime and storage details.
 
 ## Recent milestones
 
 - [PR #34](https://github.com/morsecodemedia/dj-morsecode/pull/34) added portable collections, named queue management, reviewed catalog changes, personal DJ Notes, lyric imports, and history export.
 - [PR #35](https://github.com/morsecodemedia/dj-morsecode/pull/35) added station and Music Links collections, queue editing, scoped lyrics, catalog rollback, podcast downloads, Continue Listening, sleep timers, DJ Set recaps, listening privacy, diagnostics, and history checkpoints.
 - [PR #36](https://github.com/morsecodemedia/dj-morsecode/pull/36) added programmable stages, radio interludes, customizable Home, audio leveling, the show guide, catalog history, multiple local libraries, smart queues, the podcast inbox, expanded backup and retention, and incremental checkpoints.
+
+### Release, radio programming, and reliability batch
+
+| Area | Implemented |
+| --- | --- |
+| Release | Native macOS and Linux archives include the manual and checksums. The release workflow gates publishing on installation and real-mpv playback checks for amd64 and arm64 |
+| Radio programming | Track-aware rotation with a two-minute ceiling, DJ Set interlude resume, and named listening profiles |
+| Schedules | KEXP weekly listings in Pacific time and persistent followed shows with next airings and direct tune |
+| Station maintenance | Endpoint reliability history, reviewable backup suggestions, and baseline-aware external catalog refresh |
+| Library and queue | Grouped recording copies, reviewed local relinking, Play Next for tracks and albums, and queue preflight with approved replacements and Skipped |
+| Podcasts and audiobooks | Offline publisher transcripts and chapters, per-show download rules, and ordered multipart M4B playback with shared resume and per-part moments |
+| DJ Notes and history | Label archive stories keyed to MusicBrainz recordings and listening time by station and media type |
+| Restore and diagnostics | Reviewed library mapping, stale-write protection for active queues, media progress and listening preferences, and a redacted playback incident timeline |
 
 ## Current Foundation
 

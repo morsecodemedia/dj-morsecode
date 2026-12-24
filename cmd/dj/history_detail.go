@@ -20,6 +20,9 @@ func (m model) renderHistoryDetail() string {
 			footer = "p resume • " + footer
 		}
 		rows = append(rows, "Source  "+string(entry.Media.Ref.Source.Kind))
+		if entry.Media.Ref.Source.Kind == source.KindLocal {
+			footer = "L relink file • " + footer
+		}
 		if entry.Media.Ref.URI != "" {
 			rows = append(rows, entry.Media.Ref.URI)
 		}

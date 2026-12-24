@@ -19,16 +19,20 @@ type ListeningSink struct {
 	Paused          bool
 	*MemorySink
 
-	path          string
-	previous      MemorySink
-	tracks        []RadioTrackListen
-	savedTracks   map[[2]string]SavedTrack
-	intentChoices []IntentChoice
-	endpoints     map[string]map[string]EndpointOutcome
-	err           error
+	path           string
+	previous       MemorySink
+	tracks         []RadioTrackListen
+	savedTracks    map[[2]string]SavedTrack
+	intentChoices  []IntentChoice
+	endpoints      map[string]map[string]EndpointOutcome
+	endpointRecent map[string]map[string][]EndpointOutcome
+	timePending    map[timeSource]ListeningTime
+	timePersisted  map[timeSource]ListeningTime
+	err            error
 }
 
 type listeningRecord struct {
+	Time         *ListeningTime      `json:"time,omitempty"`
 	Endpoint     *EndpointOutcome    `json:"endpoint,omitempty"`
 	Station      *StationObservation `json:"station,omitempty"`
 	Media        *MediaObservation   `json:"media,omitempty"`
@@ -100,6 +104,9 @@ func decodeListeningRecord(line []byte) (listeningRecord, bool) {
 
 func (s *ListeningSink) addPersisted(record listeningRecord) {
 	switch {
+	case record.Time != nil:
+		entry := *record.Time
+		s.addListeningTime(&s.timePersisted, timeSource{entry.Day, entry.StationID, entry.MediaKind}, entry)
 	case record.Station != nil && isTuneOutcome(record.Station.Kind):
 		s.previous.stations = append(s.previous.stations, *record.Station)
 	case record.Endpoint != nil:

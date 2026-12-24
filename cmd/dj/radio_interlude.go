@@ -1,10 +1,15 @@
 package main
 
-import "github.com/morsecodemedia/dj-morsecode/internal/radio"
+import (
+	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+)
 
 type radioInterlude struct {
 	StationID string
 	Intent    radio.Intent
+	Set       djSetProgress
 	Ready     bool
 }
 
@@ -24,6 +29,13 @@ func (m model) resumeRadioInterlude() model {
 		return m
 	}
 	m = m.leaveCommandMode()
+	if interlude.Set.valid() {
+		next := m.resumeDJSetProgress(time.Now(), interlude.Set)
+		if !next.DJSet.active() {
+			next.RadioInterlude = interlude
+		}
+		return next
+	}
 	if interlude.Intent.Active() {
 		return m.startIntent(interlude.Intent, interlude.StationID)
 	}

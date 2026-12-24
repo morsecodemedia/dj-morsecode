@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"time"
 
@@ -97,21 +96,10 @@ func (m model) inboxAction(key string, episodes []source.MediaItem, index int) (
 		}
 		switch key {
 		case "M":
-			records := maps.Clone(m.EpisodeRecords)
-			if records == nil {
-				records = make(map[string]episodeRecord)
+			if !m.setEpisodeStatuses(items, episodeFinished) {
+				v.Status = m.PlaybackStatus
+				break
 			}
-			now := time.Now()
-			for _, item := range items {
-				records[progressKey(item)] = episodeRecord{Item: item, Status: episodeFinished, Updated: now}
-			}
-			if m.EpisodeStatusPath != "" {
-				if err := saveStateJSON(m.EpisodeStatusPath, records); err != nil {
-					v.Status = err.Error()
-					break
-				}
-			}
-			m.EpisodeRecords = records
 			v.Status = fmt.Sprintf("Marked %d episodes finished.", len(items))
 			f.Selected = nil
 		case "A":
@@ -139,7 +127,7 @@ func (m model) startInboxDownloads(items []source.MediaItem) (tea.Model, tea.Cmd
 	request := m.EpisodeDownloadRequest
 	progress := &downloadProgress{}
 	v.DownloadCancel, v.DownloadProgress = cancel, progress
-	v.Status = fmt.Sprintf("Downloading %d selected episodes…", len(items))
+	v.Status = fmt.Sprintf("Downloading %d episodes…", len(items))
 	return m, func() tea.Msg {
 		success := 0
 		var lastErr error

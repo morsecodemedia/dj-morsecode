@@ -44,7 +44,7 @@ func New(token, storefront string) (*Catalog, error) {
 	if !storefrontCode.MatchString(storefront) {
 		return nil, errors.New("Apple Music storefront must be a two-letter country code")
 	}
-	client := remote.Client(8*time.Second, "")
+	client := remote.WithBudget(remote.Client(8*time.Second, ""), "applemusic")
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Catalog{token: token, storefront: storefront, base: "https://api.music.apple.com", client: client}, nil
 }

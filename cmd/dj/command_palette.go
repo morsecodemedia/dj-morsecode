@@ -1,7 +1,9 @@
 package main
 
 import (
+	"maps"
 	"slices"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
@@ -24,7 +26,9 @@ type commandPalette struct {
 
 func (m model) paletteCommands() []paletteCommand {
 	commands := []paletteCommand{
+		{Label: "Listening reports"},
 		{Label: "Listening history", Shortcut: "i h", Action: controls.ActionOpenHistory},
+		{Label: "Catalog maintenance"},
 		{Label: "Station health", Shortcut: "i s", Action: controls.ActionOpenStationHealth},
 		{Label: "Provider diagnostics", Shortcut: "i d", Action: controls.ActionProviderDiagnostics},
 		{Label: "Sleep timer", Shortcut: "ctrl+t"},
@@ -33,7 +37,14 @@ func (m model) paletteCommands() []paletteCommand {
 		{Label: "Audio leveling"},
 		{Label: "Radio show guide"},
 		{Label: "Followed radio shows"},
+		{Label: "Followed show calendar"},
+		{Label: "DJ schedule"},
+		{Label: "Programming rules"},
+		{Label: "Rotation preview"},
 		{Label: "Smart queues"},
+		{Label: "Offline transcript search"},
+		{Label: "Audiobook shelf"},
+		{Label: "Batch file relink"},
 		{Label: "Discovery variety"},
 		{Label: "Listening profiles"},
 	}
@@ -60,11 +71,20 @@ func (m model) paletteCommands() []paletteCommand {
 			paletteCommand{Label: "Stop playback", Shortcut: "c s", Action: controls.ActionStopPlayback},
 			paletteCommand{Label: "Playback inspector", Shortcut: "i p", Action: controls.ActionPlaybackInspector})
 	}
+	for i := range commands {
+		for _, key := range slices.Sorted(maps.Keys(m.CustomShortcuts)) {
+			if m.CustomShortcuts[key] == commands[i].Action {
+				commands[i].Shortcut = strings.Trim(commands[i].Shortcut+" "+key, " ")
+			}
+		}
+	}
 	return commands
 }
 
 func (v commandPalette) results() []paletteCommand {
-	return slices.DeleteFunc(slices.Clone(v.Commands), func(c paletteCommand) bool { return !matchesDiscovery(v.Query, c.Label, c.Shortcut) })
+	return slices.DeleteFunc(slices.Clone(v.Commands), func(c paletteCommand) bool {
+		return !matchesDiscovery(v.Query, c.Label, c.Shortcut, paletteAliases[c.Label])
+	})
 }
 
 func (m model) openPalette() model {
@@ -93,6 +113,10 @@ func (m model) updatePalette(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.SleepTimer.Open = true
 			return m, nil
 		}
+		if command.Label == "Listening reports" {
+			m.ListeningReport = listeningReportView{Open: true}
+			return m, nil
+		}
 		if command.Label == "Listening profiles" {
 			return m.openListeningProfiles(), nil
 		}
@@ -100,8 +124,35 @@ func (m model) updatePalette(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.VarietyOpen = true
 			return m, nil
 		}
+		if command.Label == "Batch file relink" {
+			return m.openBatchRelink()
+		}
+		if command.Label == "Audiobook shelf" {
+			return m.openAudiobookShelf()
+		}
+		if command.Label == "Offline transcript search" {
+			m.TranscriptLibrary.Open, m.TranscriptLibrary.Editing = true, true
+			return m, nil
+		}
 		if command.Label == "Smart queues" {
 			return m.openSmartQueues(), nil
+		}
+		if command.Label == "Programming rules" {
+			m.ProgrammingControls.Open = true
+			return m, nil
+		}
+		if command.Label == "Rotation preview" {
+			m.RotationPreview = true
+			return m, nil
+		}
+		if command.Label == "Catalog maintenance" {
+			return m.openCatalogMaintenance(), nil
+		}
+		if command.Label == "DJ schedule" {
+			return m.openDJSchedule(), nil
+		}
+		if command.Label == "Followed show calendar" {
+			return m.openShowCalendar()
 		}
 		if command.Label == "Followed radio shows" {
 			return m.openFollowedRadioShows()

@@ -145,7 +145,7 @@ func (m model) renderTrackDetails() string {
 		return m.renderLyricPicker()
 	}
 	rows := m.trackDetailsRows()
-	footer := m.trackDetailsControls()
+	footer := m.trackDetailsControls() + " • C connections"
 	count := m.visibleListRows(footer, 0)
 	offset := min(m.TrackDetailsOffset, max(0, len(rows)-count))
 	return ui.RenderWrappedControls("TRACK CONTEXT", rows[offset:min(len(rows), offset+count)], m.Width, footer)

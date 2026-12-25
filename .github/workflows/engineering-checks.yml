@@ -51,3 +51,32 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
       - run: go test -race ./...
+
+
+  performance:
+    name: large-library performance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Check large-library operation budgets
+        shell: bash
+        run: |
+          set -o pipefail
+          go test ./cmd/dj -run '^$' -bench '^Benchmark(StartupState|LibrarySearch|QueueGroupEdit|LongHistory)$' -benchtime=10x -count=1 | tee "$RUNNER_TEMP/performance.txt"
+          python3 - "$RUNNER_TEMP/performance.txt" <<'PYTHON'
+          import re, sys
+          budgets = {"StartupState": 750_000_000, "LibrarySearch": 500_000_000,
+                     "QueueGroupEdit": 150_000_000, "LongHistory": 500_000_000}
+          with open(sys.argv[1]) as report:
+              results = {name: float(timing) for name, timing in re.findall(
+                  r"^Benchmark(\w+?)(?:-\d+)?\s+\d+\s+([0-9.]+) ns/op", report.read(), re.M)}
+          for name, limit in budgets.items():
+              if name not in results or results[name] > limit:
+                  sys.exit(f"{name} exceeded its budget or did not run: {results.get(name)} ns/op")
+          PYTHON

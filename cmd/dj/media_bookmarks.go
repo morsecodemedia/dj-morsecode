@@ -24,6 +24,7 @@ const bookmarkRecordLimit = 32 << 10
 type mediaBookmark struct {
 	Name     string
 	Position time.Duration
+	End      time.Duration    `json:",omitempty"`
 	Item     source.MediaItem `json:",omitzero"`
 	File     string           `json:"-"`
 }
@@ -34,6 +35,8 @@ type mediaBookmarkView struct {
 	Dir, Name, Status           string
 	Index                       int
 	Position                    time.Duration
+	End, RangeStart             time.Duration
+	RangeMarked                 bool
 	Items                       []mediaBookmark
 }
 
@@ -79,7 +82,7 @@ func readMediaBookmarks(dir string) ([]mediaBookmark, error) {
 			continue
 		}
 		var bookmark mediaBookmark
-		if json.Unmarshal(data, &bookmark) == nil && bookmark.Position >= 0 && cleanStationName(bookmark.Name) != "" {
+		if json.Unmarshal(data, &bookmark) == nil && bookmark.Position >= 0 && (bookmark.End == 0 || bookmark.End > bookmark.Position) && cleanStationName(bookmark.Name) != "" {
 			bookmark.File = entry.Name()
 			bookmarks = append(bookmarks, bookmark)
 		}
@@ -131,7 +134,7 @@ func (m model) updateMediaBookmarks(msg tea.KeyMsg) model {
 				v.Status = "Choose a name between 1 and 100 characters."
 				return m
 			}
-			bookmark := mediaBookmark{Name: name, Position: v.Position, Item: v.Item}
+			bookmark := mediaBookmark{Name: name, Position: v.Position, End: v.End, Item: v.Item}
 			if data, err := json.Marshal(bookmark); err != nil || len(data) >= bookmarkRecordLimit {
 				v.Status = "This item has too much metadata to save as a moment."
 				return m
@@ -176,7 +179,18 @@ func (m model) updateMediaBookmarks(msg tea.KeyMsg) model {
 			v.Status = "Start playing this item to save a moment."
 		} else {
 			v.Naming, v.Name, v.Status = true, "", ""
-			v.Position = max(0, m.LastPlayback.Position)
+			v.Position, v.End = max(0, m.LastPlayback.Position), 0
+		}
+	case "b":
+		if m.playingBookmarkItem() {
+			v.RangeStart = m.LastPlayback.Position
+			v.RangeMarked = true
+			v.Status = "Excerpt start marked. Play or seek forward and press B."
+		}
+	case "B":
+		if v.RangeMarked && m.playingBookmarkItem() && m.LastPlayback.Position > v.RangeStart {
+			v.Position, v.End = v.RangeStart, m.LastPlayback.Position
+			v.Naming, v.RangeMarked, v.Name = true, false, ""
 		}
 	case "d":
 		v.ConfirmDelete = len(v.Items) > 0
@@ -184,9 +198,21 @@ func (m model) updateMediaBookmarks(msg tea.KeyMsg) model {
 		if len(v.Items) == 0 {
 			return m
 		}
-		return m.playMediaBookmark(v.Item, v.Items[v.Index].Position)
+		return m.playMediaBookmarkRange(v.Item, v.Items[v.Index])
 	}
 	return m
+}
+
+func (m model) playMediaBookmarkRange(item source.MediaItem, moment mediaBookmark) model {
+	next := m.playMediaBookmark(item, moment.Position)
+	if moment.End > moment.Position && next.MediaBookmarks.Status == "" {
+		next.ExcerptRoot = next.PendingEntryID
+		if next.ExcerptRoot == 0 {
+			next.ExcerptRoot = next.PlayingEntryID
+		}
+		next.ExcerptEnd = moment.End
+	}
+	return next
 }
 
 func (m model) playMediaBookmark(item source.MediaItem, position time.Duration) model {
@@ -225,7 +251,7 @@ func (v *mediaBookmarkView) reload(selected string) {
 
 func (m model) renderMediaBookmarks() string {
 	v := m.MediaBookmarks
-	title, footer := "SAVED MOMENTS", "enter jump • d remove • esc back"
+	title, footer := "SAVED MOMENTS", "↵ jump • a moment • b start • B excerpt • d remove • esc"
 	itemName := v.Item.Title
 	if itemName == "" {
 		itemName = v.Item.Ref.Name
@@ -240,7 +266,7 @@ func (m model) renderMediaBookmarks() string {
 		rows = append(rows, "Remove "+v.Items[v.Index].Name+"?")
 	case len(v.Items) == 0:
 		if m.playingBookmarkItem() {
-			footer = "a save current moment • esc back"
+			footer = "a moment • b mark start • B save excerpt • esc"
 		}
 		rows = append(rows, "No saved moments.")
 	default:

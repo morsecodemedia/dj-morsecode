@@ -67,13 +67,13 @@ func (m model) discoverySourceSearch(name, query string) discoverySourceSearch {
 			return discoveryMedia(items, query, "Local"), err
 		}
 	case "Navidrome":
-		client := m.Navidrome
+		client := m.remoteSearch(source.KindNavidrome)
 		return func(ctx context.Context) ([]discoveryRow, error) {
 			items, err := client.Search(ctx, query)
 			return discoveryMedia(items, query, name), err
 		}
 	case "Jellyfin":
-		client := m.Jellyfin
+		client := m.remoteSearch(source.KindJellyfin)
 		return func(ctx context.Context) ([]discoveryRow, error) {
 			items, err := client.Search(ctx, query)
 			return discoveryMedia(items, query, name), err

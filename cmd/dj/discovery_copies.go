@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
@@ -20,6 +21,11 @@ func recordingGroup(item source.MediaItem) [3]string {
 	}
 	normalize := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 	key := [3]string{normalize(item.Artist), normalize(item.Title), normalize(item.Album)}
+	if id := strings.ToLower(item.RecordingID); recordingIDPattern.MatchString(id) {
+		key[2] = "mb:" + id
+	} else if id := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(item.ISRC), "-", "")); len(id) == 12 && !strings.ContainsAny(id, " /") {
+		key[2] = "isrc:" + id
+	}
 	if slices.Contains(key[:], "") {
 		return [3]string{}
 	}
@@ -47,18 +53,38 @@ func discoveryRowsWithCopies(rows []discoveryRow) ([]discoveryRow, int) {
 			continue
 		}
 		var disc, track int
+		var shortest, longest time.Duration
+		album := strings.ToLower(raw[indexes[0]].Media.Album)
+		var ids, isrcs string
 		providers := make(map[source.Kind]bool)
 		valid := true
 		for _, index := range indexes {
 			item := raw[index].Media
 			kind := item.Ref.Source.Kind
-			if providers[kind] || disc > 0 && item.DiscNumber > 0 && item.DiscNumber != disc ||
-				track > 0 && item.TrackNumber > 0 && item.TrackNumber != track {
+			if item.Duration > 0 {
+				if shortest == 0 || item.Duration < shortest {
+					shortest = item.Duration
+				}
+				longest = max(longest, item.Duration)
+			}
+			sameAlbum := strings.EqualFold(item.Album, album)
+			if providers[kind] || longest-shortest > 2*time.Second ||
+				sameAlbum && (disc > 0 && item.DiscNumber > 0 && item.DiscNumber != disc || track > 0 && item.TrackNumber > 0 && item.TrackNumber != track) ||
+				ids != "" && item.RecordingID != "" && !strings.EqualFold(ids, item.RecordingID) ||
+				isrcs != "" && item.ISRC != "" && !strings.EqualFold(isrcs, item.ISRC) {
 				valid = false
 				break
 			}
 			providers[kind] = true
-			disc, track = max(disc, item.DiscNumber), max(track, item.TrackNumber)
+			if sameAlbum {
+				disc, track = max(disc, item.DiscNumber), max(track, item.TrackNumber)
+			}
+			if item.RecordingID != "" {
+				ids = item.RecordingID
+			}
+			if item.ISRC != "" {
+				isrcs = item.ISRC
+			}
 		}
 		if !valid {
 			continue

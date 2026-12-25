@@ -51,6 +51,16 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 	if m.SourceMedia.Valid() && snapshot.Position >= 15*time.Second {
 		m.MediaProgressStarted = true
 	}
+	if m.ExcerptRoot != 0 && m.ExcerptRoot == snapshot.RootID && snapshot.Position >= m.ExcerptEnd {
+		if m.Player != nil {
+			if err := m.Player.SetPaused(true); err == nil {
+				m.ExcerptRoot, m.ExcerptEnd = 0, 0
+				m.PlaybackStatus = "Excerpt finished."
+			}
+		}
+		return m, tick()
+	}
+	m = m.maybeSkipSpokenOutro(snapshot)
 	m = m.checkpointMedia(snapshot, now, false)
 	if isSpokenWord(m.SourceMedia) {
 		m.NowPlaying = m.SourceMedia.Title

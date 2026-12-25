@@ -41,10 +41,10 @@ func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
 		return "", fmt.Errorf("choose a playable track or video")
 	}
 	if item.Ref.Source.Kind == source.KindJellyfin {
-		return m.Jellyfin.StreamTarget(item)
+		return m.jellyfinFor(item).StreamTarget(item)
 	}
 	if item.Ref.Source.Kind == source.KindNavidrome {
-		return m.Navidrome.PlaybackURL(item)
+		return m.navidromeFor(item).PlaybackURL(item)
 	}
 	if item.Ref.Source.Kind == source.KindLocal {
 		return m.localPlaybackPath(item)
@@ -61,6 +61,10 @@ func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
 }
 
 func (m model) loadSourceMediaForQueue(item source.MediaItem, suspendSet bool) (model, bool) {
+	return m.loadSourceMediaForSet(item, suspendSet, false)
+}
+
+func (m model) loadSourceMediaForSet(item source.MediaItem, suspendSet, keepSet bool) (model, bool) {
 	address, err := m.mediaPlaybackAddress(item)
 	if err != nil {
 		m.PlaybackStatus = safeDiagnostic(err.Error())
@@ -74,7 +78,7 @@ func (m model) loadSourceMediaForQueue(item source.MediaItem, suspendSet bool) (
 	local := item.Ref.Source.Kind == source.KindLocal || item.Ref.Source.Kind == source.KindPodcast && filepath.IsAbs(address)
 	if item.Ref.Source.Kind == source.KindJellyfin || item.Ref.Source.Kind == source.KindPodcast && !local {
 		if item.Ref.Source.Kind == source.KindJellyfin {
-			address, err = m.Jellyfin.PlaybackURL(item)
+			address, err = m.jellyfinFor(item).PlaybackURL(item)
 		} else {
 			address, err = m.PodcastRelay.Address(address, item.Ref.Source.URI)
 		}
@@ -100,14 +104,18 @@ func (m model) loadSourceMediaForQueue(item source.MediaItem, suspendSet bool) (
 	m = m.clearLoadedPlayback().clearRadioInterlude()
 	m.PendingEntryID = id
 	m.PendingMedia = item
-	if suspendSet {
-		m = m.clearDJSetProgress()
-	} else {
-		m = m.cancelActiveDJSet()
+	m.SpokenItemPreference = preferenceForMedia(item)
+	if !keepSet {
+		if suspendSet {
+			m = m.clearDJSetProgress()
+		} else {
+			m = m.cancelActiveDJSet()
+		}
+		m.DJSet = djSet{}
+		m.ActiveIntent = radio.Intent{}
+		m.MixedStage = mixedSetStage{}
 	}
-	m.DJSet = djSet{}
 	m.PendingSince = requested
-	m.ActiveIntent = radio.Intent{}
 	m.FailedStationIDs = nil
 	m.PlaybackStatus = "Opening " + item.Ref.Name + "…"
 	m = m.applyMediaSpeed(item).applyAudioLeveling(item, false)
@@ -133,6 +141,9 @@ func (m model) clearLoadedPlayback() model {
 	m.CurrentStationID = ""
 	m.SourceMedia = source.MediaItem{}
 	m.PlayingBook = audiobookParts{}
+	m.SpokenItemPreference = spokenPreference{}
+	m.SpokenOutroSkipped = false
+	m.ExcerptRoot, m.ExcerptEnd = 0, 0
 	m.SavedTrackPlayback = nil
 	m.PlayingFromQueue = false
 	m.PendingMediaOffset = 0
@@ -198,7 +209,11 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 					m.SourceMedia.Artist, m.SourceMedia.Title = localTrackInfo(m.SourceMedia, snapshot)
 				}
 				m.confirmMedia(m.SourceMedia)
-				if offset := m.PendingMediaOffset; offset > 0 && m.Player != nil {
+				offset := m.PendingMediaOffset
+				if offset == 0 && m.ExcerptRoot == 0 {
+					offset = m.spokenIntro(snapshot.Duration)
+				}
+				if offset > 0 && m.Player != nil {
 					if err := m.Player.Seek(offset, true); err != nil {
 						m.PlaybackStatus = "Resume: " + err.Error()
 					}
@@ -241,6 +256,10 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 					return m, false
 				}
 			}
+			if m.MixedStage.Active && m.PendingMedia.Valid() {
+				next, _ := m.clearLoadedPlayback().playNextMixedStageItem(now)
+				return next, false
+			}
 			next := m.stationPlaybackFailed(failed, m.RecoveringStation)
 			if m.SavedTrackPlayback != nil {
 				return next.offerSavedAlternates(m.SavedTrackPlayback), false
@@ -263,6 +282,16 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 		id := m.CurrentStationID
 		m = m.recordEndpoint(id, m.StationEndpoint, "interrupted after playback started")
 		endpoints, reasons := m.StationEndpoints, m.StationReasons
+		switch m.ProgrammingControls.Policy {
+		case 1:
+			endpoints = nil
+		case 2:
+			return m.stationPlaybackFailed(id, true), false
+		}
+		if _, known := radio.Find(id); known && len(endpoints) == 0 && m.StationEndpoint != "" && now.Sub(m.LastStationRetry) >= time.Minute {
+			endpoints = []string{m.StationEndpoint}
+			m.LastStationRetry = now
+		}
 		m = m.notePlaybackIncident(now, incidentRecovery, m.StationIdleSince).clearLoadedPlayback()
 		m.RecoveryStarted = now
 		if next, started := m.tryStationEndpoints(id, endpoints, true); started {
@@ -316,6 +345,12 @@ func (m model) tryStationEndpoints(stationID string, endpoints []string, recover
 	if m.Player == nil {
 		return m, false
 	}
+	if m.ProgrammingControls.Policy == 2 {
+		if m.PendingEntryID != 0 && m.PendingStationID == stationID {
+			return m, false
+		}
+		endpoints = endpoints[:min(1, len(endpoints))]
+	}
 	phase := "startup"
 	if recovering {
 		phase = "recovery"
@@ -359,7 +394,7 @@ func (m model) stationPlaybackFailed(stationID string, interrupted bool) model {
 			m.observeStation(observation.StationTuneFailed, stationID)
 		}
 		m = m.failStation(stationID)
-		if m.ActiveIntent.Active() && m.Player != nil {
+		if m.ActiveIntent.Active() && m.Player != nil && m.ProgrammingControls.Policy == 0 {
 			m = m.nextStation()
 		}
 	}

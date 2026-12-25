@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"path"
 	"slices"
@@ -50,6 +49,9 @@ func (m model) openLocalLibrary() (tea.Model, tea.Cmd) {
 	m = m.leaveCommandMode()
 	if m.LibraryPicker.Scanned && m.LibraryPicker.Remote == "" && !m.LibraryPicker.Matches {
 		m.LibraryPicker.Open = true
+		if m.LibraryChangeScan.Notice != "" {
+			m.LibraryPicker.Status = m.LibraryChangeScan.Notice
+		}
 		return m, nil
 	}
 	return m.scanLocalLibrary(false)
@@ -256,6 +258,9 @@ func (m model) renderLocalLibrary() string {
 		}
 	}
 	for index, item := range labels {
+		if item.Ref.Source.ID != "" && (item.Ref.Source.Kind == source.KindNavidrome || item.Ref.Source.Kind == source.KindJellyfin) {
+			labels[index].Ref.Name += " • " + item.Ref.Source.ID
+		}
 		if item.Kind == source.MediaAudiobook {
 			labels[index].Ref.Name += " • audiobook"
 			if position := m.mediaPosition(item); position > 0 {
@@ -331,13 +336,7 @@ func (m model) enqueueLibraryGroup(selected source.MediaItem, album bool, playNe
 		}
 		return cmp.Compare(a.Ref.ID, b.Ref.ID)
 	})
-	if len(playNext) > 0 && playNext[0] {
-		return m.queueMediaGroup(group, true)
-	}
-	if len(group) > 0 && m.replaceMediaQueue(append(slices.Clone(m.MediaQueue), group...)) {
-		m.PlaybackStatus = fmt.Sprintf("Queued %d tracks.", len(group))
-	}
-	return m
+	return m.queueMediaGroup(group, len(playNext) > 0 && playNext[0])
 }
 
 type remoteMusicLibrary interface {
@@ -353,17 +352,11 @@ func (p libraryPicker) remoteLabel() string {
 }
 
 func (m model) remoteMusic(kind source.Kind) remoteMusicLibrary {
-	switch kind {
-	case source.KindNavidrome:
-		if m.Navidrome != nil {
-			return m.Navidrome
-		}
-	case source.KindJellyfin:
-		if m.Jellyfin != nil {
-			return m.Jellyfin
-		}
+	client := m.remoteSearch(kind)
+	if len(client.Clients) == 0 {
+		return nil
 	}
-	return nil
+	return client
 }
 
 func (m model) openRemoteMusic(kind source.Kind) (tea.Model, tea.Cmd) {

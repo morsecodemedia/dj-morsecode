@@ -75,6 +75,10 @@ func verifyStationAudio(mpv, address string) bool {
 	if _, err := remote.URL(address, nil); err != nil {
 		return false
 	}
+	return verifyMediaAudio(mpv, address)
+}
+
+func verifyMediaAudio(mpv, address string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	output, err := exec.CommandContext(ctx, mpv, "--no-config", "--no-video", "--no-ytdl", "--load-unsafe-playlists=no", "--tls-verify=yes",

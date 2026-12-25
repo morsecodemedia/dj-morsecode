@@ -1090,3 +1090,14 @@ HTTP probes and podcast requests share a bounded redirect policy. A user-entered
 Listening views reuse a chronological history projection until new listening records arrive. Podcast refreshes reuse validators from the cached feed. Unified search reads the local catalog and history immediately, and additional sources return through independent commands.
 
 Portable state uses a versioned JSON export with reviewed merge. Local media identifiers stay relative to the library and can carry a stable named-root ID. Import can translate these IDs, preview configuration and file resolution, and recheck it before applying changes. Queue edits and media-progress updates use advisory locks with a fresh on-disk read to preserve concurrent work. Settings editors reject stale writes under the same locking mechanism. Named queues, station collections, Music Links collections, personal DJ Notes, and DJ Set recaps are portable. Provider configuration and credential-bearing media references are excluded. OPML handles podcast subscriptions, and catalog transfer handles user stations and edited built-ins.
+
+
+## Recovery, schedules, and provider boundaries
+
+Recovery snapshots capture an allowlist of local JSON files, rotate on content changes, and use reviewed replacement. Terminals poll shared queue and progress files and validate reviewed edits under the state lock. The local media index polls on a separate interval and reuses metadata for unchanged paths.
+
+Publisher schedules enter through broadcaster adapters and a bounded local cache. Cached entries carry the last successful fetch time. Reminders require fresh data. The running app evaluates local DJ schedule rules and checkpoints mixed DJ Set stages, including their current item and remaining items. Normal queues have separate state.
+
+Remote music source references identify the originating provider and library. The remote browser and discovery aggregate catalog results, then route album expansion, lyrics, and playback by the saved reference. Provider metadata clients share concurrency limits and publisher cooldowns. Stream transfers use their existing playback relay paths.
+
+Release packaging generates a CycloneDX inventory from each compiled Go binary. CI verifies checksums and package smoke tests for each target. The tag workflow verifies the combined checksums and requests GitHub provenance before publishing the archives and inventories.

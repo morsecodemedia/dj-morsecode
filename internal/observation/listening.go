@@ -106,7 +106,7 @@ func (s *ListeningSink) addPersisted(record listeningRecord) {
 	switch {
 	case record.Time != nil:
 		entry := *record.Time
-		s.addListeningTime(&s.timePersisted, timeSource{entry.Day, entry.StationID, entry.MediaKind}, entry)
+		s.addListeningTime(&s.timePersisted, timeSource{entry.Day, entry.StationID, entry.MediaKind, entry.SessionID}, entry)
 	case record.Station != nil && isTuneOutcome(record.Station.Kind):
 		s.previous.stations = append(s.previous.stations, *record.Station)
 	case record.Endpoint != nil:

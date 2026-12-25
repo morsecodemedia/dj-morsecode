@@ -129,6 +129,9 @@ func importCatalog(path string, input io.Reader, out io.Writer) error {
 	if approved, err := confirmTransfer(input, out); err != nil || !approved {
 		return err
 	}
+	if err := saveRecovery("before catalog import"); err != nil {
+		return err
+	}
 	if err := catalog.MergeStations(updates); err != nil {
 		return err
 	}

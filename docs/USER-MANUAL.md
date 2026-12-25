@@ -267,3 +267,86 @@ Set variables before starting `dj`. A shell export applies to programs launched 
 | `dj opml-export FILE`, `dj opml-import FILE` | Transfer podcast subscriptions |
 | `dj queue-export-m3u8 NAME FILE`, `dj queue-import-m3u8 FILE NAME` | Exchange named local queues |
 | `dj dj-note-candidates` | Rank recurring qualified radio recordings for story research |
+
+## Setup, recovery, and terminal controls
+
+- Run `dj setup` to check dependencies, save a local music folder, and optionally decode a local audio file you select. Environment settings override the saved folder.
+- Run `dj doctor --json` for machine-readable dependency, configuration, and provider status with suggested fixes.
+- Run `dj recovery-list`, then `dj recovery-restore SNAPSHOT` to compare a snapshot with local settings and review the restore. The app keeps up to eight distinct snapshots of supported configuration files. Snapshots can contain private paths and endpoints. Keep them private.
+- Search the command palette for a feature by name or alias. To map a function key from Home or Now Playing, create `shortcuts.json` in the app configuration directory. For example, `[{"Key":"f2","Command":"queue"},{"Key":"f3","Command":"history"}]`.
+- Use `u` immediately after removing a queue item or saved track or after creating a profile. The undo window is brief and an intervening change can prevent the undo. Other terminals refresh the shared queue periodically. Saved playback positions refresh while idle.
+- In the queue, `{` and `}` move a selected group and `D` removes the group. A group appears when multiple items are queued together.
+
+## Calendar and programmed listening
+
+Open **Followed show calendar** in the palette to see upcoming airings from supported broadcasters, including KEXP and KUTX. Press `r` to refresh or Enter to tune. When the publisher is unreachable, the calendar can display timestamped cached listings. In **Followed radio shows**, press `n` to toggle an airing reminder while the app is running. Use `show-reminders.json` for quiet hours, such as `{"QuietStart":"22:00","QuietEnd":"08:00"}` in local time.
+
+Save a DJ Set or listening profile, then add entries to `dj-schedule.json`. Preview upcoming entries under **DJ schedule**. An automatic entry can start while the app is open and idle. It applies at the configured local time.
+
+```json
+[
+  {"Days":["Fri"],"At":"18:00","Set":"Friday drive","AutoStart":true},
+  {"Days":["Sun"],"At":"09:00","Profile":"Sunday coffee","AutoStart":false}
+]
+```
+
+A saved set can mix radio, named queues, and smart queues across its three stages.
+
+```sh
+dj set-stage "Friday drive" 2 queue "Road trip"
+dj set-stage "Friday drive" 3 smart "Recently unheard"
+dj set-stage "Friday drive" 2 radio ""
+```
+
+Use **Programming rules** to choose recovery behavior or exclude a station, genre, or artist for the session. Artist exclusions use prior qualified station metadata. **Rotation preview** shows currently eligible stations. In **DJ Set Recaps**, press `v` to compare earlier runs of the same set or `c` to draft a collection from visited stations.
+
+## Library, podcasts, and listening reports
+
+- Discovery groups copies using recording IDs, ISRCs, or close duration with matching release metadata. Local library polling refreshes the index for additions, removals, and file changes. Review suggested moves under **Batch file relink** before applying them.
+- **Smart queues** can combine genre, a duration cap, and a listening-history window. Saved tracks need a playable copy to enter the preview.
+- Interrupted podcast downloads can resume if the publisher supports verified byte ranges. In `podcast-cleanup.json`, map the subscribed feed URL to its cleanup rule. For example, `{"https://example.org/feed.xml":{"KeepNewest":3,"MaxAgeDays":45,"FinishedOnly":true}}`. Cleanup previews respect episodes that are playing or protected.
+- **Offline transcript search** searches transcripts already downloaded to this device. It supports plain-text speaker labels, including Transistor-style transcripts.
+- **Audiobook shelf** groups local book parts and shows saved progress and estimated remaining time when indexed durations are available. Use **Saved moments** during playback, press `b` at the start, then `B` at the end to save an excerpt.
+- Configure per-feed playback speed and skips in `spoken-preferences.json`. **Podcasts** uses the subscription feed URL. **Audiobooks** uses the book folder relative to its configured library root.
+
+```json
+{
+  "Podcasts":{"https://example.org/feed.xml":{"Speed":1.25,"BackSeconds":15,"ForwardSeconds":45,"IntroSeconds":20,"OutroSeconds":30}},
+  "Audiobooks":{"audiobooks/Book title":{"Speed":1.1}}
+}
+```
+
+Open **Listening reports** for airtime filters such as `type:radio from:2026-12-01 station:wxyz`. Press `x` to write a private CSV or Tab to view discovery and return-listening counts. Open Track Context and press `C` for sourced recording connections. Run `dj dj-note-candidates` to identify recordings that have enough qualified repeat listens to prioritize future stories.
+
+## Catalog, cache, and portable settings
+
+```sh
+dj catalog-evidence STATION_ID ANOTHER_STATION_ID
+dj directory-coverage genre jazz
+dj collection-export "Friday stations" friday.json
+dj collection-import friday.json
+dj review-media-url "https://example.org/radio.m3u8"
+dj cache
+dj cache-clear PROVIDER
+dj state-export listening-setup.json --podcast-rules
+dj state-import listening-setup.json
+```
+
+**Catalog maintenance** collects endpoint warnings, duplicate candidates, stale schedules, and external catalog conflicts. Batch evidence review previews proposed station tags and moods. Collection import matches local stations and previews any eligible catalog additions from the file before saving. A media URL review checks HTTP destinations, redirects, and supported nested playlists. For a private playlist under your control, use `--trust-origin http://media.example.test:8080` with the matching origin. This command audits a URL before use.
+
+Set `DJ_MORSECODE_ENRICHMENT_CACHE_MIB` to control the enrichment cache budget per provider. `dj cache` lists cache use, and cleanup asks for confirmation. Portable settings can carry listening profiles and followed radio shows. Use `--podcast-rules` to include download rules for feeds already followed on both devices. Portable settings can reveal your listening preferences.
+
+## Credentials and extra remote libraries
+
+For default providers, set `DJ_MORSECODE_USE_KEYRING=1` and run `dj credential-store jellyfin`, `navidrome`, `lastfm`, or `apple`. macOS uses Keychain. Linux uses `secret-tool` with an available Secret Service. Explicit environment credentials take precedence.
+
+Add up to eight extra Jellyfin or Navidrome accounts in `remote-libraries.json`. Keep each ID stable so saved results can find the original library.
+
+```json
+[
+  {"ID":"archive","Provider":"jellyfin","URL":"https://media.example.org","Username":"listener"},
+  {"ID":"studio","Provider":"navidrome","URL":"https://studio.example.org"}
+]
+```
+
+Supply credentials through `DJ_MORSECODE_LIBRARY_ARCHIVE_PASSWORD` and `DJ_MORSECODE_LIBRARY_STUDIO_API_KEY`. Browse and search merge results for each provider, and playback routes back to the original library. In **Music Links**, YouTube Music playlist links open in the browser. If a saved track includes playlist context, press `p` to open its playlist or `P` to save the playlist separately.

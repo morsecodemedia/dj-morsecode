@@ -69,7 +69,7 @@ func importQueuePlaylist(path, name string, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	m := model{MusicDirectory: os.Getenv("DJ_MORSECODE_MUSIC_DIR"), MusicRoots: roots}
+	m := model{MusicDirectory: configuredMusicDirectory(), MusicRoots: roots}
 	q := namedQueue{Name: name}
 	scanner := bufio.NewScanner(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
 	for scanner.Scan() {
@@ -131,7 +131,7 @@ func exportQueuePlaylist(name, path string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	m := model{MusicDirectory: os.Getenv("DJ_MORSECODE_MUSIC_DIR"), MusicRoots: roots}
+	m := model{MusicDirectory: configuredMusicDirectory(), MusicRoots: roots}
 	base, err := filepath.Abs(filepath.Dir(path))
 	if err != nil {
 		return err

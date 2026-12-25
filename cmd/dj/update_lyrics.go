@@ -48,7 +48,8 @@ func (m model) updateLyrics(
 	}
 
 	if msg.Err != nil || len(msg.Song.Lyrics) == 0 && len(msg.Song.Timeline) == 0 {
-		client, item := m.Jellyfin, m.SourceMedia
+		item := m.SourceMedia
+		client := m.jellyfinFor(item)
 		if client != nil && item.Ref.Source.Kind == source.KindJellyfin && item.Kind == source.MediaTrack {
 			root := m.PlayingEntryID
 			return m, func() tea.Msg {

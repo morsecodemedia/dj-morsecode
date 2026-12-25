@@ -123,6 +123,8 @@ func readTranscriptLink(ctx context.Context, origin string, link source.Transcri
 	return result, nil
 }
 
+var plainSpeaker = regexp.MustCompile(`^(?:[\pL][\pL\pM.'-]*)(?: [\pL][\pL\pM.'-]*){0,3}$`)
+
 func parseTranscript(data, kind string) (Transcript, error) {
 	content := strings.ReplaceAll(strings.TrimPrefix(data, "\ufeff"), "\r\n", "\n")
 	if kind == "application/podlove+xml" || kind == "application/xml" || kind == "text/xml" {
@@ -183,7 +185,12 @@ func parseTranscript(data, kind string) (Transcript, error) {
 	} else {
 		for _, line := range strings.Split(content, "\n") {
 			if text := strings.TrimSpace(line); text != "" {
-				result.Cues = append(result.Cues, Cue{Text: text})
+				speaker, dialogue, hasLabel := strings.Cut(text, ": ")
+				if hasLabel && plainSpeaker.MatchString(speaker) && strings.TrimSpace(dialogue) != "" {
+					result.Cues = append(result.Cues, Cue{Text: dialogue, Speaker: speaker})
+				} else {
+					result.Cues = append(result.Cues, Cue{Text: text})
+				}
 			}
 		}
 	}

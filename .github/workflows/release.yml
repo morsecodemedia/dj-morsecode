@@ -9,6 +9,12 @@ on:
       - '.github/workflows/release.yml'
       - 'tools/release/**'
   workflow_dispatch:
+    inputs:
+      version:
+        description: Release candidate version to rehearse
+        required: true
+        default: candidate
+        type: string
 
 permissions:
   contents: read
@@ -34,10 +40,16 @@ jobs:
           python-version: '3.12'
       - run: go test ./... && go vet ./...
       - name: Package native binary
+        env:
+          REHEARSAL_VERSION: ${{ inputs.version }}
         shell: bash
         run: |
           version="ci-$GITHUB_SHA"
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="$GITHUB_REF_NAME"; fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            version="$REHEARSAL_VERSION"
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="$GITHUB_REF_NAME"
+          fi
           bash tools/release/package.sh "$version"
       - name: Install mpv on Apple Silicon
         if: matrix.runner == 'macos-26'
@@ -82,6 +94,31 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.sha256
+            dist/*.cdx.json
+          if-no-files-found: error
+
+  rehearsal:
+    name: Verify complete release candidate
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - run: |
+          cd dist
+          test "$(find . -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 4
+          test "$(find . -maxdepth 1 -name '*.cdx.json' | wc -l)" -eq 4
+          test "$(find . -maxdepth 1 -name '*.sha256' | wc -l)" -eq 4
+          cat ./*.sha256 > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release-candidate
+          path: dist/
           if-no-files-found: error
 
   publish:
@@ -91,21 +128,35 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
           merge-multiple: true
           path: dist
+      - name: Verify complete release checksums
+        run: |
+          cd dist
+          test "$(find . -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 4
+          test "$(find . -maxdepth 1 -name '*.cdx.json' | wc -l)" -eq 4
+          test "$(find . -maxdepth 1 -name '*.sha256' | wc -l)" -eq 4
+          cat ./*.sha256 > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+      - name: Attest the verified release artifacts
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.cdx.json
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           cd dist
-          cat ./*.sha256 > SHA256SUMS
-          shasum -a 256 -c SHA256SUMS
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" ./*.tar.gz SHA256SUMS
+            gh release upload "$GITHUB_REF_NAME" ./*.tar.gz ./*.cdx.json SHA256SUMS
           else
-            gh release create "$GITHUB_REF_NAME" ./*.tar.gz SHA256SUMS --verify-tag --generate-notes
+            gh release create "$GITHUB_REF_NAME" ./*.tar.gz ./*.cdx.json SHA256SUMS --verify-tag --generate-notes
           fi

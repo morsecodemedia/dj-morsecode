@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,7 +14,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
@@ -80,67 +77,12 @@ func savePodcastDownloadWithProgress(ctx context.Context, item source.MediaItem,
 			return nil
 		}
 	}
-	address, err := remote.URL(item.Ref.URI, nil)
-	if err != nil {
-		return err
-	}
-	client := remote.Client(0, item.Ref.Source.URI)
-	defer client.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address.String(), nil)
-	if err != nil {
-		return err
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return errors.New("could not download from publisher")
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("publisher returned HTTP %d", res.StatusCode)
-	}
-	mime := strings.ToLower(strings.TrimSpace(strings.SplitN(res.Header.Get("Content-Type"), ";", 2)[0]))
-	if mime != "" && mime != "application/octet-stream" && !strings.HasPrefix(mime, "audio/") {
-		return errors.New("publisher returned a non-audio response")
-	}
-	dir := filepath.Dir(path)
-	usage, err := offlineDiskUsage(dir)
-	if err != nil {
-		return err
-	}
-	remaining := min(int64(episodeDownloadLimit), podcastBudget()-usage)
-	if remaining <= 0 {
-		return errors.New("offline storage budget reached")
-	}
-	if res.ContentLength > remaining {
-		return errors.New("episode exceeds the download size limit")
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	temp, err := os.CreateTemp(dir, ".episode-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(temp.Name())
-	var writer io.Writer = temp
-	if progress != nil {
-		progress.Expected.Store(res.ContentLength)
-		writer = io.MultiWriter(temp, progress)
-	}
-	n, err := io.Copy(writer, io.LimitReader(res.Body, remaining+1))
-	if n == 0 || n > remaining {
-		err = errors.New("episode is empty or exceeds the download size limit")
-	}
-	if err == nil {
-		err = temp.Sync()
-	}
-	if err = errors.Join(err, temp.Close()); err != nil {
-		return err
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if err := installEpisodeDownload(temp.Name(), path, n, item); err != nil {
+	if err := withStateLock(path+".download", func() error {
+		if _, size := localPodcastEpisode(item); size > 0 {
+			return nil
+		}
+		return downloadPodcastFile(ctx, item, path, progress)
+	}); err != nil {
 		return err
 	}
 	saveOfflineEpisodeMetadata(ctx, item)

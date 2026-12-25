@@ -26,6 +26,7 @@ import (
 
 type Client struct {
 	base, username, password, deviceID string
+	libraryID                          string
 	http                               *http.Client
 	relay                              *remote.StreamRelay
 
@@ -41,6 +42,10 @@ type session struct {
 var itemID = regexp.MustCompile(`^[[:xdigit:]]{32}$|^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$`)
 
 func Open(address, username, password string) (*Client, func(), error) {
+	return OpenNamed("", address, username, password)
+}
+
+func OpenNamed(id, address, username, password string) (*Client, func(), error) {
 	username = strings.TrimSpace(username)
 	if address == "" && username == "" && password == "" {
 		return nil, nil, nil
@@ -62,7 +67,7 @@ func Open(address, username, password string) (*Client, func(), error) {
 	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	hostname, _ := os.Hostname()
 	device := sha256.Sum256([]byte("DJ MorseCode\x00" + hostname + "\x00" + base + "\x00" + strings.ToLower(username)))
-	client := &Client{base: base, username: username, password: password, deviceID: fmt.Sprintf("%x", device[:16]), http: transport, relay: relay}
+	client := &Client{base: base, libraryID: id, username: username, password: password, deviceID: fmt.Sprintf("%x", device[:16]), http: transport, relay: relay}
 	return client, func() { closeRelay(); transport.CloseIdleConnections() }, nil
 }
 
@@ -108,7 +113,7 @@ func (e statusError) Error() string {
 
 func (c *Client) readJSON(req *http.Request, dest any) error {
 	req.Header.Set("Accept", "application/json")
-	response, err := c.http.Do(req)
+	response, err := remote.WithBudget(c.http, "jellyfin").Do(req)
 	if err != nil {
 		return errors.New("could not reach Jellyfin")
 	}
@@ -127,6 +132,8 @@ func (c *Client) readJSON(req *http.Request, dest any) error {
 }
 
 type item struct {
+	RunTimeTicks                       int64
+	Genres                             []string
 	ID, Name, Type, Album, AlbumArtist string
 	Artists                            []string
 	IndexNumber, ParentIndexNumber     int
@@ -180,8 +187,9 @@ func (c *Client) items(entries []item) []source.MediaItem {
 			artist = entry.AlbumArtist
 		}
 		items = append(items, source.MediaItem{Kind: kind, Title: entry.Name, Artist: artist, Album: entry.Album, AlbumArtist: entry.AlbumArtist,
+			Duration: time.Duration(max(0, min(entry.RunTimeTicks, 1000000000000000))) * 100, Genre: strings.Join(entry.Genres, ", "),
 			DiscNumber: entry.ParentIndexNumber, TrackNumber: entry.IndexNumber, Ref: source.ItemRef{
-				Source: source.Source{Kind: source.KindJellyfin, URI: c.base, ID: strings.ToLower(c.username)}, ID: entry.ID, Name: entry.Name,
+				Source: source.Source{Kind: source.KindJellyfin, URI: c.base, ID: c.sourceID()}, ID: entry.ID, Name: entry.Name,
 			}})
 	}
 	return items
@@ -202,9 +210,16 @@ func (c *Client) search(ctx context.Context, query, types string) ([]source.Medi
 	return c.items(result.Items), err
 }
 
+func (c *Client) sourceID() string {
+	if c.libraryID != "" {
+		return c.libraryID
+	}
+	return strings.ToLower(c.username)
+}
+func (c *Client) Owns(item source.MediaItem) bool { return c.owns(item) }
 func (c *Client) owns(item source.MediaItem) bool {
 	return c != nil && item.Ref.Source.Kind == source.KindJellyfin && item.Ref.Source.URI == c.base &&
-		item.Ref.Source.ID == strings.ToLower(c.username) && itemID.MatchString(item.Ref.ID)
+		item.Ref.Source.ID == c.sourceID() && itemID.MatchString(item.Ref.ID)
 }
 
 func (c *Client) Children(ctx context.Context, entry source.MediaItem) ([]source.MediaItem, error) {

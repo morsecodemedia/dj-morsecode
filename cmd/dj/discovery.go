@@ -60,10 +60,10 @@ func (m model) discoveryProviderNames() []string {
 	if len(m.PodcastSubscriptions) > 0 {
 		scopes = append(scopes, "Podcasts")
 	}
-	if m.Navidrome != nil {
+	if m.hasRemoteLibrary(source.KindNavidrome) {
 		scopes = append(scopes, "Navidrome")
 	}
-	if m.Jellyfin != nil {
+	if m.hasRemoteLibrary(source.KindJellyfin) {
 		scopes = append(scopes, "Jellyfin")
 	}
 	if m.AppleMusic != nil {

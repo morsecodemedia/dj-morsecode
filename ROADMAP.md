@@ -23,6 +23,21 @@ This roadmap records implemented features and the product directions still open.
 | DJ Notes and history | Label archive stories keyed to MusicBrainz recordings and listening time by station and media type |
 | Restore and diagnostics | Reviewed library mapping, stale-write protection for active queues, media progress and listening preferences, and a redacted playback incident timeline |
 
+### Setup, programming, discovery, and maintenance batch
+
+- Added guided setup, rotating recovery snapshots, actionable Doctor JSON, release rehearsal, undo for selected edits, cross-terminal state refresh, playback recovery, podcast resume, and shortcut remapping.
+- Added followed-show calendars, KUTX schedules, reminders and quiet hours, scheduled and mixed-source sets, session programming rules, rotation preview, and recap comparisons.
+- Expanded copy grouping, local indexing and relinks, smart queues, group edits, podcast cleanup, offline transcripts, audiobook progress, excerpts, and per-feed or per-book playback controls.
+- Added DJ Note candidates, recording connections, listening reports, catalog evidence and coverage tools, portable station collections, an enrichment cache, provider budgets, media URL review, OS credential storage, and expanded portable preferences.
+- Added release dependency inventories and provenance, performance budgets, multiple libraries per remote provider, and an explicit YouTube Music playlist browser handoff.
+
+Manual and platform work remains open:
+
+- **48. Apple Music native playback** needs a MusicKit-enabled app and a live subscriber account and storefront validation.
+- **49. Spotify native integration** needs platform approval and a decision on the approved integration surface.
+- **50. YouTube Music visible player** needs a product decision and platform validation. Playlist browser handoff is implemented.
+- Release provenance will be verified on the first eligible tagged release. Live Keychain and Secret Service prompts and real Jellyfin and Navidrome accounts also need interactive validation.
+
 ## Current Foundation
 
 DJ MorseCode currently provides:

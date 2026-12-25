@@ -1,0 +1,223 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/ui"
+)
+
+type showAiring struct {
+	Show    followedRadioShow
+	Program radioProgram
+	Cached  bool
+}
+
+type showCalendar struct {
+	Open        bool
+	Index       int
+	Entries     []showAiring
+	LastFetch   time.Time
+	Request     uint64
+	Status      string
+	Notice      string
+	NoticeUntil time.Time
+	Notified    map[string]bool
+	Settings    reminderSettings
+}
+
+type reminderSettings struct {
+	QuietStart, QuietEnd string
+}
+
+type showCalendarResult struct {
+	Request  uint64
+	Entries  []showAiring
+	Failures int
+}
+
+func showCalendarCommand(shows []followedRadioShow, request uint64, now time.Time) tea.Cmd {
+	// Capture station data on the UI goroutine before fetching publisher data.
+	byURL := make(map[string][]followedRadioShow)
+	for _, show := range shows {
+		if station, ok := radio.Find(show.StationID); ok {
+			if address := guideScheduleURL(*station); address != "" {
+				byURL[address] = append(byURL[address], show)
+			}
+		}
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		result := showCalendarResult{Request: request}
+		end := now.Local().AddDate(0, 0, 7)
+		for _, address := range slices.Sorted(maps.Keys(byURL)) {
+			schedule, err := fetchStationSchedule(ctx, address, true)
+			if err != nil {
+				result.Failures++
+				continue
+			}
+			for _, program := range schedule.Programs {
+				if !program.End.After(now) || !program.Start.Before(end) {
+					continue
+				}
+				for _, show := range byURL[address] {
+					if showMatches(show, program) {
+						result.Entries = append(result.Entries, showAiring{show, program, !schedule.CachedAt.IsZero()})
+					}
+				}
+			}
+		}
+		slices.SortStableFunc(result.Entries, func(a, b showAiring) int {
+			if n := a.Program.Start.Compare(b.Program.Start); n != 0 {
+				return n
+			}
+			return cmp.Compare(a.Show.Title, b.Show.Title)
+		})
+		return result
+	}
+}
+
+func (m model) openShowCalendar() (tea.Model, tea.Cmd) {
+	m = m.leaveCommandMode()
+	m.ShowCalendar.Open = true
+	return m.refreshShowCalendar(time.Now(), false)
+}
+
+func (m model) refreshShowCalendar(now time.Time, remindersOnly bool) (model, tea.Cmd) {
+	view := &m.ShowCalendar
+	view.LastFetch = now
+	shows, err := readFollowedRadioShows()
+	if err != nil {
+		view.Status = err.Error()
+		return m, nil
+	}
+	if remindersOnly && !slices.ContainsFunc(shows, func(show followedRadioShow) bool { return show.ReminderMinutes > 0 }) {
+		return m, nil
+	}
+	if path, err := appConfigPath("show-reminders.json"); err == nil {
+		view.Settings, _ = readOptionalJSON[reminderSettings](path)
+	}
+	view.Request++
+	if view.Open {
+		view.Status = "Loading the next seven days…"
+	}
+	return m, showCalendarCommand(shows, view.Request, now)
+}
+
+func (m model) receiveShowCalendar(msg showCalendarResult) model {
+	view := &m.ShowCalendar
+	if msg.Request != view.Request {
+		return m
+	}
+	view.Entries = msg.Entries
+	view.Index = min(view.Index, max(0, len(view.Entries)-1))
+	view.Status = ""
+	if msg.Failures > 0 {
+		view.Status = fmt.Sprintf("%d publisher schedules unavailable.", msg.Failures)
+	}
+	return m
+}
+
+func (m model) updateShowCalendar(key string) (tea.Model, tea.Cmd) {
+	view := &m.ShowCalendar
+	switch key {
+	case "esc":
+		view.Open = false
+	case "up", "k":
+		view.Index = max(0, view.Index-1)
+	case "down", "j":
+		view.Index = min(view.Index+1, max(0, len(view.Entries)-1))
+	case "r":
+		return m.refreshShowCalendar(time.Now(), false)
+	case "enter":
+		if len(view.Entries) == 0 {
+			return m, nil
+		}
+		if station, ok := radio.Find(view.Entries[view.Index].Show.StationID); ok {
+			next, started := m.loadStation(*station)
+			if started {
+				next.ShowCalendar.Open = false
+				next.FollowedRadioShows.Open = false
+				next.ShowGuide.Open = false
+				next = next.cancelActiveDJSet()
+				next.ActiveIntent = radio.Intent{}
+			}
+			return next, nil
+		}
+	}
+	return m, nil
+}
+
+func (m model) renderShowCalendar() string {
+	view := m.ShowCalendar
+	const footer = "↑↓ airing • ↵ tune • r refresh • esc"
+	var rows []string
+	if view.Status != "" {
+		rows = append(rows, view.Status)
+	}
+	if len(view.Entries) == 0 {
+		rows = append(rows, "No upcoming airings for followed shows.")
+	}
+	count := m.visibleListRows(footer, len(rows))
+	start := min(max(0, view.Index-count/2), max(0, len(view.Entries)-count))
+	for i, entry := range view.Entries[start:min(start+count, len(view.Entries))] {
+		line := fmt.Sprintf("%s · %s", entry.Program.Start.Local().Format("Mon Jan 2 15:04"), entry.Show.Title)
+		if station, ok := radio.Find(entry.Show.StationID); ok {
+			line += " · " + station.Name
+		}
+		if entry.Cached {
+			line += " · cached"
+		}
+		if start+i == view.Index {
+			line = "▶ " + line
+		}
+		rows = append(rows, line)
+	}
+	return ui.RenderWrappedControls("FOLLOWED SHOW CALENDAR", rows, m.Width, footer)
+}
+
+func (r reminderSettings) quietAt(now time.Time) bool {
+	start, err := time.Parse("15:04", r.QuietStart)
+	end, e2 := time.Parse("15:04", r.QuietEnd)
+	if err != nil || e2 != nil || start.Equal(end) {
+		return false
+	}
+	current := now.Local().Format("15:04")
+	return r.QuietStart < r.QuietEnd && current >= r.QuietStart && current < r.QuietEnd ||
+		r.QuietStart > r.QuietEnd && (current >= r.QuietStart || current < r.QuietEnd)
+}
+
+func (m model) showReminders(now time.Time) (model, tea.Cmd) {
+	view := &m.ShowCalendar
+	if !view.Settings.quietAt(now) {
+		for _, entry := range view.Entries {
+			if entry.Show.ReminderMinutes <= 0 || entry.Cached || now.After(entry.Program.Start) ||
+				now.Before(entry.Program.Start.Add(-time.Duration(entry.Show.ReminderMinutes)*time.Minute)) {
+				continue
+			}
+			id := strings.Join([]string{entry.Show.StationID, entry.Show.Title, entry.Program.Start.UTC().Format(time.RFC3339)}, "\x00")
+			if view.Notified[id] {
+				continue
+			}
+			if view.Notified == nil || len(view.Notified) > 1024 {
+				view.Notified = make(map[string]bool)
+			}
+			view.Notified[id] = true
+			view.Notice = fmt.Sprintf("%s starts at %s", entry.Show.Title, entry.Program.Start.Local().Format("15:04"))
+			view.NoticeUntil = now.Add(18 * time.Second)
+			break
+		}
+	}
+	if now.Sub(view.LastFetch) >= 30*time.Minute {
+		return m.refreshShowCalendar(now, true)
+	}
+	return m, nil
+}

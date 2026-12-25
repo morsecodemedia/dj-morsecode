@@ -43,7 +43,7 @@ func readRestoreMapping(path string) (map[string]string, error) {
 		}
 		dir := roots[to]
 		if to == "" {
-			dir = os.Getenv("DJ_MORSECODE_MUSIC_DIR")
+			dir = configuredMusicDirectory()
 		}
 		if dir == "" {
 			return nil, fmt.Errorf("a mapping target is not a configured library")
@@ -56,7 +56,7 @@ func readRestoreMapping(path string) (map[string]string, error) {
 }
 
 func restoreLocalRoot() string {
-	dir := os.Getenv("DJ_MORSECODE_MUSIC_DIR")
+	dir := configuredMusicDirectory()
 	if dir != "" {
 		if abs, err := filepath.Abs(dir); err == nil {
 			root, _ := filepath.EvalSymlinks(abs)
@@ -113,14 +113,17 @@ func planRestoreResolution(state portableState, mapping map[string]string) ([]re
 	for _, item := range state.Moments {
 		media = append(media, item.Item)
 	}
-	nav, closeNav, _ := navidrome.Open(os.Getenv("DJ_MORSECODE_NAVIDROME_URL"), os.Getenv("DJ_MORSECODE_NAVIDROME_API_KEY"))
+	nav, closeNav, _ := navidrome.Open(os.Getenv("DJ_MORSECODE_NAVIDROME_URL"), providerCredential("navidrome"))
 	if closeNav != nil {
 		defer closeNav()
 	}
-	jelly, closeJelly, _ := jellyfin.Open(os.Getenv("DJ_MORSECODE_JELLYFIN_URL"), os.Getenv("DJ_MORSECODE_JELLYFIN_USERNAME"), os.Getenv("DJ_MORSECODE_JELLYFIN_PASSWORD"))
+	jelly, closeJelly, _ := jellyfin.Open(os.Getenv("DJ_MORSECODE_JELLYFIN_URL"), os.Getenv("DJ_MORSECODE_JELLYFIN_USERNAME"), providerCredential("jellyfin"))
 	if closeJelly != nil {
 		defer closeJelly()
 	}
+	extra, closeExtra, _ := openExtraRemoteLibraries()
+	defer closeExtra()
+	libraries := model{Navidrome: nav, Jellyfin: jelly, ExtraRemoteLibraries: extra}
 	root := restoreLocalRoot()
 	for _, original := range media {
 		if !original.Valid() {
@@ -137,11 +140,11 @@ func planRestoreResolution(state portableState, mapping map[string]string) ([]re
 			row.Group, row.Path = "Local files", item.Ref.URI
 		case source.KindNavidrome:
 			row.Group = "Navidrome"
-			_, err := nav.PlaybackURL(item)
+			_, err := libraries.navidromeFor(item).PlaybackURL(item)
 			row.Available = err == nil
 		case source.KindJellyfin:
 			row.Group = "Jellyfin"
-			_, err := jelly.StreamTarget(item)
+			_, err := libraries.jellyfinFor(item).StreamTarget(item)
 			row.Available = err == nil
 		case source.KindPodcast:
 			row.Group = "Podcast references"

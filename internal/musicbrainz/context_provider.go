@@ -60,7 +60,8 @@ func (p *ContextProvider) Contextualize(
 	release, hasRelease := metadata.SelectReleaseContext(evidence)
 	notes := recordingNotes(recording)
 	credits := recordingCredits(recording)
-	return metadata.TrackContext{Release: release, Notes: notes, Credits: credits}, hasRelease || len(notes) > 0 || len(credits) > 0, nil
+	connections := recordingConnections(recording)
+	return metadata.TrackContext{Release: release, Notes: notes, Credits: credits, Connections: connections}, hasRelease || len(notes) > 0 || len(credits) > 0 || len(connections) > 0, nil
 
 }
 

@@ -31,8 +31,9 @@ var (
 )
 
 type musicLink struct {
-	URL   string `json:"url"`
-	Label string `json:"label,omitempty"`
+	URL        string `json:"url"`
+	Label      string `json:"label,omitempty"`
+	PlaylistID string `json:"playlist_id,omitempty"`
 
 	provider, kind, id string
 }
@@ -55,15 +56,23 @@ func parseMusicLink(raw string) (musicLink, error) {
 		if kind == "track" || kind == "album" || kind == "playlist" {
 			return musicLink{URL: "https://open.spotify.com/" + kind + "/" + id, provider: "Spotify", kind: kind, id: id}, nil
 		}
-	case "music.youtube.com":
+	case "music.youtube.com", "www.youtube.com", "youtube.com":
 		query, err := url.ParseQuery(u.RawQuery)
 		if err != nil {
+			break
+		}
+		if !strings.EqualFold(u.Host, "music.youtube.com") && u.Path != "/playlist" &&
+			(u.Path != "/watch" || !youTubeCollectionID.MatchString(query.Get("list"))) {
 			break
 		}
 		switch u.Path {
 		case "/watch":
 			if id := query.Get("v"); len(query["v"]) == 1 && youTubeVideoID.MatchString(id) {
-				return musicLink{URL: "https://music.youtube.com/watch?v=" + id, provider: "YouTube Music", kind: "track", id: id}, nil
+				playlist := ""
+				if list := query.Get("list"); len(query["list"]) == 1 && youTubeCollectionID.MatchString(list) {
+					playlist = list
+				}
+				return musicLink{URL: "https://music.youtube.com/watch?v=" + id, PlaylistID: playlist, provider: "YouTube Music", kind: "track", id: id}, nil
 			}
 		case "/playlist":
 			if id := query.Get("list"); len(query["list"]) == 1 && youTubeCollectionID.MatchString(id) {
@@ -129,6 +138,9 @@ func readMusicLinks(dir string) ([]musicLink, error) {
 		link, err := parseMusicLink(saved.URL)
 		if err == nil && link.filename() == entry.Name() && utf8.RuneCountInString(saved.Label) <= musicLinkLabelLimit {
 			link.Label = saved.Label
+			if link.provider == "YouTube Music" && link.kind == "track" && youTubeCollectionID.MatchString(saved.PlaylistID) {
+				link.PlaylistID = saved.PlaylistID
+			}
 			links = append(links, link)
 		}
 	}
@@ -340,6 +352,31 @@ func (m model) updateMusicLinks(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	links := v.filtered()
 	switch key.String() {
+	case "p", "P":
+		if len(links) == 0 {
+			return m, nil
+		}
+		link := links[v.Index]
+		playlist := link.PlaylistID
+		if link.provider == "YouTube Music" && link.kind == "playlist" {
+			playlist = link.id
+		}
+		if !youTubeCollectionID.MatchString(playlist) {
+			v.Status = "This link has no attached YouTube Music playlist."
+			return m, nil
+		}
+		address := "https://music.youtube.com/playlist?list=" + playlist
+		if key.String() == "p" {
+			return m, func() tea.Msg { return openMusicLinkInBrowser(address) }
+		}
+		item, _ := parseMusicLink(address)
+		if err := writeStateJSON(filepath.Join(v.Dir, item.filename()), item, false); err != nil && !os.IsExist(err) {
+			v.Status = err.Error()
+		} else {
+			v.Status = "Playlist saved separately."
+			v.refresh()
+		}
+
 	case "esc":
 		v.Open = false
 	case "/":
@@ -438,6 +475,9 @@ func (m model) renderMusicLinks() string {
 				rows = append(rows, label)
 			}
 			rows = append(rows, links[v.Index].URL)
+			if links[v.Index].provider == "YouTube Music" && (links[v.Index].PlaylistID != "" || links[v.Index].kind == "playlist") {
+				footer = "p open playlist • P save playlist • " + footer
+			}
 		}
 	}
 	if v.Status != "" {

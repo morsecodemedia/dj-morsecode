@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
@@ -39,7 +40,7 @@ func offlineDiskUsage(dir string) (int64, error) {
 	}
 	var total int64
 	for _, file := range files {
-		if !file.Type().IsRegular() || !(strings.HasSuffix(file.Name(), ".audio") || strings.HasSuffix(file.Name(), ".audio.publisher.json")) {
+		if !file.Type().IsRegular() || !(strings.HasSuffix(file.Name(), ".audio") || strings.HasSuffix(file.Name(), ".audio.publisher.json") || strings.HasSuffix(file.Name(), ".audio.partial")) {
 			continue
 		}
 		info, err := file.Info()
@@ -61,6 +62,9 @@ func installEpisodeDownload(temp, path string, size int64, item source.MediaItem
 		if err != nil {
 			return err
 		}
+		if strings.HasSuffix(temp, ".audio.partial") {
+			usage -= size
+		}
 		if usage+size > podcastBudget() {
 			return fmt.Errorf("offline storage budget reached; review downloads to free space")
 		}
@@ -70,6 +74,9 @@ func installEpisodeDownload(temp, path string, size int64, item source.MediaItem
 		if err := os.Link(temp, path); err != nil {
 			_ = os.Remove(path + ".json")
 			return err
+		}
+		if strings.HasSuffix(temp, ".audio.partial") {
+			_ = os.Remove(temp)
 		}
 		return nil
 	})
@@ -121,15 +128,10 @@ func (m model) toggleEpisodeProtection(item source.MediaItem) model {
 
 func (m model) reviewOfflineCleanup() model {
 	v := &m.Podcasts
-	v.Cleanup = nil
-	for _, item := range v.OfflineItems {
-		if m.episodeState(item) == episodeFinished && !episodeProtected(item) && progressKey(item) != progressKey(m.SourceMedia) && progressKey(item) != progressKey(m.PendingMedia) {
-			v.Cleanup = append(v.Cleanup, item)
-		}
-	}
+	v.Cleanup = m.cleanupCandidates(v.OfflineItems, time.Now())
 	v.CleanupIndex = 0
 	if len(v.Cleanup) == 0 {
-		v.Status = "No finished, unprotected downloads to clean up."
+		v.Status = "No unprotected downloads match cleanup rules."
 	}
 	return m
 }
@@ -145,8 +147,12 @@ func (m model) updateOfflineCleanup(key string) model {
 		v.Cleanup = nil
 	case "y":
 		deleted := 0
+		eligible := make(map[string]bool)
+		for _, item := range m.cleanupCandidates(v.OfflineItems, time.Now()) {
+			eligible[progressKey(item)] = true
+		}
 		for _, item := range v.Cleanup {
-			if episodeProtected(item) || m.episodeState(item) != episodeFinished {
+			if !eligible[progressKey(item)] {
 				continue
 			}
 			path, _ := localPodcastEpisode(item)
@@ -158,7 +164,7 @@ func (m model) updateOfflineCleanup(key string) model {
 			}
 		}
 		v.OfflineItems, _ = downloadedEpisodes()
-		v.Status = fmt.Sprintf("Removed %d finished downloads.", deleted)
+		v.Status = fmt.Sprintf("Removed %d downloads.", deleted)
 		v.Cleanup = nil
 	}
 	return m
@@ -172,7 +178,7 @@ func (m model) renderOfflineCleanup() string {
 		_, n := localPodcastEpisode(item)
 		usage += n
 	}
-	rows := []string{fmt.Sprintf("%d finished episodes · %.1f MiB", len(v.Cleanup), float64(usage)/(1<<20))}
+	rows := []string{fmt.Sprintf("%d eligible episodes · %.1f MiB", len(v.Cleanup), float64(usage)/(1<<20))}
 	rows = append(rows, mediaRows(v.Cleanup, v.CleanupIndex, m.visibleListRows(footer, 1), false)...)
 	return ui.RenderWrappedControls("REVIEW OFFLINE CLEANUP", rows, m.Width, footer)
 }

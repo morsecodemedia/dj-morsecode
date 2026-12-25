@@ -31,12 +31,15 @@ type portablePosition struct {
 }
 
 type portableState struct {
-	StationCollections []stationCollection `json:",omitempty"`
-	MusicGroups        []musicLinkGroup    `json:",omitempty"`
-	SetRecaps          []setRecap          `json:",omitempty"`
-	NamedQueues        []namedQueue        `json:",omitempty"`
-	Moments            []mediaBookmark     `json:",omitempty"`
-	PersonalNotes      []portableNote      `json:",omitempty"`
+	ListeningProfiles  []listeningProfile    `json:",omitempty"`
+	FollowedShows      []followedRadioShow   `json:",omitempty"`
+	PodcastRules       []podcastSubscription `json:",omitempty"`
+	StationCollections []stationCollection   `json:",omitempty"`
+	MusicGroups        []musicLinkGroup      `json:",omitempty"`
+	SetRecaps          []setRecap            `json:",omitempty"`
+	NamedQueues        []namedQueue          `json:",omitempty"`
+	Moments            []mediaBookmark       `json:",omitempty"`
+	PersonalNotes      []portableNote        `json:",omitempty"`
 	Version            int
 	Favorites, Pinned  []string
 	Saved              []observation.SavedTrack
@@ -53,7 +56,7 @@ func stateFile(path string) (*os.File, error) {
 	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 }
 
-func exportState(path string) error {
+func exportState(path string, podcastRules ...bool) error {
 	favorites, err := radio.OpenUserFavorites()
 	if err != nil {
 		return err
@@ -126,6 +129,9 @@ func exportState(path string) error {
 	for _, event := range media {
 		addPosition(event.Item)
 	}
+	if err := exportPortablePreferences(&state, len(podcastRules) > 0 && podcastRules[0]); err != nil {
+		return err
+	}
 	file, err := stateFile(path)
 	if err != nil {
 		return err
@@ -148,6 +154,7 @@ func finishStateExport(file *os.File, err error) error {
 }
 
 func portableItem(item source.MediaItem) source.MediaItem {
+	item.QueueGroup = ""
 	if !item.Valid() {
 		return source.MediaItem{}
 	}
@@ -328,6 +335,11 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 	if err != nil {
 		return err
 	}
+	extras, err := reviewPortablePreferences(state, out)
+	if err != nil {
+		return err
+	}
+	recent = append(recent, extras...)
 	for index, track := range state.Saved {
 		state.Saved[index].Media = restore(track.Media)
 		state.Saved[index].Alternates = portableSavedCopies(track.Alternates, restore)
@@ -373,6 +385,9 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 	fmt.Fprintf(out, "Review %d favorites, %d pinned intents, %d bookmarks, %d additional queue items, %d saved positions, and %d new music links. %d unavailable or invalid items skipped.\n",
 		len(state.Favorites), len(state.Pinned), len(state.Saved), len(upcoming), positionCount, len(links), skipped)
 	if approved, err := confirmTransfer(input, out); err != nil || !approved {
+		return err
+	}
+	if err := saveRecovery("before portable restore"); err != nil {
 		return err
 	}
 	currentMapping, err := readRestoreMapping(mapFile)

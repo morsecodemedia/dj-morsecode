@@ -24,6 +24,7 @@ type djSetProgress struct {
 	Stages                  [3]int
 	Custom                  [3]djSetStage `json:",omitzero"`
 	Visits                  []setVisit
+	Mixed                   mixedSetStage `json:",omitzero"`
 }
 
 func (p djSetProgress) valid() bool {
@@ -60,7 +61,7 @@ func readDJSetProgress(path string) (djSetProgress, error) {
 		return djSetProgress{}, err
 	}
 	defer file.Close()
-	data, err := remote.ReadLimit(file, 64<<10)
+	data, err := remote.ReadLimit(file, 4<<20)
 	if err != nil {
 		return djSetProgress{}, err
 	}
@@ -110,6 +111,11 @@ func (m model) currentDJSetProgress(now time.Time) djSetProgress {
 		id = m.SavedDJSetProgress.StationID
 	}
 	progress := djSetProgress{VibeID: set.Intent.ID, Name: set.Name, StationID: id, Duration: duration, Elapsed: elapsed, Phase: set.Phase, Visits: slices.Clone(set.Visits), Custom: set.Custom}
+	progress.Mixed = m.MixedStage
+	progress.Mixed.Remaining = slices.Clone(m.MixedStage.Remaining)
+	if progress.Mixed.Active && m.LastPlayback.Valid && m.LastPlayback.RootID == m.PlayingEntryID && m.PlayingEntryID != 0 {
+		progress.Mixed.Position = m.LastPlayback.Position
+	}
 	for i := range progress.Stages {
 		progress.Stages[i] = set.target(i)
 	}
@@ -150,6 +156,7 @@ func (m model) clearDJSetProgress() model {
 func (m model) cancelActiveDJSet() model {
 	if m.DJSet.active() {
 		m = m.finishSetRecap(false).clearDJSetProgress()
+		m.MixedStage = mixedSetStage{}
 		m.DJSet = djSet{}
 	}
 	return m
@@ -172,6 +179,10 @@ func (m model) resumeDJSetProgress(now time.Time, saved djSetProgress) model {
 	}
 	m.DJSet = set
 	m.FailedStationIDs = nil
+	if set.Custom[set.Phase].QueueKind != "" {
+		next, _ := m.resumeMixedStage(set, saved, now)
+		return next
+	}
 	preferred, ok := radio.Find(saved.StationID)
 	var outcomes []observation.StationObservation
 	if m.ObservationHistory != nil {

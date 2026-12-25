@@ -153,7 +153,7 @@ func (m model) updateSavedMoments(key tea.KeyMsg) model {
 		}
 		moment := items[v.Index]
 		m.MediaBookmarks.Status = ""
-		next := m.playMediaBookmark(moment.Item, moment.Position)
+		next := m.playMediaBookmarkRange(moment.Item, moment)
 		if next.MediaBookmarks.Status != "" {
 			next.SavedMoments.Status = next.MediaBookmarks.Status
 		} else {

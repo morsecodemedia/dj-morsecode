@@ -23,13 +23,18 @@ type TranscriptLink struct {
 }
 
 type MediaItem struct {
-	Kind MediaKind
+	Kind       MediaKind
+	QueueGroup string `json:",omitempty"`
 
 	Ref ItemRef
 
 	Artist               string
 	Title                string
 	Album                string                                  `json:",omitempty"`
+	Genre                string                                  `json:",omitempty"`
+	ISRC                 string                                  `json:",omitempty"`
+	RecordingID          string                                  `json:",omitempty"`
+	Duration             time.Duration                           `json:",omitempty"`
 	AlbumArtist          string                                  `json:",omitempty"`
 	DiscNumber           int                                     `json:",omitempty"`
 	PublishedAt          time.Time                               `json:",omitzero"`

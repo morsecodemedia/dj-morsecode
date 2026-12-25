@@ -20,19 +20,31 @@ func ReadTags(ctx context.Context, item *source.MediaItem) bool {
 	timeout, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	data, err := exec.CommandContext(timeout, probe, "-v", "error", "-show_entries",
-		"format_tags=artist,album_artist,album,title,disc,track", "-of", "json", item.Ref.URI).Output()
+		"format=duration:format_tags=artist,album_artist,album,title,disc,track,genre,isrc,musicbrainz_trackid", "-of", "json", item.Ref.URI).Output()
 	if err != nil {
 		return false
 	}
 	var result struct {
-		Format struct{ Tags map[string]string }
+		Format struct {
+			Tags     map[string]string
+			Duration string
+		}
 	}
 	if json.Unmarshal(data, &result) != nil {
 		return false
 	}
+	if seconds, err := strconv.ParseFloat(result.Format.Duration, 64); err == nil && seconds > 0 && seconds < 1e8 {
+		item.Duration = time.Duration(seconds * float64(time.Second))
+	}
 	for key, value := range result.Format.Tags {
 		value = strings.TrimSpace(value)
 		switch strings.ToLower(key) {
+		case "genre":
+			item.Genre = value
+		case "isrc":
+			item.ISRC = value
+		case "musicbrainz_trackid":
+			item.RecordingID = value
 		case "artist":
 			item.Artist = value
 		case "title":

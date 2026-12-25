@@ -12,7 +12,7 @@ import (
 )
 
 func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd) {
-	if !m.hasLocalMusic() && m.Navidrome == nil && m.Jellyfin == nil {
+	if !m.hasLocalMusic() && !m.hasRemoteLibrary(source.KindNavidrome) && !m.hasRemoteLibrary(source.KindJellyfin) {
 		m.PlaybackStatus = "Configure local music, Navidrome, or Jellyfin to find playable copies."
 		return m, nil
 	}
@@ -22,7 +22,7 @@ func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd)
 	}
 	request := m.LibraryPicker.Request + 1
 	m.LibraryPicker = libraryPicker{Open: true, Matches: true, MatchedTrack: track, Request: request, CancelScan: cancel, Status: "Finding playable copies…"}
-	remote, jellyfin := m.Navidrome, m.Jellyfin
+	remote, jellyfin := m.remoteSearch(source.KindNavidrome), m.remoteSearch(source.KindJellyfin)
 	return m, func() tea.Msg {
 		var found []source.MediaItem
 		if m.hasLocalMusic() {
@@ -32,14 +32,14 @@ func (m model) findSavedMedia(track observation.SavedTrack) (tea.Model, tea.Cmd)
 			}
 		}
 		var lookupErr error
-		if remote != nil {
+		if len(remote.Clients) > 0 {
 			remoteCtx, stop := context.WithTimeout(ctx, 8*time.Second)
 			items, err := remote.Search(remoteCtx, track.Artist+" "+track.Title)
 			stop()
 			lookupErr = err
 			found = append(found, items...)
 		}
-		if jellyfin != nil {
+		if len(jellyfin.Clients) > 0 {
 			remoteCtx, stop := context.WithTimeout(ctx, 8*time.Second)
 			items, err := jellyfin.Search(remoteCtx, track.Title)
 			stop()

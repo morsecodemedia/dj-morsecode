@@ -130,6 +130,12 @@ func (m model) renderQueuePreflight() string {
 	if v.Review {
 		footer = "s apply reviewed repairs • esc edit"
 	}
+	if m.Height > 0 && m.Height <= 9 {
+		footer = "a copies • d skip • ↵ review • esc"
+		if v.Review {
+			footer = "s apply • esc edit"
+		}
+	}
 	rows := []string{fmt.Sprintf("%d unavailable queue items", len(v.Issues))}
 	count := m.visibleListRows(footer, 1)
 	start := min(max(0, v.Index-count/2), max(0, len(v.Issues)-count))

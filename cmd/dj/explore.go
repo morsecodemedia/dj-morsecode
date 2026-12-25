@@ -9,7 +9,7 @@ import (
 )
 
 func (m model) automaticExclusions() []string {
-	return append(slices.Clone(m.FailedStationIDs), m.HiddenStations.IDs()...)
+	return slices.Concat(m.FailedStationIDs, m.HiddenStations.IDs(), m.programmingExclusions())
 }
 
 func (m model) adjacentVisibleStation(id string, step func(string) (*radio.Station, bool)) (*radio.Station, bool) {

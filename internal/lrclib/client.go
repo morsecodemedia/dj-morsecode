@@ -104,7 +104,7 @@ func NewClient() *Client {
 
 	return &Client{
 		BaseURL:    baseURL,
-		HTTPClient: http.DefaultClient,
+		HTTPClient: remote.WithBudget(http.DefaultClient, "lrclib"),
 	}
 
 }

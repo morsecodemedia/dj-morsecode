@@ -612,3 +612,6 @@ Future directions live in [ROADMAP.md](ROADMAP.md).
 ## License
 
 DJ MorseCode is available under the [MIT License](LICENSE).
+
+
+For a guided start, run `dj setup`. The manual covers configuration, recovery snapshots, scheduled DJ Sets, local and remote libraries, and catalog maintenance. [User manual](docs/USER-MANUAL.md)

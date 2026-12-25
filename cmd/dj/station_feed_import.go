@@ -296,6 +296,9 @@ func (m model) renderStationFeedImport() string {
 func (m model) updateStationFeedRefresh(key string) model {
 	v := &m.FeedImport
 	plan := v.RefreshPlan
+	if plan.External {
+		m.CatalogConflicts = plan.Conflicts
+	}
 	if (v.ConfirmRemovals && key != "y") || (!v.ConfirmRemovals && key == "y") {
 		return m
 	}
@@ -347,6 +350,10 @@ func (m model) updateStationFeedRefresh(key string) model {
 		}
 		v.ConfirmRemovals = false
 		if len(selected)+len(removals) > 0 {
+			if err := saveRecovery("before station refresh"); err != nil {
+				v.Status = err.Error()
+				return m
+			}
 			if err := plan.Catalog.RefreshFeed(plan.Origin, selected, removals); err != nil {
 				v.Status = err.Error()
 				return m

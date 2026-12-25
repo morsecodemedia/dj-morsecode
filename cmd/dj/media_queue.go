@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -170,6 +171,13 @@ func (m model) queueMediaGroup(items []source.MediaItem, next bool) model {
 			return m
 		}
 	}
+	if len(items) > 1 {
+		group := rand.Text()
+		items = slices.Clone(items)
+		for i := range items {
+			items[i].QueueGroup = group
+		}
+	}
 	queue := append(slices.Clone(m.MediaQueue), items...)
 	if next {
 		queue = append(slices.Clone(items), m.MediaQueue...)
@@ -267,9 +275,18 @@ func (m model) updateMediaQueue(key string) model {
 	case "down", "j":
 		m.MediaQueueIndex = min(index+1, max(0, len(m.MediaQueue)-1))
 	case "d":
-		if len(m.MediaQueue) > 0 && m.replaceMediaQueue(slices.Delete(slices.Clone(m.MediaQueue), index, index+1)) {
-			m.MediaQueueIndex = min(index, max(0, len(m.MediaQueue)-1))
+		if len(m.MediaQueue) > 0 {
+			before := slices.Clone(m.MediaQueue)
+			if m.replaceMediaQueue(slices.Delete(slices.Clone(before), index, index+1)) {
+				m.QueueUndo = queueRemovalUndo{before, slices.Clone(m.MediaQueue), time.Now().Add(undoWindow)}
+				m.MediaQueueIndex = min(index, max(0, len(m.MediaQueue)-1))
+				m.PlaybackStatus = "Removed from queue. Press u to undo."
+			}
 		}
+	case "u":
+		return m.undoQueueRemoval()
+	case "{", "}", "D":
+		return m.editQueueGroup(index, key)
 	case "[", "]":
 		target := index - 1
 		if key == "]" {
@@ -305,9 +322,9 @@ func (m model) renderMediaQueue() string {
 	var rows []string
 	footer := "enter play • [/] reorder • d remove • tab skipped • esc back"
 	if m.Height <= 0 || m.Height > 9 {
-		footer = "s save • b named queues • g smart queues • x preflight • l relink • " + footer
+		footer = "s save • b named • g smart • x preflight • l relink • {/} move group • D remove group • " + footer
 	} else {
-		footer = "b named • s save • " + footer
+		footer = "↵ play • [/] move • d remove • u undo • x check • tab skip • esc back"
 	}
 	current := m.SourceMedia
 	if m.PendingMedia.Valid() {
@@ -383,6 +400,13 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 		m = m.notePlaybackIncident(time.Now(), incidentConfirm, m.PendingSince)
 	}
 	m = m.clearLoadedPlayback()
+	if m.MixedStage.Active && !fromQueue && m.SleepTimer.RootID != end.RootID && (end.Reason == "eof" || end.Reason == "error") {
+		if end.Reason == "eof" && (end.Played || !pending) {
+			m = m.storeMediaPosition(item, 0)
+		}
+		next, _ := m.playNextMixedStageItem(time.Now())
+		return next, true
+	}
 	if bookmark != nil && (end.Reason == "error" || end.Reason == "eof" && pending && !end.Played) {
 		return m.offerSavedAlternates(bookmark), true
 	}
@@ -499,4 +523,54 @@ func (m model) renderSkippedQueue() string {
 		rows = append(rows, m.PlaybackStatus)
 	}
 	return ui.RenderWrappedControls("SKIPPED MEDIA", rows, m.Width, footer)
+}
+
+func queueGroupBounds(items []source.MediaItem, index int) (int, int) {
+	start, end := index, index+1
+	group := items[index].QueueGroup
+	if group == "" {
+		return start, end
+	}
+	for start > 0 && items[start-1].QueueGroup == group {
+		start--
+	}
+	for end < len(items) && items[end].QueueGroup == group {
+		end++
+	}
+	return start, end
+}
+
+func (m model) editQueueGroup(index int, key string) model {
+	if len(m.MediaQueue) == 0 {
+		return m
+	}
+	before := slices.Clone(m.MediaQueue)
+	start, end := queueGroupBounds(before, index)
+	switch key {
+	case "D":
+		if m.replaceMediaQueue(slices.Delete(slices.Clone(before), start, end)) {
+			m.MediaQueueIndex = min(start, max(0, len(m.MediaQueue)-1))
+			m.QueueUndo = queueRemovalUndo{before, slices.Clone(m.MediaQueue), time.Now().Add(undoWindow)}
+			m.PlaybackStatus = "Queue group removed. Press u to undo."
+		}
+	case "{":
+		if start == 0 {
+			return m
+		}
+		target, _ := queueGroupBounds(before, start-1)
+		next := slices.Concat(before[:target], before[start:end], before[target:start], before[end:])
+		if m.replaceMediaQueue(next) {
+			m.MediaQueueIndex = target
+		}
+	case "}":
+		if end == len(before) {
+			return m
+		}
+		_, target := queueGroupBounds(before, end)
+		next := slices.Concat(before[:start], before[end:target], before[start:end], before[target:])
+		if m.replaceMediaQueue(next) {
+			m.MediaQueueIndex = start + target - end
+		}
+	}
+	return m
 }

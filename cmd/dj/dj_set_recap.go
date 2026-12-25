@@ -127,6 +127,22 @@ func (m model) updateSetRecaps(key string) model {
 		v.Visit = max(0, v.Visit-1)
 	case "down", "j":
 		v.Visit = min(v.Visit+1, max(0, len(v.Recaps[v.Index].Visits)-1))
+	case "c":
+		m = openCollectionFromRecap(m, v.Recaps[v.Index])
+	case "v":
+		recap := v.Recaps[v.Index]
+		var matching int
+		for _, other := range v.Recaps {
+			if other.Name == recap.Name && !other.FinishedAt.Equal(recap.FinishedAt) {
+				matching++
+				if matching == 1 {
+					v.Status = fmt.Sprintf("This run %d visits · %s run %d visits", len(recap.Visits), other.FinishedAt.Local().Format("Jan 2"), len(other.Visits))
+				}
+			}
+		}
+		if matching == 0 {
+			v.Status = "No other runs for this set."
+		}
 	case "enter":
 		visits := v.Recaps[v.Index].Visits
 		if v.Visit >= len(visits) {
@@ -148,7 +164,7 @@ func (m model) updateSetRecaps(key string) model {
 
 func (m model) renderSetRecaps() string {
 	v := m.DJSetRecaps
-	const footer = "←/→ choose set • ↑/↓ station • enter retune • esc back"
+	const footer = "←/→ choose set • ↑/↓ station • ↵ retune • v compare • c collection • esc"
 	rows := []string{"No DJ Set recaps yet."}
 	if len(v.Recaps) > 0 {
 		recap := v.Recaps[v.Index]
@@ -175,4 +191,24 @@ func (m model) renderSetRecaps() string {
 		rows = append(rows, v.Status)
 	}
 	return ui.RenderWrappedControls("DJ SET RECAPS", rows, m.Width, footer)
+}
+
+func openCollectionFromRecap(m model, recap setRecap) model {
+	var ids []string
+	for _, visit := range recap.Visits {
+		if station, ok := radio.Find(visit.StationID); ok && !slices.Contains(ids, station.ID) {
+			ids = append(ids, station.ID)
+		}
+	}
+	if len(ids) == 0 {
+		m.DJSetRecaps.Status = "No recap stations are available."
+		return m
+	}
+	m = m.openStationCollections()
+	m.DJSetRecaps.Open = false
+	v := &m.StationCollections
+	v.Editing = true
+	v.Draft = stationCollection{Name: cleanStationName(recap.Name + " · " + recap.FinishedAt.Local().Format("Jan 2 15-04")), IDs: ids}
+	v.Status = "Review stations from the recap before saving."
+	return m
 }

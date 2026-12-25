@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -33,10 +34,8 @@ func NewClient(
 ) *Client {
 
 	return &Client{
-		baseURL: defaultBaseURL,
-		httpClient: &http.Client{
-			Timeout: 10 * time.Second,
-		},
+		baseURL:         defaultBaseURL,
+		httpClient:      remote.WithBudget(&http.Client{Timeout: 10 * time.Second}, "musicbrainz"),
 		userAgent:       userAgent,
 		requestInterval: minimumRequestInterval,
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"net/http"
 	"net/url"
 )
@@ -38,7 +39,7 @@ func NewClient(
 	return &Client{
 		apiKey:     apiKey,
 		baseURL:    defaultBaseURL,
-		httpClient: http.DefaultClient,
+		httpClient: remote.WithBudget(http.DefaultClient, "lastfm"),
 	}
 
 }

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -20,12 +19,14 @@ type radioProgram struct {
 	Title, Description string
 	ShowID             string
 	Start, End         time.Time
+	Cancelled          bool
 }
 
 type stationSchedule struct {
 	TimeZone  string
 	Publisher string
 	UpdatedAt time.Time
+	CachedAt  time.Time `json:"-"`
 	Programs  []radioProgram
 }
 
@@ -46,13 +47,13 @@ type scheduleResult struct {
 	Err      error
 }
 
-func fetchStationSchedule(ctx context.Context, address string, week ...bool) (stationSchedule, error) {
+func fetchPublisherSchedule(ctx context.Context, address string, week ...bool) (stationSchedule, error) {
 	url, err := remote.URL(address, nil)
 	if err != nil {
 		return stationSchedule{}, err
 	}
-	if isKEXPURL(address) && strings.TrimSuffix(url.Path, "/") == "/schedule" {
-		return readKEXPSchedule(ctx, time.Now(), week...)
+	if provider := scheduleAdapter(address); provider != nil {
+		return provider.read(ctx, time.Now(), week...)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url.String(), nil)
 	if err != nil {
@@ -83,7 +84,7 @@ func normalizeStationSchedule(schedule stationSchedule) (stationSchedule, error)
 	if _, err := time.LoadLocation(schedule.TimeZone); err != nil || schedule.TimeZone == "" {
 		return stationSchedule{}, errors.New("Schedule needs an IANA time zone.")
 	}
-	schedule.Programs = slices.DeleteFunc(schedule.Programs, func(p radioProgram) bool { return ui.PlainLine(p.Title) == "" || !p.Start.Before(p.End) })
+	schedule.Programs = slices.DeleteFunc(schedule.Programs, func(p radioProgram) bool { return p.Cancelled || ui.PlainLine(p.Title) == "" || !p.Start.Before(p.End) })
 	slices.SortStableFunc(schedule.Programs, func(a, b radioProgram) int { return a.Start.Compare(b.Start) })
 	return schedule, nil
 }
@@ -132,6 +133,9 @@ func (m model) updateShowGuideResult(msg scheduleResult) model {
 	v.Cancel = nil
 	v.CheckedAt = time.Now()
 	v.Schedule, v.Status = msg.Schedule, ""
+	if !msg.Schedule.CachedAt.IsZero() {
+		v.Status = "Cached schedule · last checked " + msg.Schedule.CachedAt.Local().Format("Jan 2 15:04")
+	}
 	if i := slices.IndexFunc(msg.Schedule.Programs, func(p radioProgram) bool { return p.End.After(v.CheckedAt) }); i >= 0 {
 		v.Program = i
 	} else if len(msg.Schedule.Programs) > 0 {
@@ -194,7 +198,11 @@ func (m model) updateShowGuide(key string) (tea.Model, tea.Cmd) {
 
 func (m model) renderShowGuide() string {
 	v := m.ShowGuide
-	const footer = "↑/↓ station • ←/→ show • f follow • b followed • enter tune • r refresh • esc back"
+	footer := "↑/↓ station • ←/→ show • f follow • b followed • enter tune • r refresh • esc back"
+	compact := m.Height > 0 && m.Height <= 9
+	if compact {
+		footer = "↑↓ station ←→ show • f follow • b list • ↵ tune • r refresh • esc"
+	}
 	if len(v.Stations) == 0 {
 		return ui.RenderWrappedControls("RADIO SHOW GUIDE", []string{"No stations have a configured publisher schedule."}, m.Width, footer)
 	}
@@ -211,10 +219,12 @@ func (m model) renderShowGuide() string {
 		if !v.CheckedAt.IsZero() {
 			freshness += " · checked " + v.CheckedAt.In(loc).Format("15:04 MST")
 		}
-		if v.Schedule.Publisher != "" {
+		if v.Schedule.Publisher != "" && !compact {
 			rows = append(rows, v.Schedule.Publisher)
 		}
-		rows = append(rows, v.Schedule.TimeZone+" · "+freshness)
+		if !compact {
+			rows = append(rows, v.Schedule.TimeZone+" · "+freshness)
+		}
 		current, next := "No listing", "No listing"
 		for _, p := range v.Schedule.Programs {
 			if now.Before(p.Start) {
@@ -225,7 +235,9 @@ func (m model) renderShowGuide() string {
 				current = ui.PlainLine(p.Title)
 			}
 		}
-		rows = append(rows, "Now  "+current, "Up next  "+next)
+		if !compact {
+			rows = append(rows, "Now  "+current, "Up next  "+next)
+		}
 		if len(v.Schedule.Programs) > 0 {
 			p := v.Schedule.Programs[v.Program]
 			rows = append(rows, "▶ "+p.Start.In(loc).Format("Mon 15:04")+"  "+ui.PlainLine(p.Title))

@@ -12,12 +12,17 @@ type ContextTag struct {
 }
 
 type TrackContext struct {
-	Release ReleaseContext
-	Artist  ArtistContext
-	Genres  []string
-	Tags    []ContextTag
-	Notes   []TrackNote
-	Credits []RecordingCredit
+	Release     ReleaseContext
+	Artist      ArtistContext
+	Genres      []string
+	Tags        []ContextTag
+	Notes       []TrackNote
+	Credits     []RecordingCredit
+	Connections []RecordingConnection
+}
+
+type RecordingConnection struct {
+	Name, Artist, Relation, URL, Provider string
 }
 
 type RecordingCredit struct {
@@ -111,6 +116,9 @@ func MergeTrackContext(
 	}
 	if len(incoming.Credits) > 0 {
 		current.Credits = slices.Clone(incoming.Credits)
+	}
+	if len(incoming.Connections) > 0 {
+		current.Connections = slices.Clone(incoming.Connections)
 	}
 	if len(incoming.Notes) > 0 {
 		notes := slices.Clone(current.Notes)

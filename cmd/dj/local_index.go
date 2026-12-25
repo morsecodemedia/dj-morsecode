@@ -10,7 +10,10 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
+const localIndexVersion = 2
+
 type cachedLocalTrack struct {
+	Version  int
 	Item     source.MediaItem
 	Size     int64
 	Modified int64
@@ -48,12 +51,12 @@ func indexLocalTracks(ctx context.Context, items []source.MediaItem, cached map[
 		}
 		modified := info.ModTime().UnixNano()
 		entry, ok := cached[item.Ref.URI]
-		if ok && entry.Item.Ref.Source == item.Ref.Source && entry.Size == info.Size() && entry.Modified == modified {
+		if ok && entry.Item.Ref.Source == item.Ref.Source && entry.Size == info.Size() && entry.Modified == modified && entry.Version == localIndexVersion {
 			items[i] = entry.Item
-		} else if !library.ReadTags(ctx, &items[i]) {
-			continue
+		} else {
+			library.ReadTags(ctx, &items[i])
 		}
-		next[item.Ref.URI] = cachedLocalTrack{Item: items[i], Size: info.Size(), Modified: modified}
+		next[item.Ref.URI] = cachedLocalTrack{Version: localIndexVersion, Item: items[i], Size: info.Size(), Modified: modified}
 	}
 	if path := localIndexPath(); path != "" && ctx.Err() == nil {
 		_ = saveStateJSON(path, next)

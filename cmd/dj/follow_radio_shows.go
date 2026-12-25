@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,7 @@ import (
 
 type followedRadioShow struct {
 	StationID, ShowID, Title string
+	ReminderMinutes          int `json:",omitempty"`
 }
 
 type followedRadioShowView struct {
@@ -155,6 +157,9 @@ func (m model) receiveFollowedRadioShow(msg followedRadioScheduleMsg) model {
 	if index >= 0 {
 		v.Next = msg.Schedule.Programs[index]
 		v.Status = "Next airing · " + v.Next.Start.In(loc).Format("Mon Jan 2 15:04 MST")
+		if !msg.Schedule.CachedAt.IsZero() {
+			v.Status += " · cached"
+		}
 	}
 	if onAir {
 		if index >= 0 {
@@ -181,6 +186,10 @@ func (m model) updateFollowedRadioShows(key string) (tea.Model, tea.Cmd) {
 	}
 	i := v.Index
 	switch key {
+	case "c":
+		return m.openShowCalendar()
+	case "n":
+		return m.cycleShowReminder(), nil
 	case "r":
 		return m.refreshFollowedRadioShow()
 	case "up", "k":
@@ -217,7 +226,7 @@ func (m model) updateFollowedRadioShows(key string) (tea.Model, tea.Cmd) {
 
 func (m model) renderFollowedRadioShows() string {
 	v := m.FollowedRadioShows
-	const footer = "↑/↓ show • enter tune station • r refresh • esc back"
+	const footer = "↑/↓ show • ↵ tune • c calendar • n reminder • r refresh • esc"
 	var rows []string
 	if len(v.Items) == 0 {
 		rows = append(rows, "Follow programs with f in the Radio Show Guide.")
@@ -226,6 +235,9 @@ func (m model) renderFollowedRadioShows() string {
 	start := min(max(0, v.Index-count/2), max(0, len(v.Items)-count))
 	for i, item := range v.Items[start:min(start+count, len(v.Items))] {
 		row := item.Title
+		if item.ReminderMinutes > 0 {
+			row += fmt.Sprintf(" · %dm reminder", item.ReminderMinutes)
+		}
 		if station, ok := radio.Find(item.StationID); ok {
 			row += " · " + station.Name
 		}
@@ -238,4 +250,37 @@ func (m model) renderFollowedRadioShows() string {
 		rows = append(rows, v.Status)
 	}
 	return ui.RenderWrappedControls("FOLLOWED RADIO SHOWS", rows, m.Width, footer)
+}
+
+func (m model) cycleShowReminder() model {
+	v := &m.FollowedRadioShows
+	selected := v.Items[v.Index]
+	path, err := followedRadioPath()
+	if err == nil {
+		err = withStateLock(path, func() error {
+			items, err := readFollowedRadioShows()
+			if err != nil {
+				return err
+			}
+			index := slices.IndexFunc(items, func(old followedRadioShow) bool {
+				return old.StationID == selected.StationID && showMatches(old, radioProgram{ShowID: selected.ShowID, Title: selected.Title})
+			})
+			if index < 0 {
+				return errStateChanged
+			}
+			options := []int{0, 5, 15, 30}
+			items[index].ReminderMinutes = options[(slices.Index(options, items[index].ReminderMinutes)+1)%len(options)]
+			if err := saveStateJSON(path, items); err != nil {
+				return err
+			}
+			v.Items, v.Index = items, index
+			v.Status = "Reminder updated."
+			return nil
+		})
+	}
+	if err != nil {
+		v.Status = err.Error()
+	}
+	m.ShowCalendar.LastFetch = time.Time{}
+	return m
 }

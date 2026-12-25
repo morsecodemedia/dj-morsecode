@@ -4,6 +4,11 @@ import "github.com/morsecodemedia/dj-morsecode/internal/metadata"
 
 // Each key identifies the studio recording discussed by the linked episode.
 var djStories = map[string]metadata.TrackNote{
+	"d4e0a590-e461-499a-8f62-b595b6c65ada": {
+		Text:   "Peter Buck brought the mandolin to the writing sessions. Peter Holsapple joined when the band recorded the track.",
+		Source: "Peter Buck interview, Salon",
+		URL:    "https://www.salon.com/2016/12/17/peter-buck-chimes-looking-back-at-r-e-ms-out-of-time-and-losing-our-religion/",
+	},
 	"15e883d4-a77c-4bc8-aa2b-42209946b42e": { // Peggy Lee — Fever (1958)
 		Text:   "Peggy Lee wrote extra verses for her sparse take on Little Willie John’s hit.",
 		Source: "Peggy Lee interview",

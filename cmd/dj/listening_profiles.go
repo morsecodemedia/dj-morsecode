@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
@@ -21,6 +22,8 @@ type listeningProfile struct {
 }
 
 type listeningProfilesView struct {
+	Undo          *listeningProfile
+	UndoUntil     time.Time
 	Open, Naming  bool
 	Index         int
 	Items         []listeningProfile
@@ -81,7 +84,8 @@ func (m model) updateListeningProfiles(key tea.KeyMsg) model {
 				v.Status = err.Error()
 				return m
 			}
-			v.Items, v.Index, v.Naming, v.Status = items, len(items)-1, false, "Profile saved."
+			v.Items, v.Index, v.Naming, v.Status = items, len(items)-1, false, "Profile saved. Press u to undo."
+			v.Undo, v.UndoUntil = &items[len(items)-1], time.Now().Add(undoWindow)
 		default:
 			v.Input = editLine(v.Input, key)
 		}
@@ -90,6 +94,8 @@ func (m model) updateListeningProfiles(key tea.KeyMsg) model {
 	switch key.String() {
 	case "esc":
 		v.Open = false
+	case "u":
+		return m.undoListeningProfile()
 	case "a":
 		v.Naming, v.Input = true, ""
 	case "up", "k":
@@ -100,22 +106,26 @@ func (m model) updateListeningProfiles(key tea.KeyMsg) model {
 		if len(v.Items) == 0 {
 			return m
 		}
-		item := v.Items[v.Index]
-		if item.Variety.Bias < 0 || item.Variety.Bias >= len(varietyBiases) || item.Variety.Recent < 0 || item.Variety.Recent > 20 ||
-			!slices.Contains(spokenSpeeds, item.Speed) || slices.ContainsFunc(item.Level[:], func(x int) bool { return x < 0 || x >= len(audioLevelStrengths) }) {
-			v.Status = "Profile contains invalid playback settings."
-			return m
-		}
-		if m.ProfileBaseline == nil {
-			baseline := m.currentProfileSettings()
-			m.ProfileBaseline = &baseline
-		}
-		m.HomeLayout, m.StationVariety, m.AudioLeveling, m.SpokenSpeed = item.Home, item.Variety, item.Level, item.Speed
-		m.HomeIndex = 0
-		m = m.applyMediaSpeed(m.SourceMedia).applyAudioLeveling(m.SourceMedia, m.CurrentStationID != "")
-		m.PlaybackStatus = "Using " + item.Name + " for this launch."
-		m.ListeningProfiles.Open = false
+		return m.applyListeningProfile(v.Items[v.Index])
 	}
+	return m
+}
+
+func (m model) applyListeningProfile(item listeningProfile) model {
+	if item.Variety.Bias < 0 || item.Variety.Bias >= len(varietyBiases) || item.Variety.Recent < 0 || item.Variety.Recent > 20 ||
+		!slices.Contains(spokenSpeeds, item.Speed) || slices.ContainsFunc(item.Level[:], func(x int) bool { return x < 0 || x >= len(audioLevelStrengths) }) {
+		m.ListeningProfiles.Status = "Profile contains invalid playback settings."
+		return m
+	}
+	if m.ProfileBaseline == nil {
+		baseline := m.currentProfileSettings()
+		m.ProfileBaseline = &baseline
+	}
+	m.HomeLayout, m.StationVariety, m.AudioLeveling, m.SpokenSpeed = item.Home, item.Variety, item.Level, item.Speed
+	m.HomeIndex = 0
+	m = m.applyMediaSpeed(m.SourceMedia).applyAudioLeveling(m.SourceMedia, m.CurrentStationID != "")
+	m.PlaybackStatus = "Using " + item.Name + " for this launch."
+	m.ListeningProfiles.Open = false
 	return m
 }
 

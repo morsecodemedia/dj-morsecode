@@ -20,9 +20,9 @@ func (m model) applyControlAction(
 		return m.checkpointMedia(m.LastPlayback, time.Now(), true), tea.Quit
 
 	case controls.ActionSeekBack:
-		return m.seekMedia(-15 * time.Second), nil
+		return m.seekMedia(m.spokenSeek(-15 * time.Second)), nil
 	case controls.ActionSeekForward:
-		return m.seekMedia(30 * time.Second), nil
+		return m.seekMedia(m.spokenSeek(30 * time.Second)), nil
 	case controls.ActionCancel:
 
 		if m.CommandMode ==
@@ -396,6 +396,7 @@ func (m model) applyControlAction(
 		return next, nil
 
 	case controls.ActionStopPlayback:
+		m.ProgrammingControls = programmingControls{}
 		m = m.leaveCommandMode().clearRadioInterlude()
 		if err := m.Player.Stop(); err != nil {
 			m.PlaybackStatus = err.Error()

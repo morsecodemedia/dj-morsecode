@@ -44,10 +44,7 @@ func (m model) spokenSpeed() float64 {
 }
 
 func (m model) applyMediaSpeed(item source.MediaItem) model {
-	target := 1.0
-	if isSpokenWord(item) {
-		target = m.spokenSpeed()
-	}
+	target := m.preferredSpokenSpeed(item)
 	current := m.AppliedSpeed
 	if current == 0 {
 		current = 1
@@ -65,6 +62,10 @@ func (m model) applyMediaSpeed(item source.MediaItem) model {
 
 func (m model) cycleSpokenSpeed() model {
 	if !isSpokenWord(m.SourceMedia) {
+		return m
+	}
+	if slices.Contains(spokenSpeeds, m.SpokenItemPreference.Speed) {
+		m.PlaybackStatus = "Playback speed comes from spoken-preferences.json for this item."
 		return m
 	}
 	index := slices.Index(spokenSpeeds, m.spokenSpeed())

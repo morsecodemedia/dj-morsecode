@@ -80,12 +80,14 @@ func (m model) openAudiobookParts(item source.MediaItem) model {
 	return m
 }
 
+const completedBookCheckpoint = "\x00completed"
+
 func (m model) persistBookPart(book audiobookParts) model {
 	path, err := bookProgressPath()
 	if err != nil {
 		return m
 	}
-	next := ""
+	next := completedBookCheckpoint
 	if book.Index < len(book.Items) {
 		next = book.Items[book.Index].Ref.ID
 	}
@@ -100,11 +102,7 @@ func (m model) persistBookPart(book audiobookParts) model {
 		if markers[book.Key] != book.Checkpoint {
 			return errStateChanged
 		}
-		if next == "" {
-			delete(markers, book.Key)
-		} else {
-			markers[book.Key] = next
-		}
+		markers[book.Key] = next
 		return saveStateJSON(path, markers)
 	})
 	if err != nil {

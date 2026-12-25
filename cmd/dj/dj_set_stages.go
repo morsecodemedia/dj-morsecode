@@ -14,6 +14,7 @@ type djSetStage struct {
 	Minutes              int
 	MinEnergy, MaxEnergy int
 	Collection           string
+	Queue, QueueKind     string `json:",omitempty"`
 }
 
 type djStageEditor struct {
@@ -26,6 +27,9 @@ func validSetStages(stages [3]djSetStage) bool {
 	for _, stage := range stages {
 		if stage == (djSetStage{}) {
 			continue
+		}
+		if stage.QueueKind != "" && (stage.QueueKind != "queue" && stage.QueueKind != "smart" || !validQueueName(stage.Queue)) {
+			return false
 		}
 		if stage.Minutes < 1 || stage.Minutes > 120 || stage.MinEnergy < 1 || stage.MaxEnergy > 5 || stage.MinEnergy > stage.MaxEnergy {
 			return false

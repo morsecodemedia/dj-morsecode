@@ -108,6 +108,10 @@ func (v djNoteLibrary) filtered() []djNoteEntry {
 		}
 	}
 
+	if v.Edition == 4 {
+		items = []djNoteEntry{{"d4e0a590-e461-499a-8f62-b595b6c65ada", "R.E.M.", "Losing My Religion", djStories["d4e0a590-e461-499a-8f62-b595b6c65ada"], false}}
+	}
+
 	for _, entry := range items {
 		if matchesDiscovery(v.Query, entry.label(), entry.Note.Text, entry.Note.Source, entry.ID) {
 			results = append(results, entry)
@@ -130,7 +134,7 @@ func (m model) updateDJNoteLibrary(key tea.KeyMsg) model {
 		return m
 	}
 	if key.String() == "tab" && !v.Detail && !v.ConfirmDelete {
-		v.Edition = (v.Edition + 1) % 4
+		v.Edition = (v.Edition + 1) % 5
 		v.Index = 0
 		v.Query = ""
 		return m
@@ -215,6 +219,8 @@ func (m model) renderDJNoteLibrary() string {
 		title = "RECORDED TOGETHER"
 	case 3:
 		title = "FROM THE LABEL ARCHIVES"
+	case 4:
+		title = "FROM THE RECORDING SESSION"
 	}
 	items := v.filtered()
 	footer := "/ search • enter details • e edit • d delete • tab edition/library • esc back"

@@ -41,7 +41,7 @@ def smoke(archive, work):
     with tarfile.open(archive, "r:gz") as package:
         package.extractall(work, filter="data")
     root, = work.glob("dj-morsecode-*")
-    for path in ("README.md", "LICENSE", "docs/USER-MANUAL.md"):
+    for path in ("README.md", "LICENSE", "docs/USER-MANUAL.md", "dependencies.cdx.json"):
         if not (root / path).is_file():
             raise RuntimeError(f"Archive is missing {path}")
     install = work / "bin"

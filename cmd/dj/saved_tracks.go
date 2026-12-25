@@ -53,6 +53,8 @@ func (m model) updateSavedTracks(key string) (tea.Model, tea.Cmd) {
 	}
 
 	switch key {
+	case "u":
+		return m.undoSavedTrack(), nil
 	case "esc":
 		m.SavedTracksOpen = false
 	case "up", "k":
@@ -104,7 +106,8 @@ func (m model) updateSavedTracks(key string) (tea.Model, tea.Cmd) {
 			m.PlaybackStatus = err.Error()
 		} else {
 			m.SavedTracksIndex = min(index, max(0, len(tracks)-2))
-			m.PlaybackStatus = "Removed " + track.Title + "."
+			m.TrackUndo = savedTrackUndo{track, time.Now().Add(undoWindow)}
+			m.PlaybackStatus = "Removed " + track.Title + ". Press u to undo."
 		}
 	}
 	return m, nil

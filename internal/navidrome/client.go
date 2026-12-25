@@ -15,18 +15,22 @@ import (
 	"strings"
 	"time"
 
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 type Client struct {
-	base     string
-	key      string
-	upstream *http.Client
-	address  string
-	route    string
+	base      string
+	libraryID string
+	key       string
+	upstream  *http.Client
+	address   string
+	route     string
 }
 
-func Open(address, key string) (*Client, func(), error) {
+func Open(address, key string) (*Client, func(), error) { return OpenNamed("", address, key) }
+
+func OpenNamed(id, address, key string) (*Client, func(), error) {
 	if address == "" && key == "" {
 		return nil, func() {}, nil
 	}
@@ -43,7 +47,7 @@ func Open(address, key string) (*Client, func(), error) {
 	transport.ResponseHeaderTimeout = 10 * time.Second
 	transport.Proxy = nil
 	client := &Client{
-		base: strings.TrimRight(parsed.String(), "/"), key: key, route: "/" + rand.Text() + "/",
+		base: strings.TrimRight(parsed.String(), "/"), libraryID: id, key: key, route: "/" + rand.Text() + "/",
 		upstream: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -69,6 +73,8 @@ func (c *Client) request(ctx context.Context, endpoint string, values url.Values
 }
 
 type catalogEntry struct {
+	Duration                       int
+	Genre                          string
 	ID, Name, Artist, Album, Title string
 	DiscNumber                     int
 	Track                          int
@@ -97,7 +103,7 @@ func (c *Client) catalog(ctx context.Context, endpoint string, params url.Values
 	if err != nil {
 		return result, errors.New("could not build Navidrome request")
 	}
-	resp, err := c.upstream.Do(req)
+	resp, err := remote.WithBudget(c.upstream, "navidrome").Do(req)
 	if err != nil {
 		return result, errors.New("could not reach Navidrome")
 	}
@@ -124,8 +130,8 @@ func (c *Client) items(entries []catalogEntry, kind source.MediaKind) []source.M
 		if entry.ID == "" || name == "" {
 			continue
 		}
-		items = append(items, source.MediaItem{Kind: kind, Artist: entry.Artist, Title: name, Album: entry.Album, DiscNumber: entry.DiscNumber, TrackNumber: entry.Track, Ref: source.ItemRef{
-			Source: source.Source{Kind: source.KindNavidrome, URI: c.base}, ID: entry.ID, Name: name,
+		items = append(items, source.MediaItem{Kind: kind, Artist: entry.Artist, Title: name, Album: entry.Album, Genre: entry.Genre, Duration: time.Duration(max(0, min(entry.Duration, 100000000))) * time.Second, DiscNumber: entry.DiscNumber, TrackNumber: entry.Track, Ref: source.ItemRef{
+			Source: source.Source{Kind: source.KindNavidrome, ID: c.libraryID, URI: c.base}, ID: entry.ID, Name: name,
 		}})
 	}
 	return items
@@ -144,6 +150,9 @@ func (c *Client) Browse(ctx context.Context, query string) ([]source.MediaItem, 
 }
 
 func (c *Client) Children(ctx context.Context, item source.MediaItem) ([]source.MediaItem, error) {
+	if !c.Owns(item) {
+		return nil, errors.New("item requires its configured Navidrome library")
+	}
 	params := url.Values{"id": {item.Ref.ID}}
 	switch item.Kind {
 	case source.MediaArtist:
@@ -163,9 +172,12 @@ func (c *Client) Children(ctx context.Context, item source.MediaItem) ([]source.
 	return nil, errors.New("choose a Navidrome artist or album")
 }
 
+func (c *Client) Owns(item source.MediaItem) bool {
+	return c != nil && item.Ref.Source.Kind == source.KindNavidrome && item.Ref.Source.URI == c.base && item.Ref.Source.ID == c.libraryID && item.Ref.ID != ""
+}
+
 func (c *Client) PlaybackURL(item source.MediaItem) (string, error) {
-	if c == nil || item.Kind != source.MediaTrack || item.Ref.Source.Kind != source.KindNavidrome ||
-		item.Ref.Source.URI != c.base || item.Ref.ID == "" {
+	if !c.Owns(item) || item.Kind != source.MediaTrack {
 		return "", errors.New("track requires its configured Navidrome server")
 	}
 	return c.address + c.route + "stream?id=" + url.QueryEscape(item.Ref.ID), nil

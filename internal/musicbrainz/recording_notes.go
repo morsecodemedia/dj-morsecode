@@ -22,10 +22,12 @@ type recordingRelationship struct {
 		Name string `json:"name"`
 	} `json:"place"`
 	Recording struct {
+		ID           string                 `json:"id"`
 		Title        string                 `json:"title"`
 		ArtistCredit []artistCreditResponse `json:"artist-credit"`
 	} `json:"recording"`
 	Work struct {
+		ID    string `json:"id"`
 		Title string `json:"title"`
 	} `json:"work"`
 }
@@ -134,4 +136,38 @@ func (relation recordingRelationship) note(credits []artistCreditResponse) (stri
 		}
 	}
 	return "", 0
+}
+
+func recordingConnections(recording Recording) []metadata.RecordingConnection {
+	var result []metadata.RecordingConnection
+	for _, relation := range recording.relationships {
+		entry := metadata.RecordingConnection{Provider: "MusicBrainz"}
+		switch relation.Type {
+		case "samples material", "remix", "remaster", "edit", "live performance":
+			entry.Name = relation.Recording.Title
+			entry.Artist = artistCreditName(relation.Recording.ArtistCredit)
+			entry.Relation = relation.Type
+			if relation.Direction == "backward" {
+				entry.Relation += " (reverse relationship)"
+			}
+			if relation.Recording.ID != "" {
+				entry.URL = "https://musicbrainz.org/recording/" + url.PathEscape(relation.Recording.ID)
+			}
+		case "performance":
+			if relation.Direction != "forward" || !slices.Contains(relation.Attributes, "cover") {
+				continue
+			}
+			entry.Name, entry.Relation = relation.Work.Title, "cover of"
+			if relation.Work.ID != "" {
+				entry.URL = "https://musicbrainz.org/work/" + url.PathEscape(relation.Work.ID)
+			}
+		}
+		if entry.Name != "" && entry.URL != "" && !slices.Contains(result, entry) {
+			result = append(result, entry)
+		}
+		if len(result) == 40 {
+			break
+		}
+	}
+	return result
 }

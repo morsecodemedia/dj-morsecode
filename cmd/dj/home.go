@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/controls"
@@ -89,10 +90,10 @@ func (m model) homeActions() []homeItem {
 	if len(m.unfinishedMedia()) > 0 {
 		items = append([]homeItem{{Label: "Continue listening", Action: controls.ActionContinueListening}}, items...)
 	}
-	if m.Jellyfin != nil {
+	if m.hasRemoteLibrary(source.KindJellyfin) {
 		items = append(items, homeItem{Label: "Jellyfin", Action: controls.ActionOpenJellyfin})
 	}
-	if m.Navidrome != nil {
+	if m.hasRemoteLibrary(source.KindNavidrome) {
 		items = append(items, homeItem{Label: "Navidrome", Action: controls.ActionOpenNavidrome})
 	}
 	items = append(items, homeItem{Label: "Music links", Action: controls.ActionOpenMusicLinks}, homeItem{Label: "Saved moments", Action: controls.ActionSavedMoments}, homeItem{Label: "DJ Notes", Action: controls.ActionDJNoteLibrary})

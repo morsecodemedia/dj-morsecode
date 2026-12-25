@@ -14,6 +14,39 @@ func (m model) updateKey(
 ) (tea.Model, tea.Cmd) {
 
 	key := msg.String()
+	if m.CatalogMaintenance.Open {
+		return m.updateCatalogMaintenance(key)
+	}
+	if m.ListeningReport.Open {
+		return m.updateListeningReport(msg), nil
+	}
+	if m.RecordingConnections.Open {
+		return m.updateRecordingConnections(key)
+	}
+	if m.AudiobookShelf.Open {
+		return m.updateAudiobookShelf(key)
+	}
+	if m.TranscriptLibrary.Open {
+		return m.updateTranscriptLibrary(msg)
+	}
+	if m.BatchRelink.Open {
+		return m.updateBatchRelink(key), nil
+	}
+	if m.ProgrammingControls.Open {
+		return m.updateProgrammingControls(msg)
+	}
+	if m.RotationPreview {
+		if key == "esc" {
+			m.RotationPreview = false
+		}
+		return m, nil
+	}
+	if m.DJSchedule.Open {
+		return m.updateDJSchedule(key)
+	}
+	if m.ShowCalendar.Open {
+		return m.updateShowCalendar(key)
+	}
 	if m.AudiobookParts.Open {
 		return m.updateAudiobookParts(key), nil
 	}
@@ -147,6 +180,10 @@ func (m model) updateKey(
 		return m.updateDiscoveryKey(msg)
 	}
 	if m.TrackDetailsOpen {
+		if key == "C" {
+			m.RecordingConnections = recordingConnectionView{Open: true}
+			return m, nil
+		}
 		return m.updateTrackContextKey(key)
 	}
 	if m.FollowMode && m.CommandMode == controls.ModeNone && key == "esc" {
@@ -580,6 +617,9 @@ func (m model) updateKey(
 
 	if key == "ctrl+k" {
 		return m.openPalette(), nil
+	}
+	if action, ok := m.CustomShortcuts[key]; ok && m.CommandMode == controls.ModeNone {
+		return m.applyControlAction(action)
 	}
 	action := controls.Resolve(
 		m.CommandMode,

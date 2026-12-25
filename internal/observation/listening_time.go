@@ -7,6 +7,7 @@ type ListeningTime struct {
 	Day       time.Time
 	StationID string
 	MediaKind string
+	SessionID string
 	Audible   time.Duration
 	Paused    time.Duration
 	Buffering time.Duration
@@ -16,13 +17,15 @@ type timeSource struct {
 	Day       time.Time
 	StationID string
 	MediaKind string
+	SessionID string
 }
 
 func (s *ListeningSink) RecordListeningTime(entry ListeningTime) {
 	if s.Paused {
 		return
 	}
-	key := timeSource{entry.Day, entry.StationID, entry.MediaKind}
+	entry.SessionID = s.SessionID
+	key := timeSource{entry.Day, entry.StationID, entry.MediaKind, entry.SessionID}
 	s.addListeningTime(&s.timePending, key, entry)
 }
 
@@ -31,7 +34,7 @@ func (s *ListeningSink) addListeningTime(totals *map[timeSource]ListeningTime, k
 		*totals = make(map[timeSource]ListeningTime)
 	}
 	total := (*totals)[key]
-	total.Day, total.StationID, total.MediaKind = key.Day, key.StationID, key.MediaKind
+	total.Day, total.StationID, total.MediaKind, total.SessionID = key.Day, key.StationID, key.MediaKind, key.SessionID
 	total.Audible += entry.Audible
 	total.Paused += entry.Paused
 	total.Buffering += entry.Buffering

@@ -88,14 +88,7 @@ func planCollectionMerge[T any](path string, local, incoming []T, key func(T) st
 		return recentCollectionReview{}
 	}
 	return recentCollectionReview{write: func() error {
-		fresh, err := readOptionalJSON[[]T](path)
-		if err != nil {
-			return err
-		}
-		if !reflect.DeepEqual(fresh, prior) {
-			return fmt.Errorf("%s changed during review; review again", kind)
-		}
-		return saveStateJSON(path, merged)
+		return saveReviewedPreference(path, func() ([]T, error) { return readOptionalJSON[[]T](path) }, prior, merged)
 	}}
 }
 

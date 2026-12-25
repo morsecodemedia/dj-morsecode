@@ -16,9 +16,11 @@ CGO_ENABLED=0 go build -trimpath -o "$scratch/$name/dj" ./cmd/dj
 cp README.md ROADMAP.md LICENSE "$scratch/$name/"
 cp docs/*.md "$scratch/$name/docs/"
 cp go.mod "$scratch/$name/"
+python3 tools/release/dependencies.py "$scratch/$name/dj" "$version" "$scratch/$name/dependencies.cdx.json"
+cp "$scratch/$name/dependencies.cdx.json" "dist/$name.cdx.json"
 tar -C "$scratch" -czf "dist/$name.tar.gz" "$name"
 (
   cd dist
-  shasum -a 256 "$name.tar.gz" > "$name.sha256"
+  shasum -a 256 "$name.tar.gz" "$name.cdx.json" > "$name.sha256"
   shasum -a 256 -c "$name.sha256"
 )

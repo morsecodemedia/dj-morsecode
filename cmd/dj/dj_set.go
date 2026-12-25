@@ -98,6 +98,17 @@ func (m model) updateDJSetKey(key string) model {
 		candidate.Started, candidate.Visits, candidate.Phase = time.Time{}, nil, 0
 		preview := m
 		preview.DJSet, preview.FailedStationIDs = candidate, nil
+		if candidate.Custom[0].QueueKind != "" {
+			now := time.Now()
+			preview.DJSet.Started, preview.DJSet.Open = now, false
+			preview.ActiveIntent = candidate.Intent
+			next, started := preview.startMixedStage(now)
+			if !started {
+				m.PlaybackStatus = next.PlaybackStatus
+				return m
+			}
+			return next
+		}
 		station, reasons, ok := preview.chooseSetStation(preview.automaticExclusions())
 		if !ok {
 			m.PlaybackStatus = "No station fits this set."
@@ -137,6 +148,7 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 		}
 		m = m.clearLoadedPlayback().finishSetRecap(true).clearDJSetProgress()
 		m.DJSet = djSet{}
+		m.MixedStage = mixedSetStage{}
 		m.ActiveIntent = radio.Intent{}
 		m.LastPlayback = playbackSnapshot{IsIdle: true}
 		m.PlaybackStatus = "DJ Set complete."
@@ -145,6 +157,19 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 	phase := s.phaseAt(elapsed)
 	if phase != s.Phase && m.PendingEntryID == 0 && !m.LastPlayback.Paused {
 		m.DJSet.Phase = phase
+		if s.Custom[phase].QueueKind != "" {
+			next, started := m.startMixedStage(now)
+			if !started {
+				if next.Player != nil {
+					_ = next.Player.Stop()
+				}
+				next = next.clearLoadedPlayback()
+			}
+			return next, true
+		}
+		if next, switched := m.switchFromMixedStage(now); switched {
+			return next, true
+		}
 		next := m.nextStation()
 		if next.PendingEntryID != 0 {
 			return next, true
@@ -190,6 +215,9 @@ func (m model) renderDJSet() string {
 	rows := []string{fmt.Sprintf("%s • %s", preview.Intent.Name, duration)}
 	var start time.Duration
 	for i, label := range setStages {
+		if preview.Custom[i].QueueKind != "" {
+			label += " · " + m.previewMixedStage(preview.Custom[i])
+		}
 		end := start + preview.stageLength(i)
 		intent, ok := preview.stageIntent(i)
 		candidates := []radio.Station(nil)

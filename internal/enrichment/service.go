@@ -51,10 +51,7 @@ func (s *Service) Enrich(
 
 	}
 
-	if match, ok := s.store.Get(
-		item.Artist,
-		item.Title,
-	); ok {
+	if match, ok := s.store.GetPlayback(item); ok {
 
 		return match,
 			metadata.MatchAccepted,
@@ -76,11 +73,7 @@ func (s *Service) Enrich(
 
 	if status == metadata.MatchAccepted {
 
-		s.store.Put(
-			item.Artist,
-			item.Title,
-			match,
-		)
+		s.store.PutPlayback(item, match)
 
 	}
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,6 +137,13 @@ type model struct {
 	Song                         music.Song
 	OnAir                        bool
 	CurrentCue                   int
+	RadioLyricsClock             radioLyricClock
+	LyricsRequest                uint64
+	LyricsCancel                 context.CancelFunc
+	RadioLyricsProvisional       bool
+	RadioLyricsLiveVersion       bool
+	RadioPublisherCancel         context.CancelFunc
+	RadioTrackGeneration         uint64
 	Player                       *player.Player
 	NowPlaying                   string
 	LastTrack                    string
@@ -357,6 +365,10 @@ func (m model) clearTrackState() model {
 	m.CurrentCue = 0
 	m.LyricsState = lyricsUnavailable
 	m.LyricsLookupDuration = 0
+	m = m.cancelLyricsLookup().cancelRadioPublisherLookup()
+	m.RadioLyricsClock = radioLyricClock{}
+	m.RadioTrackGeneration++
+	m.RadioLyricsLiveVersion = false
 
 	m.TrackContext = metadata.TrackContext{}
 	if !m.PersonalNoteEditor.Library {
@@ -511,11 +523,10 @@ func (m model) playbackPosition() time.Duration {
 	if m.CurrentStationID == "" {
 		return m.LastPlayback.Position
 	}
-	if m.ObservationHistory == nil {
+	if !m.RadioLyricsClock.anchored || m.RadioLyricsClock.track != m.LastTrack {
 		return 0
 	}
-	elapsed, _ := m.ObservationHistory.PlaybackElapsed(m.LastTrack, time.Now())
-	return elapsed
+	return max(0, m.RadioLyricsClock.elapsed+m.RadioLyricsClock.correction)
 }
 
 func (m model) enterCommandMode(
@@ -697,6 +708,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case jellyfinLyricsMsg:
 		return m.updateJellyfinLyrics(msg), nil
+	case radioPublisherLyricsMsg:
+		return m.receiveRadioPublisherLyrics(msg, time.Now())
 	case lrclibSongMsg:
 		return m.updateLyrics(msg)
 
@@ -1091,7 +1104,7 @@ func (m model) renderView() string {
 		return m.renderCompactNowPlaying(stationName)
 	}
 	view := ui.Render(
-		m.Song,
+		m.playbackLyricsSong(),
 		m.TrackContext,
 		m.Width,
 		m.OnAir,
@@ -1116,13 +1129,48 @@ func (m model) renderView() string {
 
 func main() {
 	if len(os.Args) > 1 {
-		if os.Args[1] != "recovery-restore" && os.Args[1] != "pack-export" && os.Args[1] != "catalog-evidence" && os.Args[1] != "review-media-url" && !(len(os.Args) == 4 && (os.Args[1] == "directory-coverage" || os.Args[1] == "collection-export" || os.Args[1] == "state-export" && os.Args[3] == "--podcast-rules")) && !(len(os.Args) == 6 && os.Args[1] == "set-stage") && len(os.Args) != 3 && !(len(os.Args) == 4 && (os.Args[1] == "import-station" || os.Args[1] == "queue-import-m3u8" || os.Args[1] == "queue-export-m3u8")) &&
-			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor" || os.Args[1] == "setup" || os.Args[1] == "cache" || os.Args[1] == "recovery-list" || os.Args[1] == "dj-note-candidates" || os.Args[1] == "catalog-undo" || os.Args[1] == "catalog-history")) &&
-			!(len(os.Args) == 4 && os.Args[1] == "audit-stations") && !(len(os.Args) == 5 && os.Args[1] == "state-import" && os.Args[3] == "--map") && os.Args[1] != "find-station" {
-			stationImportUsage()
-		}
 		var err error
 		switch os.Args[1] {
+		case "help", "--help", "-h":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			writeCLIHelp(os.Stdout)
+			return
+		case "listening-time-export":
+			if len(os.Args) < 3 {
+				stationImportUsage()
+			}
+			err = exportListeningTime(os.Args[2], strings.Join(os.Args[3:], " "), os.Stdout)
+		case "schedule-audit":
+			structured := len(os.Args) == 3 && os.Args[2] == "--json"
+			if len(os.Args) != 2 && !structured {
+				stationImportUsage()
+			}
+			err = printScheduleAudit(structured, os.Stdout)
+		case "offline-audit":
+			structured := len(os.Args) == 3 && os.Args[2] == "--json"
+			if len(os.Args) != 2 && !structured {
+				stationImportUsage()
+			}
+			err = auditOfflineDownloads(structured, os.Stdout)
+		case "transcript-list":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = listOfflineTranscripts(os.Stdout)
+		case "transcript-export":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = exportOfflineTranscript(os.Args[2], os.Args[3], os.Stdout)
+		case "transcript-refresh":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = refreshOfflineTranscript(os.Args[2], os.Stdout)
+		case "radio-lyric-offset":
+			err = manageRadioLyricOffsets(os.Args[2:], os.Stdout)
 		case "credential-store":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1151,6 +1199,8 @@ func main() {
 				stationImportUsage()
 			}
 			err = exportListeningPack(os.Args[2], os.Args[3])
+		case "catalog-evidence-status":
+			err = reportCatalogEvidence(os.Args[2:], os.Stdout)
 		case "catalog-evidence":
 			err = reviewBatchStationEvidence(os.Args[2:], os.Stdin, os.Stdout)
 		case "directory-coverage", "collection-export":
@@ -1181,11 +1231,15 @@ func main() {
 			} else {
 				err = listRecovery(os.Stdout)
 			}
-		case "recovery-restore":
+		case "recovery-preview", "recovery-restore":
 			if len(os.Args) < 3 {
 				stationImportUsage()
 			}
-			err = restoreRecovery(os.Args[2], os.Stdin, os.Stdout, os.Args[3:]...)
+			var input io.Reader
+			if os.Args[1] == "recovery-restore" {
+				input = os.Stdin
+			}
+			err = restoreRecovery(os.Args[2], input, os.Stdout, os.Args[3:]...)
 		case "doctor":
 			structured := len(os.Args) == 3 && os.Args[2] == "--json"
 			if len(os.Args) != 2 && !structured {
@@ -1203,41 +1257,67 @@ func main() {
 			}
 			err = reportDJNoteCandidates(os.Stdout)
 		case "catalog-history":
-			if err := reviewCatalogHistory(os.Stdin, os.Stdout); err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				os.Exit(1)
+			if len(os.Args) != 2 {
+				stationImportUsage()
 			}
-			return
+			err = reviewCatalogHistory(os.Stdin, os.Stdout)
 		case "catalog-undo":
 			if len(os.Args) != 2 {
 				stationImportUsage()
 			}
 			err = undoStationCatalog(os.Stdin, os.Stdout)
 		case "catalog-export":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
 			err = exportCatalog(os.Args[2])
 		case "catalog-import":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
 			err = importCatalog(os.Args[2], os.Stdin, os.Stdout)
 		case "state-export":
+			if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[3] == "--podcast-rules") {
+				stationImportUsage()
+			}
 			err = exportState(os.Args[2], len(os.Args) == 4)
-		case "state-import":
+		case "state-preview", "state-import":
+			if len(os.Args) != 3 && !(len(os.Args) == 5 && os.Args[3] == "--map") {
+				stationImportUsage()
+			}
 			if len(os.Args) == 5 {
-				err = importState(os.Args[2], os.Stdin, os.Stdout, os.Args[4])
+				err = importState(os.Args[2], stateImportInput(os.Args[1]), os.Stdout, os.Args[4])
 			} else {
-				err = importState(os.Args[2], os.Stdin, os.Stdout)
+				err = importState(os.Args[2], stateImportInput(os.Args[1]), os.Stdout)
 			}
 		case "opml-export":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
 			err = exportOPML(os.Args[2])
 		case "opml-import":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
 			err = importOPML(os.Args[2], os.Stdin, os.Stdout)
 		case "import-m3u":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
 			err = importStations(os.Args[2], os.Stdin, os.Stdout)
 		case "import-station":
+			if len(os.Args) != 3 && len(os.Args) != 4 {
+				stationImportUsage()
+			}
 			if len(os.Args) == 4 {
 				err = importStationWithHomepage(os.Args[2], os.Args[3], os.Stdin, os.Stdout)
 			} else {
 				err = importStation(os.Args[2], os.Stdin, os.Stdout)
 			}
 		case "audit-stations":
+			if len(os.Args) > 4 {
+				stationImportUsage()
+			}
 			id := ""
 			if len(os.Args) == 3 {
 				id = os.Args[2]
@@ -1272,6 +1352,9 @@ func main() {
 				err = exportQueuePlaylist(os.Args[2], os.Args[3], os.Stdout)
 			}
 		case "refresh-m3u":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
 			err = refreshStations(os.Args[2], os.Stdin, os.Stdout)
 		default:
 			stationImportUsage()
@@ -1301,8 +1384,66 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [setup | set-stage NAME 1|2|3 queue|smart|radio|show SOURCE | doctor [--json] | recovery-list | recovery-restore SNAPSHOT [FILE...] | credential-store PROVIDER | review-media-url URL [--trust-origin ORIGIN] | cache | cache-clear PROVIDER | catalog-evidence STATION_ID... | directory-coverage FIELD QUERY | pack-export SET FILE | collection-export NAME FILE | collection-import FILE | dj-note-candidates | dj-note-review RECORDING_ID | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage|catalog] name|genre|country|url|location QUERY | catalog-undo | catalog-history | queue-import-m3u8 FILE NAME | queue-export-m3u8 NAME FILE | catalog-export FILE | catalog-import FILE | state-export FILE [--podcast-rules] | state-import FILE [--map FILE] | opml-export FILE | opml-import FILE]")
+	writeCLIHelp(os.Stderr)
 	os.Exit(2)
+}
+
+func writeCLIHelp(out io.Writer) {
+	fmt.Fprint(out, `Run dj with no arguments to open the player.
+
+Setup and diagnostics
+  dj setup
+  dj doctor [--json]
+  dj credential-store PROVIDER
+  dj cache
+  dj cache-clear PROVIDER
+  dj help
+
+Recovery and portability
+  dj recovery-list
+  dj recovery-preview SNAPSHOT [FILE...]
+  dj recovery-restore SNAPSHOT [FILE...]
+  dj state-export FILE [--podcast-rules]
+  dj state-preview FILE [--map FILE]
+  dj state-import FILE [--map FILE]
+  dj pack-export SET FILE
+  dj collection-export NAME FILE
+  dj collection-import FILE
+  dj queue-import-m3u8 FILE NAME
+  dj queue-export-m3u8 NAME FILE
+
+Radio and catalog
+  dj find-station [--directory DIRECTORY] FIELD QUERY
+  dj import-station URL [HOMEPAGE]
+  dj import-m3u FILE
+  dj refresh-m3u FILE_OR_URL
+  dj audit-stations [STATION_ID]
+  dj audit-stations --audio STATION_ID
+  dj review-media-url URL [--trust-origin ORIGIN]
+  dj catalog-evidence STATION_ID...
+  dj catalog-evidence-status [STATION_ID...]
+  dj directory-coverage FIELD QUERY
+  dj catalog-export FILE
+  dj catalog-import FILE
+  dj catalog-history
+  dj catalog-undo
+
+Programming and listening
+  dj set-stage NAME STAGE queue|smart|radio|show SOURCE
+  dj schedule-audit [--json]
+  dj listening-time-export FILE [FILTER...]
+  dj radio-lyric-offset [STATION_ID MILLISECONDS|reset]
+  dj dj-note-candidates
+  dj dj-note-review RECORDING_ID
+
+Podcasts
+  dj offline-audit [--json]
+  dj transcript-list
+  dj transcript-export EPISODE FILE
+  dj transcript-refresh EPISODE
+  dj opml-import FILE
+  dj opml-export FILE
+`)
 }
 
 func runDJ(catalogStatus string) error {

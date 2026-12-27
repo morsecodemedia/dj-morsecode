@@ -122,10 +122,8 @@ func exportState(path string, podcastRules ...bool) error {
 	}
 	for _, item := range queue.Upcoming {
 		addPosition(item)
-		if portable := portableItem(item); portable.Valid() {
-			state.Upcoming = append(state.Upcoming, portable)
-		}
 	}
+	state.Upcoming = exportPortableQueue(queue.Upcoming)
 	_, media, _ := sink.ListeningObservations()
 	for _, event := range media {
 		addPosition(event.Item)
@@ -275,14 +273,6 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 	if err = json.Unmarshal(data, &state); err != nil || state.Version != 1 {
 		return fmt.Errorf("unsupported or invalid portable state")
 	}
-	favorites, err := radio.OpenUserFavorites()
-	if err != nil {
-		return err
-	}
-	pinned, err := radio.OpenUserPinnedIntents()
-	if err != nil {
-		return err
-	}
 	queuePath, queue, err := openQueueState()
 	if err != nil {
 		return err
@@ -290,10 +280,6 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 	progressPath, positions, err := openMediaProgress()
 	if err != nil {
 		return err
-	}
-	sink := observation.OpenUserListeningSink()
-	if sink.Err() != nil {
-		return sink.Err()
 	}
 	for _, id := range slices.Concat(state.Favorites, state.Pinned, state.HiddenStations, state.ReducedStations) {
 		if !filepath.IsLocal(id) || filepath.Base(id) != id {
@@ -341,6 +327,9 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 		return err
 	}
 	recent = append(recent, extras...)
+	if err := printPortableDJSetDependencies(state, restore, out); err != nil {
+		return err
+	}
 	for index, track := range state.Saved {
 		state.Saved[index].Media = restore(track.Media)
 		state.Saved[index].Alternates = portableSavedCopies(track.Alternates, restore)
@@ -353,12 +342,9 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 	for _, item := range queue.Upcoming {
 		existingCounts[progressKey(item)]++
 	}
-	for _, item := range state.Upcoming {
-		item = restore(item)
-		if !item.Valid() {
-			skipped++
-			continue
-		}
+	restoredQueue := restorePortableQueue(state.Upcoming, restore)
+	skipped += len(state.Upcoming) - len(restoredQueue)
+	for _, item := range restoredQueue {
 		key := progressKey(item)
 		if existingCounts[key] > 0 {
 			existingCounts[key]--
@@ -385,6 +371,9 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 	}
 	fmt.Fprintf(out, "Review %d favorites, %d pinned intents, %d bookmarks, %d additional queue items, %d saved positions, and %d new music links. %d unavailable or invalid items skipped.\n",
 		len(state.Favorites), len(state.Pinned), len(state.Saved), len(upcoming), positionCount, len(links), skipped)
+	if input == nil {
+		return nil
+	}
 	if approved, err := confirmTransfer(input, out); err != nil || !approved {
 		return err
 	}
@@ -413,15 +402,15 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 	if !sameQueue(queue, currentQueue) || !maps.Equal(previousPositions, currentPositions) {
 		return fmt.Errorf("queue or progress changed during review; reopen the import to see current state")
 	}
-	favorites, err = radio.OpenUserFavorites()
+	favorites, err := radio.OpenUserFavorites()
 	if err != nil {
 		return err
 	}
-	pinned, err = radio.OpenUserPinnedIntents()
+	pinned, err := radio.OpenUserPinnedIntents()
 	if err != nil {
 		return err
 	}
-	sink = observation.OpenUserListeningSink()
+	sink := observation.OpenUserListeningSink()
 	if sink.Err() != nil {
 		return sink.Err()
 	}
@@ -598,4 +587,11 @@ func portableSavedCopies(items []source.MediaItem, convert func(source.MediaItem
 		}
 	}
 	return result
+}
+
+func stateImportInput(command string) io.Reader {
+	if command == "state-preview" {
+		return nil
+	}
+	return os.Stdin
 }

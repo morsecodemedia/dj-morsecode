@@ -2,14 +2,16 @@ package main
 
 import (
 	"context"
-	"github.com/morsecodemedia/dj-morsecode/internal/music"
-	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/library"
+	"github.com/morsecodemedia/dj-morsecode/internal/lrclib"
+	"github.com/morsecodemedia/dj-morsecode/internal/lyrics"
+	"github.com/morsecodemedia/dj-morsecode/internal/music"
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 func (m model) lyricVersion() library.LyricVersion {
@@ -18,7 +20,18 @@ func (m model) lyricVersion() library.LyricVersion {
 	}
 }
 
+func (m model) cancelLyricsLookup() model {
+	if m.LyricsCancel != nil {
+		m.LyricsCancel()
+		m.LyricsCancel = nil
+	}
+	m.LyricsRequest++
+	m.RadioLyricsProvisional = false
+	return m
+}
+
 func (m model) startLyricsLookup(artist, title string, duration time.Duration) (model, tea.Cmd) {
+	m = m.cancelLyricsLookup()
 	m.LyricsLookupDuration = duration
 	version := m.lyricVersion()
 	if version.Rejected() {
@@ -31,6 +44,18 @@ func (m model) startLyricsLookup(artist, title string, duration time.Duration) (
 		return m, nil
 	}
 	m.LyricsState = lyricsSearching
+	if m.CurrentStationID != "" {
+		ctx, cancel := context.WithCancel(context.Background())
+		m.LyricsCancel = cancel
+		trackID, album, request := m.LastTrack, m.Song.Album, m.LyricsRequest
+		return m, func() tea.Msg {
+			ctx, stop := context.WithTimeout(ctx, 8*time.Second)
+			defer stop()
+			match, err := lrclib.NewClient().FindRadioLyrics(ctx, artist, title, album, duration)
+			return lrclibSongMsg{TrackID: trackID, Request: request, Duration: duration, Content: match.Content,
+				Song: lyrics.FromString(match.Content), Provisional: !match.Timed, Err: err}
+		}
+	}
 	return m, loadLRCLIBSong(m.LastTrack, artist, title, m.Song.Album, duration)
 }
 
@@ -38,7 +63,8 @@ func (m model) updateLyrics(
 	msg lrclibSongMsg,
 ) (tea.Model, tea.Cmd) {
 
-	if msg.TrackID != m.LastTrack || m.LyricsState != lyricsSearching {
+	if msg.TrackID != m.LastTrack || m.LyricsState != lyricsSearching ||
+		(m.CurrentStationID != "" && msg.Request != m.LyricsRequest) {
 		return m, nil
 	}
 
@@ -47,7 +73,15 @@ func (m model) updateLyrics(
 		return m, nil
 	}
 
+	if m.LyricsCancel != nil {
+		m.LyricsCancel()
+		m.LyricsCancel = nil
+	}
 	if msg.Err != nil || len(msg.Song.Lyrics) == 0 && len(msg.Song.Timeline) == 0 {
+		if m.CurrentStationID != "" && m.Song.Lyrics != "" {
+			m.LyricsState, m.RadioLyricsProvisional = lyricsRemote, true
+			return m, nil
+		}
 		item := m.SourceMedia
 		client := m.jellyfinFor(item)
 		if client != nil && item.Ref.Source.Kind == source.KindJellyfin && item.Kind == source.MediaTrack {
@@ -63,7 +97,10 @@ func (m model) updateLyrics(
 		return m, nil
 	}
 	// Lyrics already returned by the provider are usable even if caching fails.
-	m.lyricVersion().Store(msg.Content)
+	if !msg.Provisional {
+		m.lyricVersion().Store(msg.Content)
+	}
+	m.RadioLyricsProvisional = msg.Provisional
 
 	m.Song.Lyrics = msg.Song.Lyrics
 	m.Song.Timeline = msg.Song.Timeline

@@ -34,7 +34,7 @@ func (m model) resolvePlaybackTrack(
 	}
 
 	if snapshot.IsRadio {
-
+		prior := m.PlaybackItem
 		observedItem := metadata.Normalize(
 			snapshot.Metadata,
 		)
@@ -50,7 +50,9 @@ func (m model) resolvePlaybackTrack(
 		}
 
 		if m.PlaybackItem.IsTrack() {
-
+			// Some live playlist variants expose a window duration in mpv.
+			// Only the broadcaster's metadata can describe the track length.
+			result.Duration = m.PlaybackItem.Duration
 			result.Track.RawTitle =
 				m.PlaybackItem.RawTitle
 
@@ -65,19 +67,19 @@ func (m model) resolvePlaybackTrack(
 			result.Album =
 				m.PlaybackItem.Album
 
-			if m.PlaybackItem.Duration > 0 {
-
-				result.Duration =
-					m.PlaybackItem.Duration
-
-			}
-
 			result.TrackID =
 				strconv.FormatInt(snapshot.EntryID, 10) +
 					"\x00" +
 					m.PlaybackItem.Artist +
 					"\x00" +
 					m.PlaybackItem.Title
+			if m.PlaybackItem.Album != "" {
+				result.TrackID += "\x00" + m.PlaybackItem.Album
+			}
+			if m.LastTrack != "" && m.RadioLyricsClock.root == snapshot.RootID && m.RadioLyricsClock.entry == snapshot.EntryID &&
+				prior.SameTrackIdentity(m.PlaybackItem) && (prior.Album == "" || m.PlaybackItem.Album == "" || strings.EqualFold(prior.Album, m.PlaybackItem.Album)) {
+				result.TrackID = m.LastTrack
+			}
 
 		} else {
 

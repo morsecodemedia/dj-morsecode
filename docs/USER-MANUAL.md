@@ -363,3 +363,42 @@ Supply credentials through `DJ_MORSECODE_LIBRARY_ARCHIVE_PASSWORD` and `DJ_MORSE
 - Run `dj dj-note-candidates` to find repeated recordings. Run `dj dj-note-review RECORDING_ID` to enter a short fact and published HTTPS source, preview the pop-up, and confirm that it belongs to the displayed MusicBrainz recording. Now Playing can show up to 10 distinct sourced notes per recognized track when playback lasts long enough, with varied timing. Some recordings have only one sourced fact available.
 - In **Offline transcript search**, combine words with `show:NAME` or `speaker:NAME`. Press Enter to play a timed match, `b` to save a moment, or `B` to save an excerpt when its end is known. WebVTT and SRT matches can use the publisher's explicit cue end.
 - A narrow Now Playing pane shows the next queue item and the current or upcoming radio show as space and schedule data allow. Use Ctrl+K to reach the queue and show guide.
+
+
+## Live-radio lyric sync
+
+Radio searches use the artist and track title and check album and duration when those details are available. An exact artist and title can provide plain text when recording versions remain uncertain. User-managed LRC files still take precedence. LRC files can include multiple timestamps per line, millisecond timestamps, and a global offset. [LRCLIB API](https://lrclib.net/docs.txt)
+
+Timing starts from a track change observed on the active stream. The clock freezes on pause and buffering when the player reports its position. It discards synchronization after a position jump. Tuning in mid-song typically shows plain lyrics until a known track boundary. KEXP’s confirmed playlist match can also supply its published album and an approximate mid-song anchor for a calibrated station. Published airtime and local stream audio can differ. KEXP entries marked as live performances use plain lyrics. [KEXP playlist metadata](https://api.kexp.org/v2/plays/)
+
+```sh
+dj radio-lyric-offset
+dj radio-lyric-offset STATION_ID -4500
+dj radio-lyric-offset STATION_ID reset
+```
+
+A positive offset shows cues earlier. A negative offset delays them. Use the station ID displayed in the catalog. A calibration of zero explicitly permits publisher timing for that station. Running sessions reload adjustments during playback. Enabling a publisher airtime anchor takes effect on a subsequent track lookup. Settings are stored privately in `radio-lyric-offsets.json`. The redacted diagnostic report includes clock status and the applied offset.
+
+Run `dj catalog-evidence-status` to list stale, undated, and conflicting station evidence. Pass station IDs to include their current evidence. `dj catalog-evidence` can review refreshed evidence and proposed tags, moods, contexts, or genre changes. Transcript excerpts use explicit cue ends from WebVTT, SRT, Podcast Namespace JSON, and supported media-time TTML when available. [Podcast Namespace formats](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md) · [TTML timing](https://www.w3.org/TR/ttml2/#timing-attribute-vocabulary)
+
+
+## Offline and automation commands
+
+Run `dj help` for the command list.
+
+```sh
+dj transcript-list
+dj transcript-export EPISODE_ID notes.vtt
+dj transcript-refresh EPISODE_ID
+dj offline-audit --json
+dj recovery-preview SNAPSHOT media-queue.json
+dj state-preview friday.json --map libraries.json
+dj schedule-audit --json
+dj listening-time-export listening.csv type:radio from:2026-12-01
+```
+
+Transcript export reads the local cache. Choose `.txt` for readable text, `.json` for the full cached cue records, or `.vtt` for timed captions with speaker labels. WebVTT omits cues for which no end can be determined. Transcript refresh checks the publisher and keeps the existing download and chapters. Offline audit reports files with missing or invalid metadata and partials with a reusable publisher validator. It does not play or delete audio. [WebVTT specification](https://www.w3.org/TR/webvtt1/)
+
+Restore preview shows what resolves locally without applying state changes. DJ Set packs include their named and smart queues, station collections, and the opening followed show when configured. The receiving device needs the broadcaster in its catalog and obtains show schedules locally. Imported queue groups receive fresh IDs to preserve album and folder groups within the transferred queue.
+
+Schedule audit reports upcoming local start times, missing targets, invalid rules, and overlapping auto-starts. One terminal can claim each scheduled minute for a shared configuration directory. Listening-time CSV uses the saved journal, writes a private file, and supports `station:`, `type:`, `session:`, `from:`, and `to:` filters.

@@ -59,12 +59,7 @@ func exportCollections(state *portableState, m model) error {
 		return err
 	}
 	for _, queue := range queues {
-		kept := namedQueue{Name: queue.Name}
-		for _, item := range queue.Items {
-			if portable := portableItem(item); portable.Valid() {
-				kept.Items = append(kept.Items, portable)
-			}
-		}
+		kept := namedQueue{Name: queue.Name, Items: exportPortableQueue(queue.Items)}
 		if len(kept.Items) > 0 {
 			state.NamedQueues = append(state.NamedQueues, kept)
 		}
@@ -132,14 +127,8 @@ func reviewCollections(state portableState, restore func(source.MediaItem) sourc
 			invalid++
 			continue
 		}
-		var items []source.MediaItem
-		for _, item := range queue.Items {
-			if restored := restore(item); restored.Valid() {
-				items = append(items, restored)
-			} else {
-				invalid++
-			}
-		}
+		items := restorePortableQueue(queue.Items, restore)
+		invalid += len(queue.Items) - len(items)
 		if len(items) == 0 {
 			continue
 		}

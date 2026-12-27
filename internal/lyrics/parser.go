@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,8 +21,7 @@ type Metadata struct {
 
 var (
 	metadataPattern  = regexp.MustCompile(`^\[[a-zA-Z]+:.*\]$`)
-	lyricPattern     = regexp.MustCompile(`^\[\d{2}:\d{2}\.\d{2}\]\s*.+`)
-	timestampPattern = regexp.MustCompile(`^\[\d{2}:\d{2}\.\d{2}\]$`)
+	timestampPattern = regexp.MustCompile(`^\[(\d{1,4}:\d{2}(?:[.:]\d{1,3})?)\]`)
 )
 
 func Load(path string) ([]string, error) {
@@ -39,11 +39,31 @@ func IsMetadata(line string) bool {
 }
 
 func IsLyric(line string) bool {
-	return lyricPattern.MatchString(line)
+	times, text := splitTimedLine(line)
+	return len(times) > 0 && text != ""
 }
 
 func IsLyricBreak(line string) bool {
-	return timestampPattern.MatchString(line)
+	times, text := splitTimedLine(line)
+	return len(times) > 0 && text == ""
+}
+
+func splitTimedLine(line string) ([]time.Duration, string) {
+	line = strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
+	var times []time.Duration
+	for {
+		match := timestampPattern.FindStringSubmatch(line)
+		if len(match) == 0 {
+			break
+		}
+		at, err := ParseTimestamp(match[1])
+		if err != nil {
+			break
+		}
+		times = append(times, at)
+		line = line[len(match[0]):]
+	}
+	return times, strings.TrimSpace(line)
 }
 
 func IsBlank(line string) bool {
@@ -87,90 +107,59 @@ func ParseMetadata(lines []string) Metadata {
 }
 
 func ParseTimeline(lines []string) []music.Cue {
-
-	var timeline []music.Cue
-
+	var offset time.Duration
 	for _, line := range lines {
-
-		switch {
-
-		case IsLyric(line):
-
-			parts := strings.SplitN(line, "]", 2)
-
-			if len(parts) != 2 {
-				continue
+		line = strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
+		if value, ok := strings.CutPrefix(strings.ToLower(line), "[offset:"); ok && strings.HasSuffix(value, "]") {
+			if ms, err := strconv.ParseInt(strings.TrimSpace(strings.TrimSuffix(value, "]")), 10, 32); err == nil {
+				offset = time.Duration(ms) * time.Millisecond
 			}
-
-			duration, err := ParseTimestamp(
-				strings.TrimPrefix(parts[0], "["),
-			)
-
-			if err != nil {
-				continue
-			}
-
-			timeline = append(timeline, music.Cue{
-				Time: duration,
-				Type: music.CueLyric,
-				Text: strings.TrimSpace(parts[1]),
-			})
-
-		case IsLyricBreak(line):
-
-			duration, err := ParseTimestamp(
-				strings.Trim(line, "[]"),
-			)
-
-			if err != nil {
-				continue
-			}
-
-			timeline = append(timeline, music.Cue{
-				Time: duration,
-				Type: music.CueBreak,
-			})
 		}
 	}
-
+	var timeline []music.Cue
+	for _, line := range lines {
+		times, text := splitTimedLine(line)
+		kind := music.CueLyric
+		if text == "" {
+			kind = music.CueBreak
+		}
+		for _, at := range times {
+			// A positive LRC offset makes the cue appear earlier.
+			timeline = append(timeline, music.Cue{Time: max(0, at-offset), Type: kind, Text: text})
+		}
+	}
+	slices.SortStableFunc(timeline, func(a, b music.Cue) int {
+		if a.Time < b.Time {
+			return -1
+		}
+		if a.Time > b.Time {
+			return 1
+		}
+		return 0
+	})
 	return timeline
 }
 
 func ParseTimestamp(value string) (time.Duration, error) {
-
-	parts := strings.Split(value, ":")
-
-	if len(parts) != 2 {
+	minute, rest, ok := strings.Cut(value, ":")
+	sec, fraction, hasFraction := strings.Cut(strings.Replace(rest, ":", ".", 1), ".")
+	if !ok || minute == "" || len(minute) > 4 || len(sec) != 2 || hasFraction && (fraction == "" || len(fraction) > 3) {
 		return 0, fmt.Errorf("invalid timestamp: %s", value)
 	}
-
-	secondParts := strings.Split(parts[1], ".")
-
-	if len(secondParts) != 2 {
+	minutes, minErr := strconv.ParseUint(minute, 10, 16)
+	seconds, secErr := strconv.ParseUint(sec, 10, 8)
+	if minErr != nil || secErr != nil || seconds >= 60 {
 		return 0, fmt.Errorf("invalid timestamp: %s", value)
 	}
-
-	minutes, err := strconv.Atoi(parts[0])
-	if err != nil {
-		return 0, err
+	var millis uint64
+	if hasFraction {
+		parsed, err := strconv.ParseUint(fraction+strings.Repeat("0", 3-len(fraction)), 10, 16)
+		if err != nil {
+			return 0, err
+		}
+		millis = parsed
 	}
-
-	seconds, err := strconv.Atoi(secondParts[0])
-	if err != nil {
-		return 0, err
-	}
-
-	hundredths, err := strconv.Atoi(secondParts[1])
-	if err != nil {
-		return 0, err
-	}
-
-	duration :=
-		time.Duration(minutes)*time.Minute +
-			time.Duration(seconds)*time.Second +
-			time.Duration(hundredths)*10*time.Millisecond
-
-	return duration, nil
+	return time.Duration(minutes)*time.Minute + time.Duration(seconds)*time.Second + time.Duration(millis)*time.Millisecond, nil
 }
 
 func ParseDuration(value string) (time.Duration, error) {
@@ -199,61 +188,17 @@ func ParseDuration(value string) (time.Duration, error) {
 
 }
 
-func ParseLyrics(
-	lines []string,
-) string {
-
+func ParseLyrics(lines []string) string {
 	var result []string
-
-	for _, line := range lines {
-
-		switch {
-
-		case IsMetadata(line):
+	for _, raw := range lines {
+		line := strings.TrimSpace(strings.TrimPrefix(raw, "\ufeff"))
+		if IsMetadata(line) {
 			continue
-
-		case IsLyric(line):
-
-			parts := strings.SplitN(
-				line,
-				"]",
-				2,
-			)
-
-			if len(parts) != 2 {
-				continue
-			}
-
-			result = append(
-				result,
-				strings.TrimSpace(
-					parts[1],
-				),
-			)
-
-		case IsLyricBreak(line):
-
-			result = append(
-				result,
-				"",
-			)
-
-		default:
-
-			result = append(
-				result,
-				line,
-			)
-
 		}
-
+		if times, text := splitTimedLine(line); len(times) > 0 {
+			line = text
+		}
+		result = append(result, line)
 	}
-
-	return strings.TrimSpace(
-		strings.Join(
-			result,
-			"\n",
-		),
-	)
-
+	return strings.TrimSpace(strings.Join(result, "\n"))
 }

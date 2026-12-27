@@ -31,6 +31,7 @@ func enrichTrack(
 	service *enrichment.Service,
 	trackID string,
 	item metadata.PlaybackItem,
+	generation uint64,
 ) tea.Cmd {
 
 	if service == nil {
@@ -45,10 +46,11 @@ func enrichTrack(
 		)
 
 		return enrichmentMsg{
-			TrackID: trackID,
-			Match:   match,
-			Status:  status,
-			Err:     err,
+			Generation: generation,
+			TrackID:    trackID,
+			Match:      match,
+			Status:     status,
+			Err:        err,
 		}
 
 	}

@@ -51,6 +51,9 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 	m, attributed := m.reconcilePlayback(snapshot, now)
 	m = m.saveDJSetProgress(now, false)
 	if !attributed {
+		if m.CurrentStationID != "" {
+			m.RadioLyricsClock.samplePlayback(snapshot, now)
+		}
 		return m, tick()
 	}
 	snapshot.IsRadio = m.CurrentStationID != ""
@@ -84,8 +87,11 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 	}
 	previous := m.PlaybackItem
 	m, resolved := m.resolvePlaybackTrack(snapshot)
-	if snapshot.IsRadio && resolved.Observed {
-		m.observePlayback(m.PlaybackItem, m.CurrentStationID, resolved.TrackID)
+	if snapshot.IsRadio {
+		m = m.updateRadioLyricClock(snapshot, resolved, previous, now)
+		if resolved.Observed {
+			m.observePlayback(m.PlaybackItem, m.CurrentStationID, resolved.TrackID)
+		}
 	}
 	m.sampleRadioListening(snapshot, resolved.Observed)
 	position := m.playbackPosition()
@@ -147,6 +153,19 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 				snapshot.IsRadio,
 			)
 
+		}
+
+		if snapshot.IsRadio && m.Song.Album == "" && resolved.Album != "" &&
+			(m.LyricsState == lyricsSearching || m.LyricsState == lyricsUnavailable || m.RadioLyricsProvisional) {
+			m.Song.Album = resolved.Album
+			m, lyricsCmd := m.startLyricsLookup(track.Artist, track.Title, max(resolved.Duration, m.LyricsLookupDuration))
+			return m, tea.Batch(tick(), lyricsCmd)
+		}
+
+		if snapshot.IsRadio && resolved.Duration > 0 && resolved.Duration != m.LyricsLookupDuration &&
+			(m.LyricsState == lyricsSearching || m.LyricsState == lyricsUnavailable || m.RadioLyricsProvisional) {
+			m, lyricsCmd := m.startLyricsLookup(track.Artist, track.Title, resolved.Duration)
+			return m, tea.Batch(tick(), lyricsCmd)
 		}
 
 		if !snapshot.IsRadio &&

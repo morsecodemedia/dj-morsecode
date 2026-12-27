@@ -143,7 +143,8 @@ func parseTranscript(data, kind string) (Transcript, error) {
 	} else if kind == "application/json" {
 		var doc struct {
 			Segments []struct {
-				StartTime float64
+				StartTime *float64
+				EndTime   *float64
 				Body      string
 				Speaker   string
 			}
@@ -152,9 +153,14 @@ func parseTranscript(data, kind string) (Transcript, error) {
 			return Transcript{}, errors.New("invalid publisher transcript JSON")
 		}
 		for _, segment := range doc.Segments {
-			if segment.StartTime >= 0 && segment.StartTime < 1e8 && strings.TrimSpace(segment.Body) != "" {
-				result.Cues = append(result.Cues, Cue{Start: time.Duration(segment.StartTime * float64(time.Second)), Text: segment.Body, Speaker: strings.TrimSpace(segment.Speaker)})
+			if segment.StartTime == nil || *segment.StartTime < 0 || *segment.StartTime >= 1e8 || strings.TrimSpace(segment.Body) == "" {
+				continue
 			}
+			cue := Cue{Start: time.Duration(*segment.StartTime * float64(time.Second)), Text: segment.Body, Speaker: strings.TrimSpace(segment.Speaker)}
+			if segment.EndTime != nil && *segment.EndTime > *segment.StartTime && *segment.EndTime < 1e8 {
+				cue.End = time.Duration(*segment.EndTime * float64(time.Second))
+			}
+			result.Cues = append(result.Cues, cue)
 		}
 	} else if result.Timed {
 		for _, block := range strings.Split(content, "\n\n") {

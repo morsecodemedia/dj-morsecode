@@ -56,8 +56,8 @@ func (m model) renderCompactNowPlaying(station string) string {
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
-	if m.LyricsVisible && m.CurrentCue >= 0 && m.CurrentCue < len(m.Song.Timeline) {
-		rows = append(rows, m.Song.Timeline[m.CurrentCue].Text)
+	if song := m.playbackLyricsSong(); m.LyricsVisible && m.CurrentCue >= 0 && m.CurrentCue < len(song.Timeline) {
+		rows = append(rows, song.Timeline[m.CurrentCue].Text)
 	}
 	footer := "c controls • t tune • Ctrl+K commands • q quit"
 	if m.CommandMode != controls.ModeNone {

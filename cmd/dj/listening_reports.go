@@ -107,7 +107,7 @@ func writeTimeReport(out io.Writer, entries []observation.ListeningTime) error {
 	writer := csv.NewWriter(out)
 	_ = writer.Write([]string{"date", "station_id", "media_type", "session", "audible", "paused", "buffering"})
 	for _, item := range entries {
-		_ = writer.Write([]string{item.Day.Format(time.DateOnly), item.StationID, item.MediaKind, item.SessionID, item.Audible.String(), item.Paused.String(), item.Buffering.String()})
+		_ = writer.Write([]string{item.Day.Format(time.DateOnly), safeCSVReportField(item.StationID), safeCSVReportField(item.MediaKind), safeCSVReportField(item.SessionID), item.Audible.String(), item.Paused.String(), item.Buffering.String()})
 	}
 	writer.Flush()
 	return writer.Error()
@@ -336,4 +336,47 @@ func (m model) discoveryTrail() []string {
 		return []string{"No discovery trail yet."}
 	}
 	return rows
+}
+
+func exportListeningTime(path, query string, out io.Writer) error {
+	for _, token := range strings.Fields(strings.ToLower(query)) {
+		field, value, hasField := strings.Cut(token, ":")
+		if !hasField {
+			continue
+		}
+		switch field {
+		case "station", "type", "session":
+			if value != "" {
+				continue
+			}
+		case "from", "to":
+			if _, err := time.Parse(time.DateOnly, value); err == nil {
+				continue
+			}
+		}
+		return fmt.Errorf("invalid listening time filter %q", token)
+	}
+	sink := observation.OpenUserListeningSink()
+	if err := sink.Err(); err != nil {
+		return err
+	}
+	m := model{ObservationHistory: sink, ListeningReport: listeningReportView{Query: query}}
+	rows := m.filteredTimeReport()
+	file, err := stateFile(path)
+	if err != nil {
+		return err
+	}
+	if err := finishStateExport(file, writeTimeReport(file, rows)); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "Exported %d listening time rows.\n", len(rows))
+	return err
+}
+
+func safeCSVReportField(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed != "" && strings.ContainsRune("=+-@", rune(trimmed[0])) {
+		return "'" + value
+	}
+	return value
 }

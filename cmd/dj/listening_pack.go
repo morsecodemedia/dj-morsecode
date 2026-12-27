@@ -46,6 +46,18 @@ func exportListeningPack(name, destination string) error {
 		return err
 	}
 	pack := portableState{Version: 1, DJSets: []savedDJSet{set}}
+	if opening := set.Custom[0]; opening.ShowStation != "" {
+		shows, err := readFollowedRadioShows()
+		if err != nil {
+			return err
+		}
+		for _, show := range shows {
+			if show.StationID == opening.ShowStation && strings.EqualFold(show.Title, opening.ShowTitle) {
+				show.ReminderMinutes = 0
+				pack.FollowedShows = append(pack.FollowedShows, show)
+			}
+		}
+	}
 	for _, stage := range set.Custom {
 		if stage.Collection != "" && !slices.ContainsFunc(pack.StationCollections, func(c stationCollection) bool { return c.key() == stage.Collection }) {
 			i := slices.IndexFunc(collections, func(c stationCollection) bool { return c.key() == stage.Collection })
@@ -64,12 +76,7 @@ func exportListeningPack(name, destination string) error {
 			if i < 0 {
 				return fmt.Errorf("named queue %q is missing", stage.Queue)
 			}
-			kept := namedQueue{Name: queues[i].Name}
-			for _, item := range queues[i].Items {
-				if portable := portableItem(item); portable.Valid() {
-					kept.Items = append(kept.Items, portable)
-				}
-			}
+			kept := namedQueue{Name: queues[i].Name, Items: exportPortableQueue(queues[i].Items)}
 			if len(kept.Items) == 0 {
 				return fmt.Errorf("named queue %q has no portable items", stage.Queue)
 			}

@@ -40,6 +40,11 @@ func (m model) diagnosticReport() string {
 		snapshot.Valid, snapshot.IsIdle, snapshot.Paused, snapshot.Muted, snapshot.Position.Round(time.Second), snapshot.Duration.Round(time.Second),
 		len(snapshot.Metadata) > 0, m.CurrentStationID != "", m.PendingStationID != "", m.SourceMedia.Valid(), m.PendingMedia.Valid(), len(m.MediaQueue), len(m.SkippedMedia),
 		m.ObservationHistory != nil && m.ObservationHistory.Err() != nil)
+	if m.CurrentStationID != "" {
+		report += fmt.Sprintf("Radio lyric clock anchored=%t calibrated=%t elapsed=%s correction=%s timed=%t provisional=%t\n",
+			m.RadioLyricsClock.anchored, m.RadioLyricsClock.calibrated, m.playbackPosition().Round(time.Second),
+			m.RadioLyricsClock.correction, len(m.playbackLyricsSong().Timeline) > 0, m.RadioLyricsProvisional)
+	}
 	if rows := m.playbackIncidentRows(); len(rows) > 0 {
 		report += strings.Join(rows, "\n") + "\n"
 	}

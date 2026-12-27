@@ -75,7 +75,7 @@ func reportDJNoteCandidates(out io.Writer) error {
 		if notes := loadReviewedNotes(candidate.RecordingID); len(notes) > 0 {
 			status = fmt.Sprintf("%d reviewed facts · %s", len(notes), notes[0].URL)
 		} else if note, ok := djStories[candidate.RecordingID]; ok {
-			status = "Already covered · " + note.URL
+			status = fmt.Sprintf("%d curated facts · %s", 1+len(additionalDJStories[candidate.RecordingID]), note.URL)
 		}
 		if _, err := fmt.Fprintf(out, "%d plays · %s — %s · last %s\n  %s\n  %s\n", candidate.Plays, candidate.Artist, candidate.Title, candidate.Last.Local().Format(time.DateOnly), recording, status); err != nil {
 			return err

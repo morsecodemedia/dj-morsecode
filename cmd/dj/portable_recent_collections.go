@@ -94,6 +94,23 @@ func planCollectionMerge[T any](path string, local, incoming []T, key func(T) st
 
 func reviewRecentCollections(state portableState, out io.Writer) ([]recentCollectionReview, error) {
 	var plans []recentCollectionReview
+	if len(state.SmartRules) > 0 {
+		path, err := smartQueuePath()
+		if err != nil {
+			return nil, err
+		}
+		local, err := readOptionalJSON[[]smartQueueRule](path)
+		if err != nil {
+			return nil, err
+		}
+		for _, rule := range state.SmartRules {
+			if !validQueueName(rule.Name) || !validRuleNumber(rule.MaxMinutes, 600) || !validRuleNumber(rule.UnheardDays, 3650) ||
+				(rule.Folder != "" && !filepath.IsLocal(rule.Folder)) {
+				return nil, fmt.Errorf("invalid smart queue in listening pack")
+			}
+		}
+		plans = append(plans, planCollectionMerge(path, local, state.SmartRules, func(rule smartQueueRule) string { return strings.ToLower(rule.Name) }, "smart queue", out))
+	}
 	if len(state.StationCollections) > 0 {
 		dir, err := stationCollectionsDir()
 		if err != nil {

@@ -11,10 +11,12 @@ import (
 )
 
 type djSetStage struct {
-	Minutes              int
-	MinEnergy, MaxEnergy int
-	Collection           string
-	Queue, QueueKind     string `json:",omitempty"`
+	Minutes                int
+	MinEnergy, MaxEnergy   int
+	Collection             string
+	BroadcastSeconds       int    `json:",omitempty"`
+	ShowStation, ShowTitle string `json:",omitempty"`
+	Queue, QueueKind       string `json:",omitempty"`
 }
 
 type djStageEditor struct {
@@ -31,6 +33,12 @@ func validSetStages(stages [3]djSetStage) bool {
 		if stage.QueueKind != "" && (stage.QueueKind != "queue" && stage.QueueKind != "smart" || !validQueueName(stage.Queue)) {
 			return false
 		}
+		if (stage.ShowStation == "") != (stage.ShowTitle == "") || (stage.ShowStation != "" && stage.QueueKind != "") {
+			return false
+		}
+		if stage.BroadcastSeconds < 0 || stage.BroadcastSeconds > 7200 || (stage.BroadcastSeconds > 0 && stage.ShowStation == "") {
+			return false
+		}
 		if stage.Minutes < 1 || stage.Minutes > 120 || stage.MinEnergy < 1 || stage.MaxEnergy > 5 || stage.MinEnergy > stage.MaxEnergy {
 			return false
 		}
@@ -39,6 +47,9 @@ func validSetStages(stages [3]djSetStage) bool {
 }
 
 func (s djSet) stageLength(i int) time.Duration {
+	if n := s.Custom[i].BroadcastSeconds; n > 0 {
+		return time.Duration(n) * time.Second
+	}
 	if n := s.Custom[i].Minutes; n > 0 {
 		return time.Duration(n) * time.Minute
 	}

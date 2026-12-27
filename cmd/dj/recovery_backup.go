@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 const recoveryLimit = 16 << 20
@@ -165,7 +167,7 @@ func listRecovery(out io.Writer) error {
 	return nil
 }
 
-func restoreRecovery(name string, input io.Reader, out io.Writer) error {
+func restoreRecovery(name string, input io.Reader, out io.Writer, selected ...string) error {
 	dir, err := appConfigPath("recovery")
 	if err != nil {
 		return err
@@ -186,11 +188,19 @@ func restoreRecovery(name string, input io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	for _, file := range selected {
+		if _, ok := snapshot.Files[file]; !ok {
+			return fmt.Errorf("snapshot does not contain %q", file)
+		}
+	}
 	var changed []string
 	for _, file := range slices.Sorted(maps.Keys(snapshot.Files)) {
-		if !bytes.Equal(current[file], snapshot.Files[file]) {
+		if (len(selected) == 0 || slices.Contains(selected, file)) && !bytes.Equal(current[file], snapshot.Files[file]) {
 			changed = append(changed, file)
 			fmt.Fprintln(out, "Restore "+file)
+			if err := validateRecoveryFile(file, snapshot.Files[file], snapshot.Files, selected, out); err != nil {
+				return fmt.Errorf("%s: %w", file, err)
+			}
 		}
 	}
 	if len(changed) == 0 {
@@ -250,4 +260,49 @@ func restoreRecoveryBytes(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(file.Name(), path)
+}
+
+func validateRecoveryFile(name string, data []byte, snapshot map[string][]byte, selected []string, out io.Writer) error {
+	switch name {
+	case "setup.json":
+		var settings setupSettings
+		if err := json.Unmarshal(data, &settings); err != nil {
+			return err
+		}
+		if settings.MusicDirectory != "" {
+			info, err := os.Stat(settings.MusicDirectory)
+			if err != nil || !info.IsDir() {
+				fmt.Fprintln(out, "  Saved music folder is unavailable. Select another file to leave current setup in place.")
+			}
+		}
+	case "media-queue.json":
+		var queue queueState
+		if len(bytes.TrimSpace(data)) > 0 && bytes.TrimSpace(data)[0] == '[' {
+			if err := json.Unmarshal(data, &queue.Upcoming); err != nil {
+				return err
+			}
+		} else if err := json.Unmarshal(data, &queue); err != nil {
+			return err
+		}
+		m := model{}
+		m.MusicRoots, _ = configuredLocalLibraries()
+		m.MusicDirectory = configuredMusicDirectory()
+		if len(selected) == 0 || slices.Contains(selected, "setup.json") {
+			var settings setupSettings
+			if json.Unmarshal(snapshot["setup.json"], &settings) == nil && os.Getenv("DJ_MORSECODE_MUSIC_DIR") == "" {
+				m.MusicDirectory = settings.MusicDirectory
+			}
+		}
+		for _, item := range queue.Upcoming {
+			if !item.Valid() {
+				return errors.New("queue contains an invalid reference")
+			}
+			if item.Ref.Source.Kind == source.KindLocal {
+				if _, err := m.localPlaybackPath(item); err != nil {
+					fmt.Fprintf(out, "  Unavailable local queue item %q\n", item.Ref.ID)
+				}
+			}
+		}
+	}
+	return nil
 }

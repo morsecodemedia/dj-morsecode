@@ -23,6 +23,7 @@ type listeningReportView struct {
 	Query, Input, Status     string
 	Offset                   int
 	DiscoveryRows            []string
+	TrailRows                []string
 }
 
 func reportMatches(entry observation.ListeningTime, query string) bool {
@@ -211,7 +212,17 @@ func (m model) updateListeningReport(key tea.KeyMsg) model {
 			v.Editing = true
 			v.Input = v.Query
 		}
+	case "t":
+		if v.Migration {
+			if v.TrailRows == nil {
+				v.TrailRows = m.discoveryTrail()
+			} else {
+				v.TrailRows = nil
+			}
+			v.Offset = 0
+		}
 	case "tab":
+		v.TrailRows = nil
 		v.Migration = !v.Migration
 		if v.Migration {
 			v.DiscoveryRows = m.discoveryMigrations(time.Now())
@@ -253,8 +264,11 @@ func (m model) renderListeningReport() string {
 	footer := "/ filter • x export CSV • tab discovery • ↑↓ scroll • esc"
 	var rows []string
 	if v.Migration {
-		footer = "tab listening time • ↑↓ scroll • esc"
+		footer = "tab listening time • t trail/summary • ↑↓ scroll • esc"
 		rows = v.DiscoveryRows
+		if v.TrailRows != nil {
+			rows = v.TrailRows
+		}
 	} else {
 		for _, item := range m.filteredTimeReport() {
 			session := item.SessionID
@@ -271,4 +285,55 @@ func (m model) renderListeningReport() string {
 	start := min(v.Offset, max(0, len(rows)-count))
 	rows = append(slices.Clone(rows[start:min(len(rows), start+count)]), v.Status)
 	return ui.RenderWrappedControls("LISTENING REPORTS", rows, m.Width, footer)
+}
+
+func (m model) discoveryTrail() []string {
+	entries := slices.Clone(m.listeningEntries())
+	slices.SortStableFunc(entries, func(a, b history.Entry) int { return a.PlayedAt.Compare(b.PlayedAt) })
+	first := make(map[string]bool)
+	saved := m.savedTracks()
+	rows := []string{}
+	for _, entry := range entries {
+		if entry.StationID == "" {
+			continue
+		}
+		event := ""
+		switch entry.Kind {
+		case history.KindStation:
+			event = "Return tune"
+			if !first[entry.StationID] {
+				event = "First retained tune"
+				first[entry.StationID] = true
+			}
+		case history.KindTrack:
+			event = "Qualified · " + entry.Artist + " — " + entry.Title
+			if slices.ContainsFunc(saved, func(track observation.SavedTrack) bool {
+				return strings.EqualFold(track.Artist, entry.Artist) && strings.EqualFold(track.Title, entry.Title) && track.SavedAt.After(entry.PlayedAt)
+			}) {
+				event += " · saved later"
+			}
+		}
+		if event != "" {
+			rows = append(rows, entry.PlayedAt.Local().Format("Jan 2 15:04")+" · "+entry.StationID+" · "+event)
+		}
+	}
+	slices.Reverse(rows)
+	if dir, err := stationCollectionsDir(); err == nil {
+		collections, _ := readStationCollections(dir)
+		for _, collection := range collections {
+			var heard []string
+			for _, id := range collection.IDs {
+				if first[id] {
+					heard = append(heard, id)
+				}
+			}
+			if len(heard) > 0 {
+				rows = append(rows, "Collection · "+collection.Name+" · "+strings.Join(heard, ", "))
+			}
+		}
+	}
+	if len(rows) == 0 {
+		return []string{"No discovery trail yet."}
+	}
+	return rows
 }

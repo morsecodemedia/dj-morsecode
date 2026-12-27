@@ -219,6 +219,17 @@ func (m model) renderStationEditor() string {
 		for _, field := range stationEditorFields {
 			rows = append(rows, field.Key+" "+field.Name+" • "+stationEditValue(e.After, field.Key))
 		}
+		if len(e.After.ClassificationEvidence) > 0 {
+			for _, field := range reviewedClassificationFields {
+				for _, fact := range e.After.ClassificationEvidence[field] {
+					date := fact.VerifiedOn
+					if date == "" {
+						date = "date unknown"
+					}
+					rows = append(rows, field+" · "+fact.Value+" · "+fact.Source+" · "+date)
+				}
+			}
+		}
 	}
 	if e.Status != "" {
 		rows = append(rows, e.Status)

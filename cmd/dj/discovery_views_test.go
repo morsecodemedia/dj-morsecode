@@ -68,8 +68,8 @@ func TestTrackContextProvenanceAndReleaseNote(t *testing.T) {
 	}
 	next, _ = m.updateContext(contextMsg{TrackID: "current", Context: context, OK: true})
 	m = next.(model)
-	if m.DJNote != "Released on Album in 2002." {
-		t.Fatalf("unexpected release note %q", m.DJNote)
+	if m.DJNote != "" || len(m.TrackPopups.pending) != 1 || m.TrackPopups.pending[0].Text != "Released on Album in 2002." {
+		t.Fatalf("unexpected release popup schedule %+v", m.TrackPopups)
 	}
 	rows := strings.Join(m.trackDetailsRows(), "\n")
 	for _, want := range []string{"95%", "Album  2002-09  [musicbrainz]", "soul  [lastfm, artist]"} {
@@ -78,6 +78,7 @@ func TestTrackContextProvenanceAndReleaseNote(t *testing.T) {
 		}
 	}
 	m = m.clearTrackNote()
+	m.LastDJNote = time.Now()
 	m.noteTrackRelease(release, m.LastDJNote.Add(time.Minute))
 	if m.DJNote != "" {
 		t.Fatal("release note ignored shared cooldown")

@@ -1,6 +1,10 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -10,10 +14,10 @@ import (
 )
 
 type transcriptSearchHit struct {
-	Episode source.MediaItem
-	Text    string
-	At      time.Duration
-	Timed   bool
+	Episode       source.MediaItem
+	Text, Speaker string
+	At, End       time.Duration
+	Timed         bool
 }
 
 type transcriptLibrary struct {
@@ -50,9 +54,13 @@ func (m model) updateTranscriptLibrary(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 				result := transcriptLibraryResult{Request: request, Err: err}
 				for _, item := range items {
 					transcript := readOfflineEpisodeMetadata(item).Transcript
-					for _, cue := range transcript.Cues {
-						if matchesDiscovery(query, cue.Text) {
-							result.Hits = append(result.Hits, transcriptSearchHit{item, cue.Text, cue.Start, transcript.Timed})
+					for i, cue := range transcript.Cues {
+						if matchesTranscriptQuery(query, item, cue.Text, cue.Speaker) {
+							end := cue.End
+							if end <= cue.Start && i+1 < len(transcript.Cues) {
+								end = transcript.Cues[i+1].Start
+							}
+							result.Hits = append(result.Hits, transcriptSearchHit{item, cue.Text, cue.Speaker, cue.Start, end, transcript.Timed})
 							if len(result.Hits) == 200 {
 								return result
 							}
@@ -75,6 +83,14 @@ func (m model) updateTranscriptLibrary(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		v.Index = max(0, v.Index-1)
 	case "down", "j":
 		v.Index = min(max(0, len(v.Hits)-1), v.Index+1)
+	case "b", "B":
+		if len(v.Hits) > 0 {
+			hit := v.Hits[v.Index]
+			v.Status = "Moment saved."
+			if err := saveTranscriptMoment(hit, key.String() == "B"); err != nil {
+				v.Status = err.Error()
+			}
+		}
 	case "enter":
 		if len(v.Hits) > 0 {
 			hit := v.Hits[v.Index]
@@ -102,8 +118,8 @@ func (m model) receiveTranscriptLibrary(result transcriptLibraryResult) model {
 
 func (m model) renderTranscriptLibrary() string {
 	v := m.TranscriptLibrary
-	footer := "/ search • ↑↓ result • ↵ play • esc"
-	rows := []string{"Search  " + v.Query}
+	footer := "/ search • ↑↓ result • ↵ play • b moment • B excerpt • esc"
+	rows := []string{"Search  " + v.Query, "Filters: show:WORD speaker:NAME"}
 	if v.Editing {
 		return ui.RenderWrappedControls("OFFLINE TRANSCRIPT SEARCH", rows, m.Width, "↵ search • esc cancel")
 	}
@@ -116,6 +132,9 @@ func (m model) renderTranscriptLibrary() string {
 	start := min(max(0, v.Index-count/2), max(0, len(v.Hits)-count))
 	for i, item := range v.Hits[start:min(start+count, len(v.Hits))] {
 		row := item.Episode.Title + " · " + ui.PlainLine(item.Text)
+		if item.Speaker != "" {
+			row = item.Speaker + " · " + row
+		}
 		if item.Timed {
 			row = item.At.Round(time.Second).String() + " · " + row
 		}
@@ -125,4 +144,51 @@ func (m model) renderTranscriptLibrary() string {
 		rows = append(rows, row)
 	}
 	return ui.RenderWrappedControls("OFFLINE TRANSCRIPT SEARCH", rows, m.Width, footer)
+}
+
+func matchesTranscriptQuery(query string, item source.MediaItem, cue, speaker string) bool {
+	for _, term := range strings.Fields(query) {
+		field, value, _ := strings.Cut(term, ":")
+		switch strings.ToLower(field) {
+		case "show":
+			if value == "" || !matchesDiscovery(value, item.Album, item.Artist, item.Ref.Source.URI) {
+				return false
+			}
+		case "speaker":
+			if value == "" || !matchesDiscovery(value, speaker) {
+				return false
+			}
+		default:
+			if !matchesDiscovery(term, cue) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func saveTranscriptMoment(hit transcriptSearchHit, excerpt bool) error {
+	if !hit.Timed {
+		return fmt.Errorf("this cue has no playback timestamp")
+	}
+	var end time.Duration
+	if excerpt {
+		end = hit.End
+		if end <= hit.At {
+			return fmt.Errorf("this cue has no known end time")
+		}
+	}
+	dir, err := mediaBookmarksDir(hit.Episode)
+	if err != nil {
+		return err
+	}
+	name := []rune(ui.PlainLine(hit.Text))
+	if len(name) > 90 {
+		name = name[:90]
+	}
+	item := mediaBookmark{Name: string(name), Position: hit.At, End: end, Item: hit.Episode}
+	if data, err := json.Marshal(item); err != nil || len(data) >= bookmarkRecordLimit {
+		return fmt.Errorf("this item has too much metadata to save as a moment")
+	}
+	return writeStateJSON(filepath.Join(dir, rand.Text()+".json"), item, false)
 }

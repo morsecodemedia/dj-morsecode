@@ -31,6 +31,12 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 	}
 	snapshot := msg.Snapshot
 	m.LastPlayback = snapshot
+	if next, moved := m.syncQueueOwner(snapshot, now); moved {
+		return next, tick()
+	} else {
+		m = next
+	}
+	m.advanceTrackPopups(snapshot, now)
 	m.measureListeningTime(snapshot, now)
 	if next, stopped := m.checkSleepTimer(snapshot, now); stopped {
 		return next, tick()

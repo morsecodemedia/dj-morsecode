@@ -350,3 +350,16 @@ Add up to eight extra Jellyfin or Navidrome accounts in `remote-libraries.json`.
 ```
 
 Supply credentials through `DJ_MORSECODE_LIBRARY_ARCHIVE_PASSWORD` and `DJ_MORSECODE_LIBRARY_STUDIO_API_KEY`. Browse and search merge results for each provider, and playback routes back to the original library. In **Music Links**, YouTube Music playlist links open in the browser. If a saved track includes playlist context, press `p` to open its playlist or `P` to save the playlist separately.
+
+## Listening workflows
+
+- To restore selected files, run `dj recovery-restore SNAPSHOT shortcuts.json media-queue.json`. Review missing folders and queue references before confirming.
+- Open **Rotation preview** for the current station's selection reasons and eligible alternatives. Press `a` to toggle an exclusion or `r` to see session rules.
+- Follow a show and refresh **Followed show calendar**. Run `dj set-stage "Friday drive" 1 show "STATION_ID|Show title"` to use that show as the opener when its listing is fresh and it is already on air. The opener ends at the scheduled time. An unavailable or stale airing falls back to programmed radio.
+- In **Listening reports**, press Tab for discovery and `t` for the trail from first retained tunes through return visits, qualified tracks, later saves, and collections.
+- Open **Media queue** and press `H` to take over playback from another terminal using the same configuration directory. The new terminal resumes from the latest shared checkpoint.
+- Run `dj pack-export "Friday drive" friday.json` to export a DJ Set with its referenced station collections and named or smart queues. Run `dj state-import friday.json` on the receiving device to review dependencies and conflicts.
+- **Catalog maintenance** lists evidence reviews for older and undated classifications. Review a station's evidence source and date before accepting new classification fields.
+- Run `dj dj-note-candidates` to find repeated recordings. Run `dj dj-note-review RECORDING_ID` to enter a short fact and published HTTPS source, preview the pop-up, and confirm that it belongs to the displayed MusicBrainz recording. Now Playing can show up to 10 distinct sourced notes per recognized track when playback lasts long enough, with varied timing. Some recordings have only one sourced fact available.
+- In **Offline transcript search**, combine words with `show:NAME` or `speaker:NAME`. Press Enter to play a timed match, `b` to save a moment, or `B` to save an excerpt when its end is known. WebVTT and SRT matches can use the publisher's explicit cue end.
+- A narrow Now Playing pane shows the next queue item and the current or upcoming radio show as space and schedule data allow. Use Ctrl+K to reach the queue and show guide.

@@ -73,6 +73,8 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
+	QueueOwnerID         string
+	CompactSchedule      compactSchedule
 	ExtraRemoteLibraries remoteLibraries
 	CatalogMaintenance   catalogMaintenanceView
 	CatalogConflicts     map[string][]string
@@ -286,6 +288,7 @@ type model struct {
 	RecoveryStarted              time.Time
 	DJNote                       string
 	DJNoteForTrack               bool
+	TrackPopups                  trackPopups
 	LastDJNote                   time.Time
 	PlaybackStatus               string
 	PlayingEntryID               int64
@@ -348,6 +351,7 @@ func (m model) clearTrackState() model {
 	m.LocalLyric = localLyricImport{}
 	m.NowPlaying = ""
 	m.LastTrack = ""
+	m.TrackPopups = trackPopups{}
 
 	m.Song = music.Song{}
 	m.CurrentCue = 0
@@ -683,7 +687,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateWindowSize(msg)
 
 	case tickMsg:
-		m = m.notePlaybackWake(time.Time(msg)).refreshSharedPlaybackState(time.Time(msg))
+		m = m.notePlaybackWake(time.Time(msg)).refreshSharedPlaybackState(time.Time(msg)).refreshCompactSchedule(time.Time(msg))
 		m, reminder := m.showReminders(time.Time(msg))
 		m = m.tickDJSchedule(time.Time(msg))
 		m, libraryUpdate := m.watchLocalLibrary(time.Time(msg))
@@ -1112,7 +1116,7 @@ func (m model) renderView() string {
 
 func main() {
 	if len(os.Args) > 1 {
-		if os.Args[1] != "catalog-evidence" && os.Args[1] != "review-media-url" && !(len(os.Args) == 4 && (os.Args[1] == "directory-coverage" || os.Args[1] == "collection-export" || os.Args[1] == "state-export" && os.Args[3] == "--podcast-rules")) && !(len(os.Args) == 6 && os.Args[1] == "set-stage") && len(os.Args) != 3 && !(len(os.Args) == 4 && (os.Args[1] == "import-station" || os.Args[1] == "queue-import-m3u8" || os.Args[1] == "queue-export-m3u8")) &&
+		if os.Args[1] != "recovery-restore" && os.Args[1] != "pack-export" && os.Args[1] != "catalog-evidence" && os.Args[1] != "review-media-url" && !(len(os.Args) == 4 && (os.Args[1] == "directory-coverage" || os.Args[1] == "collection-export" || os.Args[1] == "state-export" && os.Args[3] == "--podcast-rules")) && !(len(os.Args) == 6 && os.Args[1] == "set-stage") && len(os.Args) != 3 && !(len(os.Args) == 4 && (os.Args[1] == "import-station" || os.Args[1] == "queue-import-m3u8" || os.Args[1] == "queue-export-m3u8")) &&
 			!(len(os.Args) == 2 && (os.Args[1] == "audit-stations" || os.Args[1] == "doctor" || os.Args[1] == "setup" || os.Args[1] == "cache" || os.Args[1] == "recovery-list" || os.Args[1] == "dj-note-candidates" || os.Args[1] == "catalog-undo" || os.Args[1] == "catalog-history")) &&
 			!(len(os.Args) == 4 && os.Args[1] == "audit-stations") && !(len(os.Args) == 5 && os.Args[1] == "state-import" && os.Args[3] == "--map") && os.Args[1] != "find-station" {
 			stationImportUsage()
@@ -1142,6 +1146,11 @@ func main() {
 				stationImportUsage()
 			}
 			err = clearContextCache(os.Args[2], os.Stdin, os.Stdout)
+		case "pack-export":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = exportListeningPack(os.Args[2], os.Args[3])
 		case "catalog-evidence":
 			err = reviewBatchStationEvidence(os.Args[2:], os.Stdin, os.Stdout)
 		case "directory-coverage", "collection-export":
@@ -1173,16 +1182,21 @@ func main() {
 				err = listRecovery(os.Stdout)
 			}
 		case "recovery-restore":
-			if len(os.Args) != 3 {
+			if len(os.Args) < 3 {
 				stationImportUsage()
 			}
-			err = restoreRecovery(os.Args[2], os.Stdin, os.Stdout)
+			err = restoreRecovery(os.Args[2], os.Stdin, os.Stdout, os.Args[3:]...)
 		case "doctor":
 			structured := len(os.Args) == 3 && os.Args[2] == "--json"
 			if len(os.Args) != 2 && !structured {
 				stationImportUsage()
 			}
 			err = doctor(os.Stdout, structured)
+		case "dj-note-review":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = reviewDJNote(os.Args[2], os.Stdin, os.Stdout)
 		case "dj-note-candidates":
 			if len(os.Args) != 2 {
 				stationImportUsage()
@@ -1287,7 +1301,7 @@ func main() {
 }
 
 func stationImportUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: dj [setup | set-stage NAME 1|2|3 queue|smart|radio QUEUE | doctor [--json] | recovery-list | recovery-restore SNAPSHOT | credential-store PROVIDER | review-media-url URL [--trust-origin ORIGIN] | cache | cache-clear PROVIDER | catalog-evidence STATION_ID... | directory-coverage FIELD QUERY | collection-export NAME FILE | collection-import FILE | dj-note-candidates | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage|catalog] name|genre|country|url|location QUERY | catalog-undo | catalog-history | queue-import-m3u8 FILE NAME | queue-export-m3u8 NAME FILE | catalog-export FILE | catalog-import FILE | state-export FILE [--podcast-rules] | state-import FILE [--map FILE] | opml-export FILE | opml-import FILE]")
+	fmt.Fprintln(os.Stderr, "Usage: dj [setup | set-stage NAME 1|2|3 queue|smart|radio|show SOURCE | doctor [--json] | recovery-list | recovery-restore SNAPSHOT [FILE...] | credential-store PROVIDER | review-media-url URL [--trust-origin ORIGIN] | cache | cache-clear PROVIDER | catalog-evidence STATION_ID... | directory-coverage FIELD QUERY | pack-export SET FILE | collection-export NAME FILE | collection-import FILE | dj-note-candidates | dj-note-review RECORDING_ID | import-m3u FILE | refresh-m3u FILE_OR_URL | import-station URL [HOMEPAGE] | audit-stations [STATION_ID] | audit-stations --audio STATION_ID | find-station [--directory radio-browser|xiph|openstations|all|homepage|catalog] name|genre|country|url|location QUERY | catalog-undo | catalog-history | queue-import-m3u8 FILE NAME | queue-export-m3u8 NAME FILE | catalog-export FILE | catalog-import FILE | state-export FILE [--podcast-rules] | state-import FILE [--map FILE] | opml-export FILE | opml-import FILE]")
 	os.Exit(2)
 }
 
@@ -1455,6 +1469,7 @@ func runDJ(catalogStatus string) error {
 		ExtraRemoteLibraries: extraLibraries,
 		AppleMusic:           appleCatalog,
 		MediaQueue:           queue.Upcoming,
+		QueueOwnerID:         observationSink.SessionID,
 		SkippedMedia:         queue.Skipped,
 		MusicRoots:           roots,
 		StationVariety:       variety,

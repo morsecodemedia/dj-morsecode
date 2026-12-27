@@ -72,7 +72,9 @@ func reportDJNoteCandidates(out io.Writer) error {
 			recording = "https://musicbrainz.org/recording/" + candidate.RecordingID
 		}
 		status := "Needs a published source"
-		if note, ok := djStories[candidate.RecordingID]; ok {
+		if notes := loadReviewedNotes(candidate.RecordingID); len(notes) > 0 {
+			status = fmt.Sprintf("%d reviewed facts · %s", len(notes), notes[0].URL)
+		} else if note, ok := djStories[candidate.RecordingID]; ok {
 			status = "Already covered · " + note.URL
 		}
 		if _, err := fmt.Fprintf(out, "%d plays · %s — %s · last %s\n  %s\n  %s\n", candidate.Plays, candidate.Artist, candidate.Title, candidate.Last.Local().Format(time.DateOnly), recording, status); err != nil {

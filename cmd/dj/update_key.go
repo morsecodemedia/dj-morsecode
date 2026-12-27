@@ -36,8 +36,14 @@ func (m model) updateKey(
 		return m.updateProgrammingControls(msg)
 	}
 	if m.RotationPreview {
-		if key == "esc" {
+		switch key {
+		case "esc":
 			m.RotationPreview = false
+		case "a":
+			m.ProgrammingControls.Open, m.ProgrammingControls.Editing = true, true
+			m.ProgrammingControls.Input = ""
+		case "r":
+			m.ProgrammingControls.Open = true
 		}
 		return m, nil
 	}

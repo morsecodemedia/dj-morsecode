@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -113,6 +114,7 @@ func (v stationClassificationReview) apply(s radio.Station) radio.Station {
 		var current []radio.FieldEvidence
 		for _, detail := range v.Draft.Evidence[field] {
 			if slices.Contains(v.Draft.values(field), detail.Value) {
+				detail.VerifiedOn = time.Now().UTC().Format(time.DateOnly)
 				current = append(current, detail)
 			}
 		}

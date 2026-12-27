@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"strconv"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -28,10 +30,14 @@ func (m model) updateContext(
 			msg.Context,
 		)
 
-	now := time.Now()
-	if len(msg.Context.Notes) > 0 {
-		m.showTrackNote(msg.Context.Notes[0].Text, now)
+	for _, note := range msg.Context.Notes {
+		m.addTrackPopup(note)
 	}
-	m.noteTrackRelease(msg.Context.Release, now)
+	release := msg.Context.Release
+	if len(msg.Context.Notes) == 0 && release.Title != "" && len(release.Date) >= 4 && release.Provider != "" {
+		if year, err := strconv.Atoi(release.Date[:4]); err == nil && year > 0 && year <= time.Now().Year() {
+			m.addTrackPopup(metadata.TrackNote{Text: fmt.Sprintf("Released on %s in %d.", release.Title, year), Source: release.Provider})
+		}
+	}
 	return m, nil
 }

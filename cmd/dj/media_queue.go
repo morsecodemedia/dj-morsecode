@@ -203,6 +203,10 @@ func (m model) enqueueMedia(item source.MediaItem) model {
 }
 
 func (m model) playNextQueuedMedia() model {
+	return m.claimQueue(false, func(m model, _ queueOwner) model { return m.playOwnedQueue() })
+}
+
+func (m model) playOwnedQueue() model {
 	skipped := 0
 	interlude := m.RadioInterlude
 	if m.CurrentStationID != "" {
@@ -258,6 +262,8 @@ func (m model) updateMediaQueue(key string) model {
 	}
 	index := min(m.MediaQueueIndex, max(0, len(m.MediaQueue)-1))
 	switch key {
+	case "H":
+		return m.takeOverQueue()
 	case "esc":
 		m.MediaQueueOpen = false
 	case "s":
@@ -320,11 +326,11 @@ func (m model) renderMediaQueue() string {
 		return m.renderSkippedQueue()
 	}
 	var rows []string
-	footer := "enter play • [/] reorder • d remove • tab skipped • esc back"
+	footer := "enter play • [/] reorder • d remove • tab skipped • H take over • esc back"
 	if m.Height <= 0 || m.Height > 9 {
 		footer = "s save • b named • g smart • x preflight • l relink • {/} move group • D remove group • " + footer
 	} else {
-		footer = "↵ play • [/] move • d remove • u undo • x check • tab skip • esc back"
+		footer = "↵ play • [/] move • d remove • u undo • x check • tab skip • H take over • esc back"
 	}
 	current := m.SourceMedia
 	if m.PendingMedia.Valid() {
@@ -332,6 +338,16 @@ func (m model) renderMediaQueue() string {
 	}
 	if current.Valid() {
 		rows = append(rows, "Current  "+current.Ref.Name)
+	}
+	if m.QueueOwnerID != "" && m.MediaQueuePath != "" {
+		owner, _ := readOptionalJSON[queueOwner](m.queueOwnerPath())
+		if owner.ID != "" && time.Since(owner.Updated) < 12*time.Second {
+			label := "Playback owner · this terminal"
+			if owner.ID != m.QueueOwnerID {
+				label = "Playback owner · another terminal"
+			}
+			rows = append(rows, label)
+		}
 	}
 	reserved := len(rows)
 	if m.PlaybackStatus != "" {
@@ -390,6 +406,13 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 		}
 	} else if end.RootID != m.PlayingEntryID || !item.Valid() {
 		return m, false
+	}
+	if m.PlayingFromQueue {
+		var moved bool
+		m, moved = m.syncQueueOwner(m.LastPlayback, time.Now())
+		if moved {
+			return m, true
+		}
 	}
 	fromQueue, pending := m.PlayingFromQueue, m.PendingEntryID == end.RootID
 	bookmark := m.SavedTrackPlayback
@@ -498,7 +521,7 @@ func (m model) updateSkippedQueue(key string) model {
 }
 
 func (m model) renderSkippedQueue() string {
-	const footer = "r return to queue • d remove • tab queue • esc back"
+	const footer = "r return to queue • d remove • tab queue • H take over • esc back"
 	index := min(m.MediaQueueIndex, max(0, len(m.SkippedMedia)-1))
 	reserved := 1
 	if m.PlaybackStatus != "" {

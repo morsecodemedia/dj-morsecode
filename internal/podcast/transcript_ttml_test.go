@@ -47,3 +47,17 @@ func TestBBCNewsLabsTTMLSample(t *testing.T) {
 		t.Fatalf("unexpected BBC cue count or timing (%d cues)", len(transcript.Cues))
 	}
 }
+
+func TestTTMLSequentialRangesAndParentBounds(t *testing.T) {
+	data := `<tt xmlns="http://www.w3.org/ns/ttml"><body begin="1s"><div begin="1s" dur="10s" timeContainer="seq">
+	<p dur="2s">First fixture</p><p begin="1s" end="4s" dur="5s">Second fixture</p><p dur="9s">Third fixture</p></div></body></tt>`
+	got, err := parseTranscript(data, "application/ttml+xml")
+	if err != nil || len(got.Cues) != 3 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for i, want := range [][2]time.Duration{{2, 4}, {5, 8}, {8, 12}} {
+		if got.Cues[i].Start != want[0]*time.Second || got.Cues[i].End != want[1]*time.Second {
+			t.Fatalf("cue %d: %+v", i, got.Cues[i])
+		}
+	}
+}

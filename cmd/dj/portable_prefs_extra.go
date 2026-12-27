@@ -65,7 +65,7 @@ func reviewPortablePreferences(state portableState, out io.Writer) ([]recentColl
 			return nil, err
 		}
 		shows := slices.DeleteFunc(slices.Clone(state.FollowedShows), func(v followedRadioShow) bool {
-			return cleanStationName(v.StationID) != v.StationID || v.StationID == "" || !validQueueName(v.Title) || len(v.ShowID) > 300 || v.ReminderMinutes < 0 || v.ReminderMinutes > 60
+			return !validPortableFollowedShow(v)
 		})
 		reviews = append(reviews, planCollectionMerge(path, current, shows, func(v followedRadioShow) string { return v.StationID + " / " + v.Title }, "followed show", out))
 	}
@@ -96,4 +96,9 @@ func reviewPortablePreferences(state portableState, out io.Writer) ([]recentColl
 		}
 	}
 	return reviews, nil
+}
+
+func validPortableFollowedShow(show followedRadioShow) bool {
+	return cleanStationName(show.StationID) == show.StationID && show.StationID != "" &&
+		validQueueName(show.Title) && len(show.ShowID) <= 300 && show.ReminderMinutes >= 0 && show.ReminderMinutes <= 60
 }

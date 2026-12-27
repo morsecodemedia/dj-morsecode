@@ -1,6 +1,9 @@
 package metadata
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 type EnrichmentStore struct {
 	mu sync.RWMutex
@@ -53,4 +56,20 @@ func (s *EnrichmentStore) Put(
 
 	s.matches[key] = match
 
+}
+
+func (s *EnrichmentStore) GetPlayback(item PlaybackItem) (EnrichmentMatch, bool) {
+	return s.Get(item.Artist, playbackEnrichmentVersion(item))
+}
+
+func (s *EnrichmentStore) PutPlayback(item PlaybackItem, match EnrichmentMatch) {
+	s.Put(item.Artist, playbackEnrichmentVersion(item), match)
+}
+
+func playbackEnrichmentVersion(item PlaybackItem) string {
+	if item.Album == "" && item.Duration <= 0 {
+		return item.Title
+	}
+	return normalizeEnrichmentKeyPart(item.Title) + "\x00" + normalizeEnrichmentKeyPart(item.Album) + "\x00" +
+		item.Duration.Round(time.Second).String()
 }

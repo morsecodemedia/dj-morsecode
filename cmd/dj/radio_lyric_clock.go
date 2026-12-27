@@ -1,0 +1,97 @@
+package main
+
+import (
+	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
+	"github.com/morsecodemedia/dj-morsecode/internal/music"
+)
+
+type radioLyricClock struct {
+	track                                          string
+	root, entry                                    int64
+	sample, calibrationChecked                     time.Time
+	position, elapsed, correction                  time.Duration
+	playing, anchored, calibrated, publisherAnchor bool
+}
+
+func radioLyricCorrection(station string) (time.Duration, bool) {
+	offset, configured, _ := readRadioLyricCorrection(station)
+	return offset, configured
+}
+
+func readRadioLyricCorrection(station string) (time.Duration, bool, error) {
+	path, err := appConfigPath(radioLyricOffsetsFile)
+	if err != nil {
+		return 0, false, err
+	}
+	offsets, err := readOptionalJSON[map[string]int64](path)
+	if err != nil {
+		return 0, false, err
+	}
+	ms, configured := offsets[station]
+	return time.Duration(min(maxRadioLyricOffsetMS, max(-maxRadioLyricOffsetMS, ms))) * time.Millisecond, configured, nil
+}
+
+func (c *radioLyricClock) refreshCalibration(station string, now time.Time) {
+	if !c.calibrationChecked.IsZero() && now.Sub(c.calibrationChecked) < 3*time.Second {
+		return
+	}
+	c.calibrationChecked = now
+	offset, calibrated, err := readRadioLyricCorrection(station)
+	if err != nil {
+		return
+	}
+	if c.publisherAnchor && !calibrated {
+		c.anchored, c.publisherAnchor = false, false
+	}
+	c.correction, c.calibrated = offset, calibrated
+}
+func (m model) updateRadioLyricClock(snapshot playbackSnapshot, resolved playbackTrack, previous metadata.PlaybackItem, now time.Time) model {
+	clock := &m.RadioLyricsClock
+	if snapshot.RootID != clock.root || snapshot.EntryID != clock.entry || clock.track != resolved.TrackID {
+		boundary := clock.root == snapshot.RootID && clock.entry == snapshot.EntryID &&
+			clock.track != "" && resolved.Observed && previous.HasTrackIdentity() &&
+			m.PlaybackItem.HasTrackIdentity() && !previous.SameTrackIdentity(m.PlaybackItem) &&
+			!clock.sample.IsZero() && now.Sub(clock.sample) <= 3*TickRate && clock.playing &&
+			snapshot.Valid && !snapshot.IsIdle && !snapshot.Paused
+		*clock = radioLyricClock{track: resolved.TrackID, root: snapshot.RootID, entry: snapshot.EntryID, anchored: boundary}
+	}
+	clock.refreshCalibration(m.CurrentStationID, now)
+	clock.samplePlayback(snapshot, now)
+	return m
+}
+
+func (c *radioLyricClock) samplePlayback(snapshot playbackSnapshot, now time.Time) {
+	if !snapshot.Valid || snapshot.RootID == 0 || snapshot.RootID != c.root || snapshot.EntryID != c.entry {
+		// Keep the last valid sample across a brief IPC failure. A long
+		// gap or a position discontinuity invalidates the anchor on return.
+		return
+	}
+	playing := !snapshot.IsIdle && !snapshot.Paused
+	if c.anchored && playing && c.playing {
+		wall := now.Sub(c.sample)
+		delta := snapshot.Position - c.position
+		switch {
+		case wall <= 0:
+		case c.position > 0 && snapshot.Position > 0 && delta >= 0 && delta <= wall+2*time.Second && wall <= 3*TickRate:
+			c.elapsed += delta
+		case c.position == 0 && snapshot.Position >= 0 && wall <= 3*TickRate:
+			c.elapsed += wall
+		default:
+			c.anchored = false
+		}
+	} else if c.anchored && playing && !c.playing && c.position > 0 && snapshot.Position > 0 &&
+		(snapshot.Position-c.position).Abs() > 2*time.Second {
+		c.anchored = false
+	}
+	c.sample, c.position, c.playing = now, snapshot.Position, playing
+}
+
+func (m model) playbackLyricsSong() music.Song {
+	song := m.Song
+	if m.CurrentStationID != "" && (m.RadioLyricsLiveVersion || !m.RadioLyricsClock.anchored || m.RadioLyricsClock.track != m.LastTrack) {
+		song.Timeline = nil
+	}
+	return song
+}

@@ -14,8 +14,10 @@ func (m model) startTrack(
 	isRadio bool,
 ) (tea.Model, tea.Cmd) {
 
-	m = m.clearTrackNote()
+	m = m.clearTrackNote().cancelLyricsLookup().cancelRadioPublisherLookup()
 	m.TrackPopups = trackPopups{}
+	m.RadioTrackGeneration++
+	m.RadioLyricsLiveVersion = false
 	m.LocalLyric = localLyricImport{}
 	m.PersonalTrackNote = metadata.TrackNote{}
 	if !m.PersonalNoteEditor.Library {
@@ -76,6 +78,7 @@ func (m model) startTrack(
 		m.EnrichmentService,
 		resolved.TrackID,
 		enrichmentItem,
+		m.RadioTrackGeneration,
 	)
 
 	song, ok := m.loadLocalLyrics()
@@ -112,11 +115,16 @@ func (m model) startTrack(
 
 	}
 
+	var publisherCmd tea.Cmd
+	if isRadio {
+		m, publisherCmd = m.lookupRadioPublisherLyrics()
+	}
 	m, lyricsCmd := m.startLyricsLookup(track.Artist, track.Title, resolved.Duration)
 	return m, tea.Batch(
 		tick(),
 		lyricsCmd,
 		enrichmentCmd,
+		publisherCmd,
 	)
 
 }

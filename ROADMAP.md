@@ -44,6 +44,19 @@ Manual and platform work remains open:
 - Added queue ownership and handoff, portable listening packs, dated station evidence, and timed pop-ups for reviewed DJ Notes.
 - Added show and speaker filters with transcript moment and excerpt actions, and a narrow playback workspace with upcoming queue and schedule information.
 
+### Live-radio lyrics and enrichment
+
+- Added version-aware radio lyric lookup, plain text fallback for uncertain recording matches, and a playback-tracked sync clock with per-station calibration. KEXP playlist metadata can supply album evidence and an approximate airtime anchor when calibrated. [LRCLIB API](https://lrclib.net/docs.txt) · [KEXP playlist metadata](https://api.kexp.org/v2/plays/)
+- Added published cue ranges for Podcast Namespace JSON and supported sequential media-time TTML transcripts. [Podcast Namespace formats](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md) · [TTML timing](https://www.w3.org/TR/ttml2/#timing-attribute-vocabulary)
+- Added a read-only station evidence report, reviewed genre and context updates, and six companion facts for confirmed recordings already in the DJ Notes catalog.
+
+### Offline and automation workflows
+
+- Added offline transcript listing, export to text, JSON, or WebVTT, and publisher transcript refresh that preserves downloaded audio and chapters. An offline audit reports missing manifests, damaged metadata, protection markers, and resumable partials.
+- Added read-only recovery and portable-state previews, including DJ Set dependencies. Listening packs carry their opening followed show, and portable queues retain item groups with fresh group identifiers on import.
+- Added schedule and listening-time CLI reports. Auto-start slots are shared across terminals to prevent duplicate scheduled playback.
+- Radio lyric calibration reloads during playback. The clock can bridge a brief missed sample when the next player position is continuous.
+
 ## Current Foundation
 
 DJ MorseCode currently provides:
@@ -285,7 +298,7 @@ It should still feel like another pane in tmux rather than another application.
 
 ## Other Media
 
-Followed RSS podcasts support episode status, a cached Podcast Inbox, a Continue Listening shelf shared with audiobooks, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML, TTML, and Podlove XML transcripts support search and timed navigation when cue times are present. TTML currently supports media-time captions with parallel timing and speaker metadata. [BBC News Labs TTML sample](https://github.com/bbc/subtitles-generator/blob/master/example-output/test-premiere.xml). The transcript reader falls back between published formats and lets listeners choose another available version and filter by publisher-provided speaker labels. Podcasts and audiobooks can save multiple named moments independently of resume progress. Timed transcript cues can create moments directly, and a searchable library on Home opens, renames, retimes, and deletes moments across episodes and books. The podcast inbox filters by show, status, and age and supports batch marking, queueing, and downloading. The offline manager shows progress and disk usage, enforces a storage budget, and previews cleanup while honoring protected episodes. Press `s` in an episode list to manage an individual download or `o` on Podcasts to open the offline manager. Open the sleep timer with `Ctrl+T` and choose a duration, the end of the episode or book, or the end of the current chapter when chapter timing is available.
+Followed RSS podcasts support episode status, a cached Podcast Inbox, a Continue Listening shelf shared with audiobooks, chapters, and searchable publisher transcripts. Local M4B audiobooks use embedded chapters. Both sources share speed and progress controls. The Live News & Talk picker opens spoken-word stations and can display program and presenter metadata. Publisher HTML, TTML, and Podlove XML transcripts support search and timed navigation when cue times are present. TTML supports media-time captions with parallel timing, sequential intervals with known preceding ends, and speaker metadata. [BBC News Labs TTML sample](https://github.com/bbc/subtitles-generator/blob/master/example-output/test-premiere.xml). The transcript reader falls back between published formats and lets listeners choose another available version and filter by publisher-provided speaker labels. Podcasts and audiobooks can save multiple named moments independently of resume progress. Timed transcript cues can create moments directly, and a searchable library on Home opens, renames, retimes, and deletes moments across episodes and books. The podcast inbox filters by show, status, and age and supports batch marking, queueing, and downloading. The offline manager shows progress and disk usage, enforces a storage budget, and previews cleanup while honoring protected episodes. Press `s` in an episode list to manage an individual download or `o` on Podcasts to open the offline manager. Open the sleep timer with `Ctrl+T` and choose a duration, the end of the episode or book, or the end of the current chapter when chapter timing is available.
 
 Those modes should earn their way into the product rather than complicating the radio experience prematurely.
 

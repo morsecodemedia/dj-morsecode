@@ -13,3 +13,15 @@ func TestPublisherVTTKeepsExplicitCueEnd(t *testing.T) {
 		t.Fatalf("transcript %+v: %v", got, err)
 	}
 }
+
+func TestPodcastJSONUsesPublisherEndAndSkipsUntimedSegments(t *testing.T) {
+	payload := `{"version":"1.0.0","segments":[
+	{"speaker":"Fixture host","startTime":1.2,"endTime":2.7,"body":"First cue"},
+	{"speaker":"Fixture guest","startTime":3.5,"endTime":2,"body":"Open end"},
+	{"speaker":"Fixture guest","body":"Untimed text"}
+	]}`
+	got, err := parseTranscript(payload, "application/json")
+	if err != nil || len(got.Cues) != 2 || got.Cues[0].End != 2700*time.Millisecond || got.Cues[1].End != 0 {
+		t.Fatalf("%+v: %v", got, err)
+	}
+}

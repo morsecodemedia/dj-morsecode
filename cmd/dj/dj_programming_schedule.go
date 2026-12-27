@@ -31,9 +31,9 @@ func nextDJOccurrence(rule djScheduleRule, now time.Time) (time.Time, bool) {
 	}
 	for offset := 0; offset <= 7; offset++ {
 		day := now.AddDate(0, 0, offset)
-		weekday := day.Weekday().String()
 		allowed := slices.ContainsFunc(rule.Days, func(name string) bool {
-			return strings.EqualFold(name, weekday) || strings.EqualFold(name, weekday[:3])
+			weekday, valid := scheduleWeekday(name)
+			return valid && weekday == day.Weekday()
 		})
 		if !allowed {
 			continue
@@ -144,7 +144,7 @@ func (m model) tickDJSchedule(now time.Time) model {
 				if !strings.EqualFold(set.Name, rule.Set) {
 					continue
 				}
-				return m.startScheduledVibe(set)
+				return m.startClaimedDJSchedule(now, func(m model) model { return m.startScheduledVibe(set) })
 			}
 		} else {
 			path, err := listeningProfilesPath()
@@ -157,7 +157,7 @@ func (m model) tickDJSchedule(now time.Time) model {
 			}
 			for _, profile := range profiles {
 				if strings.EqualFold(profile.Name, rule.Profile) {
-					return m.applyListeningProfile(profile)
+					return m.startClaimedDJSchedule(now, func(m model) model { return m.applyListeningProfile(profile) })
 				}
 			}
 		}

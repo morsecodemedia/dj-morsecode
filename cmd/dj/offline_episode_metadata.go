@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
@@ -79,21 +81,42 @@ func saveOfflineEpisodeMetadata(ctx context.Context, item source.MediaItem) {
 		if len(existing.Chapters) > 0 {
 			prior.Chapters = existing.Chapters
 		}
-		data, err := json.Marshal(prior)
-		if err != nil || len(data) > offlineMetadataLimit {
-			return err
-		}
-		sidecar := path + ".publisher.json"
-		usage, err := offlineDiskUsage(filepath.Dir(path))
-		if err != nil {
-			return err
-		}
-		if info, err := os.Stat(sidecar); err == nil {
-			usage -= info.Size()
-		}
-		if usage+int64(len(data))+1 <= podcastBudget() {
-			return saveStateJSON(sidecar, prior)
-		}
-		return nil
+		return writeOfflineEpisodeMetadata(path, prior)
 	})
+}
+
+func storeRefreshedTranscript(item source.MediaItem, path string, prior offlineEpisodeMetadata, transcript podcast.Transcript, version int) error {
+	return withFileLock(filepath.Join(filepath.Dir(path), ".budget-lock"), func() error {
+		if current, _ := localPodcastEpisode(item); current != path {
+			return errors.New("episode download changed during transcript refresh")
+		}
+		existing := readOfflineEpisodeMetadata(item)
+		if existing.TranscriptVersion != prior.TranscriptVersion || !reflect.DeepEqual(existing.Transcript, prior.Transcript) {
+			return errors.New("transcript changed during refresh; retry")
+		}
+		existing.Transcript, existing.TranscriptVersion = transcript, version
+		return writeOfflineEpisodeMetadata(path, existing)
+	})
+}
+
+func writeOfflineEpisodeMetadata(path string, value offlineEpisodeMetadata) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	if len(data) > offlineMetadataLimit {
+		return errors.New("publisher metadata exceeds the offline limit")
+	}
+	sidecar := path + ".publisher.json"
+	usage, err := offlineDiskUsage(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	if info, err := os.Stat(sidecar); err == nil {
+		usage -= info.Size()
+	}
+	if usage+int64(len(data))+1 > podcastBudget() {
+		return errors.New("offline podcast storage limit reached")
+	}
+	return saveStateJSON(sidecar, value)
 }

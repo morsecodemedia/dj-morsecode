@@ -1101,3 +1101,17 @@ Publisher schedules enter through broadcaster adapters and a bounded local cache
 Remote music source references identify the originating provider and library. The remote browser and discovery aggregate catalog results, then route album expansion, lyrics, and playback by the saved reference. Provider metadata clients share concurrency limits and publisher cooldowns. Stream transfers use their existing playback relay paths.
 
 Release packaging generates a CycloneDX inventory from each compiled Go binary. CI verifies checksums and package smoke tests for each target. The tag workflow verifies the combined checksums and requests GitHub provenance before publishing the archives and inventories.
+
+
+## Live-radio lyric timing
+
+The radio lyric clock tracks the active stream entry and track. Version selection uses broadcaster metadata, accepted enrichment, and LRCLIB candidates. Provisional plain text is kept in memory. Radio provider requests are canceled when the track changes, and request IDs prevent late responses from populating a later play of the same track.
+
+A continuous playback transition can anchor the clock. KEXP playlist airtime is an alternate anchor for calibrated stations after the currently reported artist and title match one recent publisher record. The clock advances with playback samples, suspends on pauses, and drops its anchor on a discontinuity. Local files and other finite media use their normal playback position.
+
+
+## Offline and automation workflows
+
+Transcript export reads publisher metadata sidecars. A refresh replaces only transcript data after rechecking the existing sidecar and the download under the storage lock. Offline audit reports filesystem and manifest consistency from local files.
+
+Portable restore can stop after dependency resolution and review. Queue group identifiers are scoped during export and regenerated during import. Scheduled playback claims its local minute under a per-configuration file lock before dispatching the set or profile, so concurrent terminals cannot start the same slot.

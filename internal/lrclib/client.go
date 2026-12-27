@@ -117,6 +117,10 @@ func (c *Client) Search(artist, title string) ([]Result, error) {
 
 func (c *Client) SearchContext(ctx context.Context, artist, title string) ([]Result, error) {
 
+	return c.search(ctx, artist, title, "")
+}
+
+func (c *Client) search(ctx context.Context, artist, title, album string) ([]Result, error) {
 	endpoint, err := url.Parse(c.BaseURL + "/api/search")
 	if err != nil {
 		return nil, fmt.Errorf("parse LRCLIB URL: %w", err)
@@ -129,6 +133,9 @@ func (c *Client) SearchContext(ctx context.Context, artist, title string) ([]Res
 		query.Set("artist_name", artist)
 	}
 
+	if album != "" {
+		query.Set("album_name", album)
+	}
 	endpoint.RawQuery = query.Encode()
 
 	request, err := http.NewRequestWithContext(ctx,

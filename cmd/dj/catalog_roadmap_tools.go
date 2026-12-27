@@ -31,6 +31,11 @@ func reviewBatchStationEvidence(ids []string, input io.Reader, out io.Writer) er
 	}
 	stations := catalog.Stations()
 	tags, moods := stationVocabulary(stations)
+	var genres, contexts []string
+	for _, station := range stations {
+		genres = append(genres, station.Genre)
+		contexts = append(contexts, station.Contexts...)
+	}
 	sink := observation.OpenUserListeningSink()
 	scanner := bufio.NewScanner(input)
 	type edit struct{ Before, After radio.Station }
@@ -63,16 +68,17 @@ func reviewBatchStationEvidence(ids []string, input io.Reader, out io.Writer) er
 		}
 		artists := make(map[string]int)
 		for _, listen := range sink.RadioListens() {
-			if listen.StationID == id && listen.RecordingID != "" && listen.Artist != "" {
+			if listen.StationID == id && listen.RecordingID != "" && listen.Artist != "" &&
+				listen.PlayedAt.After(time.Now().AddDate(0, -3, 0)) {
 				artists[listen.Artist]++
 			}
 		}
 		for _, artist := range slices.Sorted(maps.Keys(artists)) {
 			if artists[artist] >= 2 {
-				evidence = append(evidence, stationEvidence{"Qualified recording history", artist})
+				fmt.Fprintf(out, "%s · recent qualified listens · %s (%d)\n", before.Name, ui.PlainLine(artist), artists[artist])
 			}
 		}
-		after := applyBatchEvidence(before, evidence, tags, moods, scanner, out)
+		after := applyBatchEvidence(before, evidence, tags, moods, contexts, genres, scanner, out)
 		edits = append(edits, edit{before, after})
 	}
 	if err := scanner.Err(); err != nil {
@@ -93,32 +99,71 @@ func reviewBatchStationEvidence(ids []string, input io.Reader, out io.Writer) er
 	return nil
 }
 
-func applyBatchEvidence(station radio.Station, evidence []stationEvidence, tags, moods []string, input *bufio.Scanner, out io.Writer) radio.Station {
+func applyBatchEvidence(station radio.Station, evidence []stationEvidence, tags, moods, contexts, genres []string, input *bufio.Scanner, out io.Writer) radio.Station {
 	next := station
+	next.ClassificationEvidence = maps.Clone(station.ClassificationEvidence)
+	today := time.Now().UTC().Format(time.DateOnly)
 	for _, field := range []struct {
-		Name       string
-		Current    *[]string
-		Vocabulary []string
-	}{{"tags", &next.Tags, tags}, {"moods", &next.Moods, moods}} {
+		name       string
+		current    *[]string
+		vocabulary []string
+	}{{"tags", &next.Tags, tags}, {"moods", &next.Moods, moods}, {"contexts", &next.Contexts, contexts}, {"genre", nil, genres}} {
+		seen := make(map[string]bool)
 		for _, item := range evidence {
-			for _, term := range termsInEvidence(item.text, field.Vocabulary) {
-				if slices.Contains(*field.Current, term) {
+			// Existing artist names can support a station review, but should
+			// not be interpreted as a genre or mood (e.g. a band named "Air").
+			if item.source == "Qualified recording history" {
+				continue
+			}
+			for _, term := range termsInEvidence(item.text, field.vocabulary) {
+				key := strings.ToLower(term) + "\x00" + item.source
+				if seen[key] {
 					continue
 				}
-				fmt.Fprintf(out, "%s · add %s %q from %s? [y/N]\n", station.Name, field.Name, term, item.source)
+				seen[key] = true
+				equalValue := func(value string) bool { return strings.EqualFold(value, term) }
+				entries := next.ClassificationEvidence[field.name]
+				position := slices.IndexFunc(entries, func(fact radio.FieldEvidence) bool {
+					return equalValue(fact.Value) && fact.Source == item.source
+				})
+				verb := "add"
+				if field.current == nil {
+					verb = "set"
+					if equalValue(next.Genre) {
+						verb = "verify"
+					}
+				} else if slices.ContainsFunc(*field.current, equalValue) {
+					verb = "verify"
+				}
+				text := cleanStationName(item.text)
+				if verb == "verify" && position >= 0 && entries[position].VerifiedOn == today && entries[position].Text == text {
+					continue
+				}
+				fmt.Fprintf(out, "%s · %s %s %q from %s? [y/N]\n", station.Name, verb, field.name, term, item.source)
 				if !input.Scan() {
 					return next
 				}
 				if !strings.EqualFold(strings.TrimSpace(input.Text()), "y") {
 					continue
 				}
-				*field.Current = append(slices.Clone(*field.Current), term)
+				if verb == "set" {
+					next.Genre = term
+					entries = slices.DeleteFunc(slices.Clone(entries), func(fact radio.FieldEvidence) bool { return !equalValue(fact.Value) })
+					position = slices.IndexFunc(entries, func(fact radio.FieldEvidence) bool { return fact.Source == item.source })
+				} else if verb == "add" {
+					*field.current = append(slices.Clone(*field.current), term)
+				}
+				fact := radio.FieldEvidence{Value: term, Source: item.source, Text: text, VerifiedOn: today}
+				if position >= 0 {
+					entries = slices.Clone(entries)
+					entries[position] = fact
+				} else {
+					entries = append(slices.Clone(entries), fact)
+				}
 				if next.ClassificationEvidence == nil {
 					next.ClassificationEvidence = make(map[string][]radio.FieldEvidence)
-				} else {
-					next.ClassificationEvidence = maps.Clone(next.ClassificationEvidence)
 				}
-				next.ClassificationEvidence[field.Name] = append(slices.Clone(next.ClassificationEvidence[field.Name]), radio.FieldEvidence{Value: term, Source: item.source, Text: cleanStationName(item.text), VerifiedOn: time.Now().UTC().Format(time.DateOnly)})
+				next.ClassificationEvidence[field.name] = entries
 			}
 		}
 	}

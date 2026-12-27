@@ -17,11 +17,12 @@ const ttmlMetadata = ttmlNamespace + "#metadata"
 const ttmlParameters = ttmlNamespace + "#parameter"
 
 type ttmlNode struct {
-	name                xml.Name
-	begin, agent, id    string
-	timeBase, container string
-	children            []ttmlNode
-	text                string
+	name                 xml.Name
+	begin, end, duration string
+	agent, id            string
+	timeBase, container  string
+	children             []ttmlNode
+	text                 string
 }
 
 func parseTTMLTranscript(content string) (Transcript, error) {
@@ -48,6 +49,10 @@ func parseTTMLTranscript(content string) (Transcript, error) {
 				switch attr.Name {
 				case xml.Name{Local: "begin"}:
 					node.begin = attr.Value
+				case xml.Name{Local: "end"}:
+					node.end = attr.Value
+				case xml.Name{Local: "dur"}:
+					node.duration = attr.Value
 				case xml.Name{Local: "timeContainer"}:
 					node.container = attr.Value
 				case xml.Name{Space: ttmlMetadata, Local: "agent"}:
@@ -118,27 +123,50 @@ func parseTTMLTranscript(content string) (Transcript, error) {
 	}
 	agents(root)
 	result := Transcript{Timed: true}
-	var walk func(ttmlNode, time.Duration, bool, string) error
-	walk = func(n ttmlNode, current time.Duration, timed bool, agent string) error {
+	var walk func(ttmlNode, time.Duration, time.Duration, bool, string) (time.Duration, error)
+	walk = func(n ttmlNode, base, parentEnd time.Duration, timed bool, agent string) (time.Duration, error) {
 		if n.name.Space != ttmlNamespace || n.name.Local == "head" {
-			return nil
+			return base, nil
 		}
-		if n.container == "seq" {
-			return errors.New("sequential TTML timing is unsupported")
-		}
+		current := base
 		if n.begin != "" {
 			offset, ok := ttmlTime(n.begin, frameRate)
 			if !ok {
-				return errors.New("unsupported TTML cue timing")
+				return 0, errors.New("unsupported TTML cue timing")
 			}
-			current, timed = current+offset, true
+			current, timed = base+offset, true
+		}
+		end := parentEnd
+		explicit := false
+		for _, boundary := range []struct {
+			expression string
+			origin     time.Duration
+		}{{n.end, base}, {n.duration, current}} {
+			if boundary.expression == "" {
+				continue
+			}
+			offset, ok := ttmlTime(boundary.expression, frameRate)
+			if !ok {
+				return 0, errors.New("unsupported TTML cue end")
+			}
+			limit := boundary.origin + offset
+			if end == 0 || limit < end {
+				end = limit
+			}
+			explicit = true
+			if limit <= current {
+				return current, nil
+			}
+		}
+		if end != 0 && current >= end {
+			return current, nil
 		}
 		if n.agent != "" {
 			agent = n.agent
 		}
 		if n.name.Local == "p" {
 			text := ttmlText(n)
-			if text != "" && timed {
+			if text != "" && (timed || explicit) {
 				if agent == "" {
 					for _, child := range n.children {
 						if child.agent != "" {
@@ -147,18 +175,37 @@ func parseTTMLTranscript(content string) (Transcript, error) {
 						}
 					}
 				}
-				result.Cues = append(result.Cues, Cue{Start: current, Text: text, Speaker: names[strings.TrimPrefix(agent, "#")]})
+				result.Cues = append(result.Cues, Cue{Start: current, End: end, Text: text, Speaker: names[strings.TrimPrefix(agent, "#")]})
 			}
-			return nil
+			return end, nil
 		}
+		cursor, last := current, current
+		unbounded := false
 		for _, child := range n.children {
-			if err := walk(child, current, timed, agent); err != nil {
-				return err
+			if child.name.Space != ttmlNamespace || child.name.Local == "head" {
+				continue
+			}
+			if n.container == "seq" && unbounded {
+				return 0, errors.New("sequential TTML cue requires a known preceding end")
+			}
+			childEnd, err := walk(child, cursor, end, timed || n.container == "seq", agent)
+			if err != nil {
+				return 0, err
+			}
+			if childEnd == 0 {
+				unbounded = true
+			}
+			last = max(last, childEnd)
+			if n.container == "seq" {
+				cursor = childEnd
 			}
 		}
-		return nil
+		if explicit || unbounded {
+			return end, nil
+		}
+		return last, nil
 	}
-	if err := walk(root, 0, false, ""); err != nil {
+	if _, err := walk(root, 0, 0, false, ""); err != nil {
 		return Transcript{}, err
 	}
 	slices.SortStableFunc(result.Cues, func(a, b Cue) int { return cmp.Compare(a.Start, b.Start) })

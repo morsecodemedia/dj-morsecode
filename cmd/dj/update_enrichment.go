@@ -14,7 +14,7 @@ func (m model) updateEnrichment(
 		return m, nil
 	}
 
-	if msg.TrackID != m.LastTrack {
+	if msg.TrackID != m.LastTrack || (msg.Generation != 0 && msg.Generation != m.RadioTrackGeneration) {
 		return m, nil
 	}
 
@@ -25,6 +25,7 @@ func (m model) updateEnrichment(
 
 	m.EnrichmentMatch = msg.Match
 	if song, ok := m.loadLocalLyrics(); ok {
+		m = m.cancelLyricsLookup()
 		m.Song.Lyrics, m.Song.Timeline, m.LyricsState = song.Lyrics, song.Timeline, lyricsUser
 		m.CurrentCue = 0
 	}
@@ -38,7 +39,7 @@ func (m model) updateEnrichment(
 			m.addTrackPopup(note)
 		}
 	}
-	if story, ok := curatedDJStory(msg.Match.Track); ok {
+	for _, story := range curatedDJStories(msg.Match.Track) {
 		m.TrackContext = metadata.MergeTrackContext(m.TrackContext, metadata.TrackContext{Notes: []metadata.TrackNote{story}})
 		m.addTrackPopup(story)
 	}
@@ -49,14 +50,14 @@ func (m model) updateEnrichment(
 		msg.Match.Track,
 	)
 
-	if msg.Match.Duration <= 0 ||
-		msg.Match.Duration == m.LyricsLookupDuration {
+	if msg.Match.Duration <= 0 || msg.Match.Duration == m.LyricsLookupDuration ||
+		(m.CurrentStationID != "" && m.PlaybackItem.Duration > 0) {
 
 		return m, contextCmd
 	}
 
 	if m.LyricsState == lyricsUser || m.LyricsState == lyricsLocal ||
-		m.LyricsState == lyricsRemote || m.LyricsState == lyricsJellyfin || m.LyricsState == lyricsRejected {
+		(m.LyricsState == lyricsRemote && !m.RadioLyricsProvisional) || m.LyricsState == lyricsJellyfin || m.LyricsState == lyricsRejected {
 
 		return m, contextCmd
 	}

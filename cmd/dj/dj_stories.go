@@ -103,13 +103,29 @@ var djStories = map[string]metadata.TrackNote{
 	},
 }
 
-func curatedDJStory(track metadata.CanonicalTrack) (metadata.TrackNote, bool) {
+// These facts refer to the same confirmed recordings as their lead notes.
+var additionalDJStories = map[string][]metadata.TrackNote{
+	"66908b7f-050f-4e8d-82b0-a768a3d80c63": {
+		{Text: "Lindsey Buckingham added the acoustic guitar late to answer the phrasing of the verse vocal.", Source: "Lindsey Buckingham, Song Exploder", URL: "https://songexploder.net/transcripts/fleetwood-mac-transcript.pdf"},
+		{Text: "Christine McVie and Stevie Nicks joined Buckingham to work out a three-part backing harmony after he recorded the lead.", Source: "Lindsey Buckingham, Song Exploder", URL: "https://songexploder.net/transcripts/fleetwood-mac-transcript.pdf"},
+		{Text: "John McVie supplied the melodic bass line in the chorus after Buckingham asked for a steadier part in the verses.", Source: "Lindsey Buckingham, Song Exploder", URL: "https://songexploder.net/transcripts/fleetwood-mac-transcript.pdf"},
+	},
+	"15e883d4-a77c-4bc8-aa2b-42209946b42e": {
+		{Text: "Peggy Lee first heard Little Willie John’s recording because her bassist Max Bennett brought it to her.", Source: "Peggy Lee interview", URL: "https://www.peggylee.com/thirty-years-of-fever/"},
+		{Text: "Peggy Lee built the recording around bass, drums, and finger snaps. Jack Marshall conducted the session.", Source: "Peggy Lee interview", URL: "https://www.peggylee.com/thirty-years-of-fever/"},
+	},
+	"d4e0a590-e461-499a-8f62-b595b6c65ada": {
+		{Text: "Peter Buck recalled that the shape of Out of Time only became clear to him as R.E.M. mixed it at Prince’s Paisley Park studio.", Source: "Peter Buck interview, Salon", URL: "https://www.salon.com/2016/12/17/peter-buck-chimes-looking-back-at-r-e-ms-out-of-time-and-losing-our-religion/"},
+	},
+}
+
+func curatedDJStories(track metadata.CanonicalTrack) []metadata.TrackNote {
 	for _, id := range track.Identifiers {
 		if id.Scheme == metadata.IdentifierMusicBrainz {
 			if note, ok := djStories[id.Value]; ok {
-				return note, true
+				return append([]metadata.TrackNote{note}, additionalDJStories[id.Value]...)
 			}
 		}
 	}
-	return metadata.TrackNote{}, false
+	return nil
 }

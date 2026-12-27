@@ -25,7 +25,7 @@ var recoveryFiles = []string{
 	"listening-profiles.json", "history-retention.json", "followed-radio-shows.json",
 	"podcasts.json", "smart-queues.json", "local-relinks.json", "external-catalogs.json",
 	"dj-schedule.json", "show-reminders.json", "podcast-cleanup.json", "spoken-preferences.json",
-	"remote-libraries.json", "audiobook-parts.json",
+	"remote-libraries.json", "audiobook-parts.json", radioLyricOffsetsFile,
 }
 
 type recoverySnapshot struct {
@@ -205,6 +205,9 @@ func restoreRecovery(name string, input io.Reader, out io.Writer, selected ...st
 	}
 	if len(changed) == 0 {
 		fmt.Fprintln(out, "These files already match the snapshot.")
+		return nil
+	}
+	if input == nil {
 		return nil
 	}
 	approved, err := confirmTransfer(input, out)

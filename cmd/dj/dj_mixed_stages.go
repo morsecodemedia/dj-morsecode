@@ -22,10 +22,10 @@ type mixedSetStage struct {
 
 func configureSetStage(name, number, kind, queue string) error {
 	phase, err := strconv.Atoi(number)
-	if err != nil || phase < 1 || phase > 3 || (kind != "queue" && kind != "smart" && kind != "radio") {
-		return fmt.Errorf("choose stage 1–3 and source queue, smart, or radio")
+	if err != nil || phase < 1 || phase > 3 || (kind != "queue" && kind != "smart" && kind != "radio" && kind != "show") {
+		return fmt.Errorf("choose stage 1–3 and source queue, smart, radio, or show")
 	}
-	if kind != "radio" && !validQueueName(queue) {
+	if kind != "radio" && kind != "show" && !validQueueName(queue) {
 		return fmt.Errorf("choose the name of a saved queue")
 	}
 	dir, err := djSetFolder()
@@ -47,8 +47,16 @@ func configureSetStage(name, number, kind, queue string) error {
 		stage.Minutes = int((set.Length / 3) / time.Minute)
 		stage.MinEnergy, stage.MaxEnergy = set.Stages[phase-1], set.Stages[phase-1]
 	}
+	stage.ShowStation, stage.ShowTitle, stage.BroadcastSeconds = "", "", 0
 	stage.Queue, stage.QueueKind = queue, kind
-	if kind == "radio" {
+	if kind == "show" {
+		station, title, ok := strings.Cut(queue, "|")
+		if phase != 1 || !ok || strings.TrimSpace(station) == "" || strings.TrimSpace(title) == "" {
+			return fmt.Errorf("use stage 1 and STATION_ID|SHOW TITLE for a followed show")
+		}
+		stage.ShowStation, stage.ShowTitle = strings.TrimSpace(station), strings.TrimSpace(title)
+	}
+	if kind == "radio" || kind == "show" {
 		stage.Queue, stage.QueueKind = "", ""
 	}
 	set.Custom[phase-1] = stage
@@ -170,6 +178,9 @@ func (m model) resumeMixedStage(set djSet, saved djSetProgress, now time.Time) (
 }
 
 func (m model) previewMixedStage(stage djSetStage) string {
+	if stage.ShowTitle != "" {
+		return "Followed show · " + stage.ShowTitle
+	}
 	if stage.QueueKind == "" {
 		return "Radio"
 	}

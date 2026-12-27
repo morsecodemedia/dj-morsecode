@@ -1,12 +1,15 @@
 package main
 
 import (
+	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
+	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 )
 
 func TestDJStoryUsesAcceptedRecordingAndKeepsSourceInTrackContext(t *testing.T) {
@@ -26,7 +29,10 @@ func TestDJStoryUsesAcceptedRecordingAndKeepsSourceInTrackContext(t *testing.T) 
 	msg.Status = metadata.MatchAccepted
 	next, _ = m.updateEnrichment(msg)
 	m = next.(model)
-	story := m.DJNote
+	if m.DJNote != "" || len(m.TrackPopups.pending) != 1 {
+		t.Fatal("expected one scheduled story and no immediate popup")
+	}
+	story := m.TrackPopups.pending[0].Text
 	if !strings.Contains(story, "homesick") {
 		t.Fatalf("accepted recording did not show its curated story: %q", story)
 	}
@@ -40,8 +46,8 @@ func TestDJStoryUsesAcceptedRecordingAndKeepsSourceInTrackContext(t *testing.T) 
 	}
 	next, _ = m.updateContext(context)
 	m = next.(model)
-	if m.DJNote != story {
-		t.Fatal("automatic note displaced the curated story during cooldown")
+	if m.DJNote != "" || len(m.TrackPopups.pending) != 2 {
+		t.Fatal("expected both sourced facts to be queued")
 	}
 	m = m.clearTrackNote()
 	rows := strings.Join(m.trackDetailsRows(), "\n")
@@ -58,22 +64,83 @@ func TestDJStoryUsesAcceptedRecordingAndKeepsSourceInTrackContext(t *testing.T) 
 	}
 }
 
-func TestAutomaticDJNoteTakesPriorityOverReleaseAndHonorsCooldown(t *testing.T) {
-	m := model{LastTrack: "playing", EnrichmentStatus: metadata.MatchAccepted, LastDJNote: time.Now()}
-	msg := contextMsg{
-		TrackID: "playing", OK: true,
-		Context: metadata.TrackContext{
-			Release: metadata.ReleaseContext{Title: "Album", Date: "2000", Provider: "musicbrainz"},
-			Notes:   []metadata.TrackNote{{Text: "Guest Artist contributed vocals to this track.", Source: "MusicBrainz"}},
-		},
+func TestTrackPopupWaitsForPlaybackAndPausesBetweenNotes(t *testing.T) {
+	now := time.Now()
+	m := model{LastTrack: "playing", PlayingEntryID: 1, EnrichmentStatus: metadata.MatchAccepted}
+	m.addTrackPopup(metadata.TrackNote{Text: "An instrument credit.", Source: "MusicBrainz"})
+	m.addTrackPopup(metadata.TrackNote{Text: "A release detail.", Source: "Publisher"})
+	m.TrackPopups.heard = m.TrackPopups.next
+	sample := playbackSnapshot{Valid: true, RootID: 1, Paused: true}
+	m.advanceTrackPopups(sample, now)
+	if m.DJNote != "" {
+		t.Fatal("popup appeared while paused")
 	}
-	next, _ := m.updateContext(msg)
-	if next.(model).DJNote != "" || len(next.(model).TrackContext.Notes) != 1 {
-		t.Fatal("cooldown should hide the popup while keeping the context")
+	sample.Paused = false
+	m.advanceTrackPopups(sample, now.Add(time.Second))
+	if m.DJNote == "" || m.TrackPopups.shown != 1 {
+		t.Fatal("scheduled popup did not appear")
 	}
-	m.LastDJNote = m.LastDJNote.Add(-djNoteCooldown)
-	next, _ = m.updateContext(msg)
-	if next.(model).DJNote != msg.Context.Notes[0].Text {
-		t.Fatal("expected automatic note before release fallback")
+	m.DJNote = ""
+	m.advanceTrackPopups(sample, now.Add(2*time.Second))
+	if m.DJNote != "" {
+		t.Fatal("second popup arrived too early")
+	}
+	m.TrackPopups.heard = m.TrackPopups.next
+	m.advanceTrackPopups(sample, now.Add(3*time.Second))
+	if m.DJNote == "" || m.TrackPopups.shown != 2 {
+		t.Fatal("next sourced fact did not appear")
+	}
+}
+
+func TestTrackPopupsShowTenDistinctFactsAndStop(t *testing.T) {
+	m := model{LastTrack: "playing", PlayingEntryID: 1, EnrichmentStatus: metadata.MatchAccepted}
+	for i := 1; i <= 11; i++ {
+		note := metadata.TrackNote{Text: fmt.Sprintf("Fact %d", i), Source: "Publisher"}
+		m.addTrackPopup(note)
+		note.Source = "Another source"
+		m.addTrackPopup(note)
+	}
+	sample := playbackSnapshot{Valid: true, RootID: 1}
+	now := time.Now()
+	seen := make(map[string]bool)
+	for i := 0; i < 10; i++ {
+		m.TrackPopups.heard = m.TrackPopups.next
+		m.advanceTrackPopups(sample, now)
+		if m.DJNote == "" || seen[m.DJNote] || strings.HasSuffix(m.DJNote, "Another source") {
+			t.Fatalf("unexpected popup %d: %q", i+1, m.DJNote)
+		}
+		seen[m.DJNote] = true
+		m.DJNote = ""
+		now = now.Add(time.Minute)
+	}
+	m.TrackPopups.heard = m.TrackPopups.next
+	m.advanceTrackPopups(sample, now)
+	if m.DJNote != "" || m.TrackPopups.shown != 10 || len(m.TrackPopups.pending) != 1 {
+		t.Fatalf("unexpected result after ten popups: %q, %+v", m.DJNote, m.TrackPopups)
+	}
+}
+
+func TestReviewDJNoteSavesAndLoadsTenthFact(t *testing.T) {
+	setStationImportConfig(t)
+	const id = "f0b167f5-1456-4d8f-8216-532e30617c37"
+	sink := observation.OpenUserListeningSink()
+	for range 2 {
+		if err := sink.RecordRadioListen(observation.RadioTrackListen{
+			StationID: "fixture", Artist: "Fixture artist", Title: "Fixture song", RecordingID: id, PlayedAt: time.Now(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 1; i <= 10; i++ {
+		input := fmt.Sprintf("Fact %d\nPublisher\nhttps://example.org/story\nyes\n", i)
+		if err := reviewDJNote(id, strings.NewReader(input), io.Discard); err != nil {
+			t.Fatalf("saving fact %d: %v", i, err)
+		}
+	}
+	if notes := loadReviewedNotes(id); len(notes) != 10 || notes[9].Text != "Fact 10" {
+		t.Fatalf("unexpected reviewed notes: %+v", notes)
+	}
+	if err := reviewDJNote(id, strings.NewReader(""), io.Discard); err == nil || !strings.Contains(err.Error(), "10 reviewed notes") {
+		t.Fatalf("expected the review limit after ten notes, got %v", err)
 	}
 }

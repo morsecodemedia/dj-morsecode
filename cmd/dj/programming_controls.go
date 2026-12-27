@@ -124,18 +124,28 @@ func (m model) renderRotationPreview() string {
 		if m.DJSet.active() {
 			intent, _ = m.DJSet.stageIntent(m.DJSet.Phase)
 		}
+		if len(m.StationReasons) > 0 {
+			rows = append(rows, "Current pick · "+strings.Join(m.StationReasons, " · "))
+		}
 		excluded := m.automaticExclusions()
+		ruleExclusions := m.programmingExclusions()
+		var blocked []string
+		shown := 0
 		for _, station := range radio.Match(intent.Criteria) {
-			if station.ID == m.CurrentStationID || slices.Contains(excluded, station.ID) {
+			if slices.Contains(ruleExclusions, station.ID) && len(blocked) < 4 {
+				blocked = append(blocked, station.Name)
+			}
+			if shown >= 5 || station.ID == m.CurrentStationID || slices.Contains(excluded, station.ID) {
 				continue
 			}
 			rows = append(rows, station.Name+" · "+strings.Join(matchedCriteria(intent, station), " · "))
-			if len(rows) >= 5 {
-				break
-			}
+			shown++
 		}
-		if len(rows) == 0 {
+		if shown == 0 {
 			rows = append(rows, "No eligible alternate stations.")
+		}
+		if len(blocked) > 0 {
+			rows = append(rows, "Excluded by session rules · "+strings.Join(blocked, ", "))
 		}
 		if !m.LastStationConfirmedAt.IsZero() {
 			remaining := time.Until(m.LastStationConfirmedAt.Add(stationRotationInterval))
@@ -146,5 +156,5 @@ func (m model) renderRotationPreview() string {
 			rows = append([]string{label}, rows...)
 		}
 	}
-	return ui.RenderWrappedControls("ROTATION PREVIEW", rows, m.Width, "esc back")
+	return ui.RenderWrappedControls("ROTATION PREVIEW", rows, m.Width, "a toggle rule • r view rules • esc back")
 }

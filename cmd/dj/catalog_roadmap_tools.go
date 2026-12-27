@@ -118,7 +118,7 @@ func applyBatchEvidence(station radio.Station, evidence []stationEvidence, tags,
 				} else {
 					next.ClassificationEvidence = maps.Clone(next.ClassificationEvidence)
 				}
-				next.ClassificationEvidence[field.Name] = append(slices.Clone(next.ClassificationEvidence[field.Name]), radio.FieldEvidence{Value: term, Source: item.source, Text: cleanStationName(item.text)})
+				next.ClassificationEvidence[field.Name] = append(slices.Clone(next.ClassificationEvidence[field.Name]), radio.FieldEvidence{Value: term, Source: item.source, Text: cleanStationName(item.text), VerifiedOn: time.Now().UTC().Format(time.DateOnly)})
 			}
 		}
 	}
@@ -291,6 +291,22 @@ func (m model) openCatalogMaintenance() model {
 	}
 	seen := make(map[string]radio.Station)
 	for _, station := range radio.Stations {
+		for _, field := range slices.Sorted(maps.Keys(station.ClassificationEvidence)) {
+			var latest string
+			var sources []string
+			for _, fact := range station.ClassificationEvidence[field] {
+				latest = max(latest, fact.VerifiedOn)
+				if !slices.Contains(sources, fact.Source) {
+					sources = append(sources, fact.Source)
+				}
+			}
+			if len(sources) > 0 && latest < time.Now().AddDate(0, -6, 0).Format(time.DateOnly) {
+				if latest == "" {
+					latest = "date unknown"
+				}
+				v.Rows = append(v.Rows, catalogMaintenanceRow{station.ID, "Evidence review · " + station.Name + " · " + field + " · " + latest + " · " + strings.Join(sources, ", ")})
+			}
+		}
 		for _, address := range station.Endpoints(radio.StreamPreference{}) {
 			key := directoryStreamKey(address)
 			if prior, ok := seen[key]; ok && prior.ID != station.ID && key != "" {

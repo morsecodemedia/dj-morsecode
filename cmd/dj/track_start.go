@@ -15,6 +15,7 @@ func (m model) startTrack(
 ) (tea.Model, tea.Cmd) {
 
 	m = m.clearTrackNote()
+	m.TrackPopups = trackPopups{}
 	m.LocalLyric = localLyricImport{}
 	m.PersonalTrackNote = metadata.TrackNote{}
 	if !m.PersonalNoteEditor.Library {

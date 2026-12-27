@@ -41,13 +41,25 @@ func (m model) renderCompactNowPlaying(station string) string {
 		detail += " · " + station
 	}
 	rows = append(rows, detail)
+	if m.DJNote != "" && m.Height >= 3 {
+		rows = append([]string{track, m.DJNote}, rows[1:]...)
+	}
+	if m.Height >= 4 && len(m.MediaQueue) > 0 {
+		item := m.MediaQueue[0]
+		rows = append(rows, "Next · "+item.Title+" · "+fmt.Sprint(len(m.MediaQueue))+" queued")
+	}
+	if m.Height >= 5 {
+		if show := m.compactShow(); show != "" {
+			rows = append(rows, show)
+		}
+	}
 	if m.PlaybackStatus != "" {
 		rows = append(rows, m.PlaybackStatus)
 	}
 	if m.LyricsVisible && m.CurrentCue >= 0 && m.CurrentCue < len(m.Song.Timeline) {
 		rows = append(rows, m.Song.Timeline[m.CurrentCue].Text)
 	}
-	footer := "c controls • t tune • e enhance • i info • q quit"
+	footer := "c controls • t tune • Ctrl+K commands • q quit"
 	if m.CommandMode != controls.ModeNone {
 		footer = strings.ReplaceAll(m.footerText(), "\n", " • ")
 	}

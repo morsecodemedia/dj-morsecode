@@ -31,6 +31,7 @@ type portablePosition struct {
 }
 
 type portableState struct {
+	SmartRules         []smartQueueRule      `json:",omitempty"`
 	ListeningProfiles  []listeningProfile    `json:",omitempty"`
 	FollowedShows      []followedRadioShow   `json:",omitempty"`
 	PodcastRules       []podcastSubscription `json:",omitempty"`

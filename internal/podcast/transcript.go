@@ -16,7 +16,7 @@ import (
 )
 
 type Cue struct {
-	Start         time.Duration
+	Start, End    time.Duration
 	Text, Speaker string
 }
 
@@ -163,11 +163,17 @@ func parseTranscript(data, kind string) (Transcript, error) {
 			}
 			lines := strings.Split(block, "\n")
 			for i, line := range lines {
-				start, _, ok := strings.Cut(line, "-->")
+				start, end, ok := strings.Cut(line, "-->")
 				if !ok {
 					continue
 				}
 				at, ok := parseCueTime(strings.TrimSpace(start))
+				var until time.Duration
+				if fields := strings.Fields(end); len(fields) > 0 {
+					if parsed, valid := parseCueTime(fields[0]); valid && parsed > at {
+						until = parsed
+					}
+				}
 				content := strings.Join(lines[i+1:], " ")
 				speaker := ""
 				if kind == "text/vtt" {
@@ -177,7 +183,7 @@ func parseTranscript(data, kind string) (Transcript, error) {
 				}
 				text := strings.TrimSpace(html.UnescapeString(markup.ReplaceAllString(content, "")))
 				if ok && text != "" {
-					result.Cues = append(result.Cues, Cue{Start: at, Text: text, Speaker: speaker})
+					result.Cues = append(result.Cues, Cue{Start: at, End: until, Text: text, Speaker: speaker})
 				}
 				break
 			}

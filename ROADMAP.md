@@ -38,6 +38,12 @@ Manual and platform work remains open:
 - **50. YouTube Music visible player** needs a product decision and platform validation. Playlist browser handoff is implemented.
 - Release provenance will be verified on the first eligible tagged release. Live Keychain and Secret Service prompts and real Jellyfin and Navidrome accounts also need interactive validation.
 
+### Listening workflows batch
+
+- Added selective recovery and reference checks, recommendation explanations and rule editing, show-aware DJ Sets, and a tune-by-tune discovery trail.
+- Added queue ownership and handoff, portable listening packs, dated station evidence, and timed pop-ups for reviewed DJ Notes.
+- Added show and speaker filters with transcript moment and excerpt actions, and a narrow playback workspace with upcoming queue and schedule information.
+
 ## Current Foundation
 
 DJ MorseCode currently provides:
@@ -153,7 +159,7 @@ Current integrations include:
 - built-in radio stations
 - M3U station catalogs and proposals
 - curated YouTube media and configured local music folders with stable library IDs, cached tag search and ordered album or folder queueing
-- one configured Navidrome server and one configured Jellyfin account with music search, album queueing, and replay from history
+- multiple Navidrome and Jellyfin libraries with music search, album queueing, and replay from history
 - searchable and editable Spotify and YouTube Music links with reviewed bulk import, named collections, URL export, and reviewed browser searches from Music Links or the current track context
 - Apple Music storefront catalog search with browser handoff
 - a reorderable, persistent queue with a retry list, searchable named queue snapshots with reviewed additions, removals, and reordering, and seek and resume for finite media

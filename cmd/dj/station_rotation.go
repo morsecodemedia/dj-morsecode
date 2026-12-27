@@ -16,6 +16,12 @@ type stationRotation struct {
 }
 
 func (m model) scheduledStationRotation(now time.Time, snapshot playbackSnapshot, previous metadata.PlaybackItem, observed bool) (model, bool) {
+	if m.DJSet.active() && m.DJSet.Phase == 0 {
+		opening := m.DJSet.Custom[0]
+		if opening.BroadcastSeconds > 0 && opening.ShowStation == m.CurrentStationID {
+			return m, false
+		}
+	}
 	if !snapshot.IsRadio || snapshot.Paused || snapshot.IsIdle || !m.shouldRotateStation(now) {
 		return m, false
 	}

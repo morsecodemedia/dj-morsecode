@@ -110,11 +110,22 @@ func (m model) updateDJSetKey(key string) model {
 			return next
 		}
 		station, reasons, ok := preview.chooseSetStation(preview.automaticExclusions())
+		if showStation, title, remaining, found := preview.openingBroadcast(time.Now()); found {
+			station, reasons, ok = showStation, []string{"Followed show · " + title}, true
+			candidate.Custom[0].Minutes = max(1, int((remaining+time.Minute-1)/time.Minute))
+		}
 		if !ok {
 			m.PlaybackStatus = "No station fits this set."
 			return m
 		}
 		next, started := m.loadStation(station)
+		if !started && candidate.Custom[0].BroadcastSeconds > 0 {
+			candidate.Custom[0].BroadcastSeconds = 0
+			if fallback, fallbackReasons, eligible := preview.chooseSetStation(append(preview.automaticExclusions(), station.ID)); eligible {
+				next, started = m.loadStation(fallback)
+				reasons = fallbackReasons
+			}
+		}
 		if started {
 			next = next.cancelActiveDJSet()
 			next.ActiveIntent = candidate.Intent

@@ -517,7 +517,11 @@ func exportOPML(path string) error {
 	}
 	doc := opmlFile{Version: "2.0"}
 	for _, feed := range feeds {
-		if u, err := podcast.WebURL(feed.URL, nil); err == nil && u.RawQuery == "" {
+		address := feed.URL
+		if feed.PublisherURL != "" {
+			address = feed.PublisherURL
+		}
+		if u, err := podcast.WebURL(address, nil); err == nil && u.RawQuery == "" {
 			doc.FeedList = append(doc.FeedList, opmlOutline{Text: feed.Title, URL: u.String()})
 		}
 	}

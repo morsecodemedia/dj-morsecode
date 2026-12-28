@@ -32,6 +32,7 @@ func TestSearchAndStreamUseServerScopedIdentity(t *testing.T) {
 				return
 			}
 			w.Header().Set("Content-Range", "bytes 1-2/3")
+			w.Header().Set("Content-Type", "audio/mpeg")
 			w.WriteHeader(http.StatusPartialContent)
 			_, _ = io.WriteString(w, "bc")
 		default:

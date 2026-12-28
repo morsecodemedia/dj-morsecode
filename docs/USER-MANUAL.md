@@ -61,6 +61,18 @@ When a binary release is available, choose the matching archive on the [GitHub R
 
 Download the archive and the release’s `SHA256SUMS`. Run `shasum -a 256 ARCHIVE.tar.gz` on macOS or `sha256sum ARCHIVE.tar.gz` on Linux, substituting the downloaded filename. Compare the result with that file’s entry in `SHA256SUMS`. Extract with `tar -xzf ARCHIVE.tar.gz`, install the extracted `dj` using the user-local install above, and run `dj doctor`. Each archive includes this manual. The release workflow checks each archive on its target platform by installing it, running Doctor, playing a silent local fixture through mpv, and confirming clean shutdown.
 
+If the release includes artifact attestations, verify the archive and its adjacent CycloneDX inventory before installation. Run these commands with GitHub CLI and the actual filenames.
+
+```sh
+repo=morsecodemedia/dj-morsecode
+workflow="$repo/.github/workflows/release.yml"
+gh attestation verify ARCHIVE.tar.gz -R "$repo" --signer-workflow "$workflow"
+gh attestation verify ARCHIVE.cdx.json -R "$repo" --signer-workflow "$workflow"
+gh attestation verify SHA256SUMS -R "$repo" --signer-workflow "$workflow"
+```
+
+The release smoke test compares the dependency inventory inside the archive with the separately published file. [GitHub CLI attestation verification](https://cli.github.com/manual/gh_attestation_verify)
+
 ## Get around
 
 Keys are contextual and case-sensitive. In this manual, **c then p** means press and release `c`, then press `p`. **Ctrl+K** means press the keys together.
@@ -355,7 +367,7 @@ Supply credentials through `DJ_MORSECODE_LIBRARY_ARCHIVE_PASSWORD` and `DJ_MORSE
 
 - To restore selected files, run `dj recovery-restore SNAPSHOT shortcuts.json media-queue.json`. Review missing folders and queue references before confirming.
 - Open **Rotation preview** for the current station's selection reasons and eligible alternatives. Press `a` to toggle an exclusion or `r` to see session rules.
-- Follow a show and refresh **Followed show calendar**. Run `dj set-stage "Friday drive" 1 show "STATION_ID|Show title"` to use that show as the opener when its listing is fresh and it is already on air. The opener ends at the scheduled time. An unavailable or stale airing falls back to programmed radio.
+- Follow a show and refresh **Followed show calendar**. Run `dj set-stage "Friday drive" 2 show "STATION_ID|Show title"` to use that show in stage 2 if a fresh listing shows it on air when the stage starts. You can choose stage 1, 2, or 3. A matched stage can run until the airing ends. An unavailable or stale airing falls back to programmed radio.
 - In **Listening reports**, press Tab for discovery and `t` for the trail from first retained tunes through return visits, qualified tracks, later saves, and collections.
 - Open **Media queue** and press `H` to take over playback from another terminal using the same configuration directory. The new terminal resumes from the latest shared checkpoint.
 - Run `dj pack-export "Friday drive" friday.json` to export a DJ Set with its referenced station collections and named or smart queues. Run `dj state-import friday.json` on the receiving device to review dependencies and conflicts.
@@ -399,6 +411,90 @@ dj listening-time-export listening.csv type:radio from:2026-12-01
 
 Transcript export reads the local cache. Choose `.txt` for readable text, `.json` for the full cached cue records, or `.vtt` for timed captions with speaker labels. WebVTT omits cues for which no end can be determined. Transcript refresh checks the publisher and keeps the existing download and chapters. Offline audit reports files with missing or invalid metadata and partials with a reusable publisher validator. It does not play or delete audio. [WebVTT specification](https://www.w3.org/TR/webvtt1/)
 
-Restore preview shows what resolves locally without applying state changes. DJ Set packs include their named and smart queues, station collections, and the opening followed show when configured. The receiving device needs the broadcaster in its catalog and obtains show schedules locally. Imported queue groups receive fresh IDs to preserve album and folder groups within the transferred queue.
+Restore preview shows what resolves locally without applying state changes. DJ Set packs include their named and smart queues, station collections, and the followed shows configured for any stage. The receiving device needs the broadcaster in its catalog and obtains show schedules locally. Imported queue groups receive fresh IDs to preserve album and folder groups within the transferred queue.
 
 Schedule audit reports upcoming local start times, missing targets, invalid rules, and overlapping auto-starts. One terminal can claim each scheduled minute for a shared configuration directory. Listening-time CSV uses the saved journal, writes a private file, and supports `station:`, `type:`, `session:`, `from:`, and `to:` filters.
+
+## Live-radio lyric calibration and local files
+
+First use the station's offset command to enable publisher timing if the station supports it. With DJ MorseCode playing that station, arm calibration in a second terminal and run the mark command as a timed cue begins. Enter the cue's timestamp in milliseconds. The command previews the adjustment and asks you to confirm it for the active endpoint.
+
+```sh
+dj radio-lyric-offset STATION_ID 0
+dj radio-lyric-calibrate arm STATION_ID
+dj radio-lyric-calibrate mark 42300
+dj lyric-shift MUSICBRAINZ_RECORDING_ID -750
+dj lyric-shift MUSICBRAINZ_RECORDING_ID reset
+dj lyric-retry "Artist" "Track"
+```
+
+Recording offsets apply when MusicBrainz confirms the recording. A retry clears cached lyric lookup misses for the artist and title. Set `DJ_MORSECODE_LYRIC_FOLDERS` to a path list of private lyric folders. Use `RECORDING_ID.lrc` or an `Artist - Title.lrc` with matching album and duration tags. For local files, an adjacent file with the same stem and the `.lrc` extension is also eligible.
+
+The **More from the Recording** edition in the DJ Notes library groups companion facts and their sources. Playback gives earlier opportunities to facts you have heard less recently.
+
+## Station reliability and programming
+
+```sh
+dj publisher-import https://station.example.org/
+dj station-provenance STATION_ID
+dj station-recordings STATION_ID
+dj endpoint-trends STATION_ID
+dj set-rehearsal "Friday drive"
+dj calendar-export followed.ics
+```
+
+Publisher import lists audio links on the station's page and opens the import review for the link you choose. Station provenance shows the local field-change journal. Station recordings summarizes distinct MusicBrainz recordings, artists, and repeat plays over 30 days. Endpoint trends report starts, failures, interruptions, recovery, and startup times in trailing windows. Rehearsal previews stage boundaries and dependencies without playback. Calendar export writes the next seven days of followed airings to a new private file.
+
+Optional configuration files live in the same directory as `radio-lyric-offsets.json`.
+
+| File | Example and effect |
+| --- | --- |
+| `station-endpoint-recovery.json` | `{"station-id":{"enabled":true}}` allows a proven backup to move first temporarily after repeated primary failures. Explicit stream preferences take precedence. |
+| `station-rotation-constraints.json` | `{"enabled":true,"max_consecutive_visits":2,"minimum_related_separation":3}` limits repeat and related station choices when alternatives are eligible. Related stations share a genre or tag. |
+| `schedule-exceptions.json` | An `entries` array scopes each entry by `station_url` and local `date` in YYYY-MM-DD format. Use `cancel` or `replace` with a `show_id` or `title`, or `special` with a `replacement` containing `Title`, `Start`, and `End`. Use RFC 3339 timestamps. |
+
+## Offline integrity, library maintenance, and diagnostics
+
+```sh
+dj offline-verify
+dj offline-jobs
+dj offline-resume JOB_ID
+dj podcast-episode-speed FEED_URL EPISODE_ID 1.25
+dj podcast-episode-speed FEED_URL EPISODE_ID reset
+dj moment-collection moments
+dj moment-collection save "Road trip" MOMENT_ID MOMENT_ID
+dj moment-collection show "Road trip"
+dj library-reindex /path/to/music
+dj library-reindex /path/to/music --apply
+dj queue-snapshots
+dj queue-snapshots SNAPSHOT
+dj credential-sources
+dj playback-incidents
+dj listening-context-export context.csv type:radio
+```
+
+New podcast downloads record a checksum and size. Offline verification reads those local files and reports older downloads without a recorded checksum. Episode speed takes precedence over the feed speed while retaining its seek and skip settings. Transcript refresh reports moved or removed cues linked to saved moments. Local audiobook files can use a neighboring `book.m4b.chapters.json` with `{"chapters":[{"startTime":0,"title":"Introduction"}]}` when embedded chapters are unavailable. Chapter offsets are in seconds.
+
+Library reindex previews file counts by status and refreshes the selected configured root when you pass `--apply`. Editing a named queue saves its previous contents. Queue snapshot restore previews the replacement and asks you to confirm it. Smart queue rules in `smart-queues.json` can carry `ExcludeArtists` and `ExcludeGenres` as pipe-separated names.
+
+Provider connection reports show the remaining cooldown when one is active. Credential sources show environment presence or keyring lookup configuration without opening the keyring. Set `DJ_MORSECODE_PLAYBACK_INCIDENTS=1` before launching the app to retain the latest session's recent playback events for JSON export. The event records contain phase, timestamp, and elapsed time when available.
+
+An interrupted download remains visible in `dj offline-jobs`. Use its job ID to retry. The download resumes partial bytes when the publisher still returns a compatible validator. Listening context CSV includes recent program titles from the station schedule cache and active DJ Set names where available.
+
+Set `DJ_MORSECODE_RECORDING_COPY_ORDER` to a comma-separated order such as `navidrome:archive,local,jellyfin` to choose the first copy shown in a grouped search result. In Recording Copies, highlight a wrongly grouped alternative and press `d` to record a review for that specific pair.
+
+Set `DJ_MORSECODE_DIRECT_RADIO_RELAY=1` to route direct radio audio through the application's HTTP checks for public destinations and redirects. This mode supports continuous audio streams such as MP3, AAC, and Ogg. Use standard playback for playlist-based streams or local network stations.
+
+To import a local DJ MorseCode listening journal, run `dj history-import listening-history.jsonl 2026-12-01 2026-12-31 station,media,track`. The dates are inclusive. Choose any comma-separated subset of the three event types. Review the count before confirming. Running the same import again skips events already present in the destination.
+
+For a publisher move, run `dj podcast-feed-move OLD_FEED_URL NEW_FEED_URL` and review the replacement feed. Episodes with the same publisher GUID keep their download and playback identity. `dj offline-job-discard JOB_ID` previews removal of a job's partial bytes and asks you to confirm.
+
+When handing a queue to another terminal, the receiving terminal waits for the current owner's final checkpoint. A stale owner's checkpoint can be resumed after its lease expires.
+
+Run `dj remote-library-refresh jellyfin --apply` or `dj remote-library-refresh navidrome LIBRARY_ID --apply` to save a baseline for a configured account. Omit `--apply` to preview changes. The command reads track metadata in pages, up to 50,000 tracks, and compares each scan with the last saved baseline. [Jellyfin item pagination](https://typescript-sdk.jellyfin.org/interfaces/generated-client.LibraryApiGetItemsRequest.html) · [OpenSubsonic catalog pagination](https://opensubsonic.github.io/docs/endpoints/search3/)
+
+Schedule an already cached episode with `dj offline-schedule FEED_URL EPISODE_ID 2026-12-28T06:00:00-05:00`. Run `dj offline-run` from a system scheduler to process up to three due jobs per invocation. Pass a limit from 1 to 10 to change that count. The job file retains its due time across restarts. Failures reschedule from five minutes up to six hours, and `dj offline-resume JOB_ID` can retry sooner.
+
+For Navidrome, add `--skip-unchanged` to reuse a saved baseline when the server reports the same completed scan. Use a full refresh when checking library changes that happened outside the scanner. Jellyfin and servers without a usable scan marker still read catalog pages. [Navidrome scan status](https://www.navidrome.org/docs/developers/subsonic-api/#response-fields)
+
+WebVTT and SRT links published under alternate MIME names are eligible. SRT cue labels such as `Mira: Check the studio clock.` are available to the speaker filter. [Podcast Namespace transcript formats](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md)

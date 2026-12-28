@@ -13,6 +13,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
@@ -47,6 +48,14 @@ func diagnosticProviderStatus(err error) string {
 	}
 }
 
+func diagnosticProviderCooldown(scope string, now time.Time) string {
+	remaining := remote.ProviderCooldownRemaining(scope, now)
+	if remaining <= 0 {
+		return ""
+	}
+	return " · cooldown " + ((remaining + time.Second - 1) / time.Second * time.Second).String() + " remaining"
+}
+
 func (m model) checkProviders() (tea.Model, tea.Cmd) {
 	m = m.leaveCommandMode()
 	if m.ProviderDiagnostics.Cancel != nil {
@@ -56,11 +65,11 @@ func (m model) checkProviders() (tea.Model, tea.Cmd) {
 	request := m.ProviderDiagnostics.Request + 1
 	m.ProviderDiagnostics = providerDiagnostics{Open: true, Request: request, Cancel: cancel}
 	type check struct {
-		name string
-		run  func(context.Context) error
+		name, scope string
+		run         func(context.Context) error
 	}
 	configErrors := m.ProviderConfigErrors
-	checks := []check{{name: "Local music"}, {name: "Navidrome"}, {name: "Jellyfin"}, {name: "Apple Music"}, {name: "Podcast RSS"}}
+	checks := []check{{name: "Local music"}, {name: "Navidrome", scope: "navidrome"}, {name: "Jellyfin", scope: "jellyfin"}, {name: "Apple Music", scope: "applemusic"}, {name: "Podcast RSS"}}
 	if m.hasLocalMusic() {
 		checks[0].run = func(context.Context) error {
 			for _, catalog := range m.localCatalogs() {
@@ -89,7 +98,10 @@ func (m model) checkProviders() (tea.Model, tea.Cmd) {
 	}
 	if len(m.PodcastSubscriptions) > 0 {
 		sub := m.PodcastSubscriptions[0]
-		checks[4].run = func(ctx context.Context) error { _, err := podcast.ReadFeed(ctx, sub.URL); return err }
+		checks[4].run = func(ctx context.Context) error {
+			_, err := refreshSubscribedPodcast(ctx, sub, podcast.Feed{})
+			return err
+		}
 	}
 	return m, func() tea.Msg {
 		results := make(chan string, len(checks))
@@ -101,12 +113,17 @@ func (m model) checkProviders() (tea.Model, tea.Cmd) {
 				} else if check.run != nil {
 					status = diagnosticProviderStatus(check.run(ctx))
 				}
-				results <- fmt.Sprintf("%s · %s", check.name, status)
+				results <- fmt.Sprintf("%s · %s%s", check.name, status, diagnosticProviderCooldown(check.scope, time.Now()))
 			}()
 		}
 		var rows []string
 		for range checks {
 			rows = append(rows, <-results)
+		}
+		for _, scope := range []string{"musicbrainz", "lastfm", "lrclib"} {
+			if cooldown := diagnosticProviderCooldown(scope, time.Now()); cooldown != "" {
+				rows = append(rows, scope+cooldown)
+			}
 		}
 		slices.Sort(rows)
 		return providerReport{Request: request, Rows: rows}

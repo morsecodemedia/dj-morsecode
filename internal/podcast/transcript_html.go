@@ -35,7 +35,14 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 				if node.Data == "cite" {
 					speaker = strings.TrimSuffix(text, ":")
 				} else {
-					start, hasTime = parseCueTime(text)
+					value := text
+					for _, attr := range node.Attr {
+						if attr.Key == "datetime" || attr.Key == "data-start" {
+							value = attr.Val
+							break
+						}
+					}
+					start, hasTime = parseCueTime(value)
 				}
 				return
 			}
@@ -47,6 +54,12 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 		block := node.Type == html.ElementNode && (node.Data == "p" || node.Data == "li") && !inParagraph
 		if block {
 			inParagraph = true
+			for _, attr := range node.Attr {
+				if attr.Key == "data-start" || attr.Key == "data-time" {
+					start, hasTime = parseCueTime(attr.Val)
+					break
+				}
+			}
 		}
 		for child := node.FirstChild; child != nil; child = child.NextSibling {
 			walk(child)

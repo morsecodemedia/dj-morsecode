@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -75,6 +76,7 @@ func (s lyricsState) String() string {
 
 type model struct {
 	QueueOwnerID         string
+	QueueHandoffPending  bool
 	CompactSchedule      compactSchedule
 	ExtraRemoteLibraries remoteLibraries
 	CatalogMaintenance   catalogMaintenanceView
@@ -115,6 +117,8 @@ type model struct {
 	PersonalTrackNote            metadata.TrackNote
 	MediaBookmarks               mediaBookmarkView
 	PodcastRelay                 *remote.StreamRelay
+	RadioRelay                   *remote.StreamRelay
+	DirectRadioRelay             bool
 	DJSet                        djSet
 	DJStageEditor                djStageEditor
 	DJSetRecaps                  setRecapView
@@ -138,7 +142,11 @@ type model struct {
 	OnAir                        bool
 	CurrentCue                   int
 	RadioLyricsClock             radioLyricClock
+	RadioCalibrationChecked      time.Time
+	RecordingLyricOffset         time.Duration
 	LyricsRequest                uint64
+	LyricProviderRecordID        int
+	LyricMatchReason             string
 	LyricsCancel                 context.CancelFunc
 	RadioLyricsProvisional       bool
 	RadioLyricsLiveVersion       bool
@@ -367,6 +375,7 @@ func (m model) clearTrackState() model {
 	m.LyricsLookupDuration = 0
 	m = m.cancelLyricsLookup().cancelRadioPublisherLookup()
 	m.RadioLyricsClock = radioLyricClock{}
+	m.RecordingLyricOffset = 0
 	m.RadioTrackGeneration++
 	m.RadioLyricsLiveVersion = false
 
@@ -698,7 +707,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateWindowSize(msg)
 
 	case tickMsg:
-		m = m.notePlaybackWake(time.Time(msg)).refreshSharedPlaybackState(time.Time(msg)).refreshCompactSchedule(time.Time(msg))
+		m = m.notePlaybackWake(time.Time(msg)).refreshSharedPlaybackState(time.Time(msg)).refreshQueueHandoff(time.Time(msg)).refreshCompactSchedule(time.Time(msg))
 		m, reminder := m.showReminders(time.Time(msg))
 		m = m.tickDJSchedule(time.Time(msg))
 		m, libraryUpdate := m.watchLocalLibrary(time.Time(msg))
@@ -1137,17 +1146,129 @@ func main() {
 			}
 			writeCLIHelp(os.Stdout)
 			return
+		case "history-import":
+			err = importFilteredHistory(os.Args[2:], os.Stdin, os.Stdout)
+		case "listening-context-export":
+			if len(os.Args) < 3 {
+				stationImportUsage()
+			}
+			err = exportListeningTimeCSV(os.Args[2], strings.Join(os.Args[3:], " "), os.Stdout, true)
 		case "listening-time-export":
 			if len(os.Args) < 3 {
 				stationImportUsage()
 			}
 			err = exportListeningTime(os.Args[2], strings.Join(os.Args[3:], " "), os.Stdout)
+		case "queue-snapshots":
+			err = manageNamedQueueSnapshots(os.Args[2:], os.Stdin, os.Stdout)
+		case "moment-collection":
+			err = manageSavedMomentCollections(os.Args[2:], os.Stdout)
+		case "publisher-import":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = importPublisherHomepage(os.Args[2], os.Stdin, os.Stdout)
+		case "station-recordings":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			sink := observation.OpenUserListeningSink()
+			err = sink.Err()
+			if err == nil {
+				var listens []observation.RadioTrackListen
+				for _, listen := range sink.RadioListens() {
+					if listen.StationID == os.Args[2] {
+						listens = append(listens, listen)
+					}
+				}
+				_, err = reportQualifiedRecordings(listens, time.Now(), 30*24*time.Hour, os.Stdout)
+			}
+		case "podcast-feed-move":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = movePodcastFeed(os.Args[2], os.Args[3], os.Stdin, os.Stdout)
+		case "podcast-episode-speed":
+			if len(os.Args) != 5 {
+				stationImportUsage()
+			}
+			var speed float64
+			if os.Args[4] != "reset" {
+				speed, err = strconv.ParseFloat(os.Args[4], 64)
+				if err == nil && speed == 0 {
+					err = fmt.Errorf("use reset to clear an episode override")
+				}
+			}
+			if err == nil {
+				err = setPodcastEpisodeSpeed(os.Args[2], os.Args[3], speed)
+			}
+		case "playback-incidents":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = exportPlaybackIncidents(os.Stdout)
+		case "endpoint-trends":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = reportEndpointTrends(os.Args[2], os.Stdout, time.Now())
+		case "set-rehearsal":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = rehearseSavedDJSet(os.Args[2], os.Stdout)
+		case "calendar-export":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = exportFollowedCalendar(os.Args[2])
 		case "schedule-audit":
 			structured := len(os.Args) == 3 && os.Args[2] == "--json"
 			if len(os.Args) != 2 && !structured {
 				stationImportUsage()
 			}
 			err = printScheduleAudit(structured, os.Stdout)
+		case "remote-library-refresh":
+			err = refreshRemoteLibraryCommand(os.Args[2:], os.Stdout)
+		case "library-reindex":
+			if len(os.Args) != 3 && (len(os.Args) != 4 || os.Args[3] != "--apply") {
+				stationImportUsage()
+			}
+			var report ReindexReport
+			report, err = ReindexLibraryRoot(context.Background(), os.Args[2], len(os.Args) == 4)
+			if err == nil {
+				fmt.Printf("%d added · %d changed · %d removed · %d unchanged\n", report.Added, report.Changed, report.Removed, report.Unchanged)
+			}
+		case "offline-jobs":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = listOfflineJobs(os.Stdout)
+		case "offline-job-discard":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = discardOfflineJob(os.Args[2], os.Stdin, os.Stdout)
+		case "offline-schedule":
+			if len(os.Args) != 5 {
+				stationImportUsage()
+			}
+			err = scheduleOfflineEpisode(os.Args[2], os.Args[3], os.Args[4], os.Stdout)
+		case "offline-run":
+			err = runScheduledOfflineJobs(os.Args[2:], os.Stdout)
+		case "offline-resume":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			var ctx context.Context
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(context.Background(), 15*time.Minute)
+			err = resumeOfflineJob(ctx, os.Args[2])
+			cancel()
+		case "offline-verify":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = verifyOfflineDownloads(os.Stdout)
 		case "offline-audit":
 			structured := len(os.Args) == 3 && os.Args[2] == "--json"
 			if len(os.Args) != 2 && !structured {
@@ -1169,8 +1290,22 @@ func main() {
 				stationImportUsage()
 			}
 			err = refreshOfflineTranscript(os.Args[2], os.Stdout)
+		case "lyric-retry":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = clearLyricMisses(os.Args[2], os.Args[3], os.Stdout)
+		case "lyric-shift":
+			err = manageRecordingLyricOffsets(os.Args[2:], os.Stdout)
+		case "radio-lyric-calibrate":
+			err = runRadioCalibration(os.Args[2:], os.Stdin, os.Stdout, time.Now())
 		case "radio-lyric-offset":
 			err = manageRadioLyricOffsets(os.Args[2:], os.Stdout)
+		case "credential-sources":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			reportCredentialSources(os.Stdout)
 		case "credential-store":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1256,6 +1391,15 @@ func main() {
 				stationImportUsage()
 			}
 			err = reportDJNoteCandidates(os.Stdout)
+		case "station-provenance":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			var catalog *radio.Catalog
+			catalog, err = radio.OpenUserCatalog()
+			if err == nil {
+				err = printStationProvenanceAudit(catalog, os.Args[2], os.Stdout)
+			}
 		case "catalog-history":
 			if len(os.Args) != 2 {
 				stationImportUsage()
@@ -1431,8 +1575,34 @@ Radio and catalog
 Programming and listening
   dj set-stage NAME STAGE queue|smart|radio|show SOURCE
   dj schedule-audit [--json]
+  dj calendar-export FILE
+  dj endpoint-trends STATION_ID
+  dj queue-snapshots [SNAPSHOT]
+  dj playback-incidents
+  dj credential-sources
+  dj station-recordings STATION_ID
+  dj station-provenance STATION_ID
+  dj publisher-import HOMEPAGE
+  dj moment-collection list|moments|show NAME|save NAME MOMENT_ID...
+  dj podcast-episode-speed FEED_URL EPISODE_ID SPEED|reset
+  dj podcast-feed-move OLD_FEED_URL NEW_FEED_URL
+  dj set-rehearsal NAME
+  dj library-reindex ROOT [--apply]
+  dj remote-library-refresh jellyfin|navidrome [LIBRARY_ID] [--apply] [--skip-unchanged]
+  dj offline-verify
+  dj offline-jobs
+  dj offline-resume JOB_ID
+  dj offline-schedule FEED_URL EPISODE_ID RFC3339_TIME
+  dj offline-run [LIMIT]
+  dj offline-job-discard JOB_ID
   dj listening-time-export FILE [FILTER...]
+  dj listening-context-export FILE [FILTER...]
+  dj history-import JOURNAL FROM TO station,media,track
   dj radio-lyric-offset [STATION_ID MILLISECONDS|reset]
+  dj lyric-shift [MUSICBRAINZ_RECORDING_ID MILLISECONDS|reset]
+  dj lyric-retry ARTIST TITLE
+  dj radio-lyric-calibrate arm STATION_ID
+  dj radio-lyric-calibrate mark CUE_MILLISECONDS
   dj dj-note-candidates
   dj dj-note-review RECORDING_ID
 
@@ -1569,6 +1739,16 @@ func runDJ(catalogStatus string) error {
 	if closePodcast != nil {
 		defer closePodcast()
 	}
+	directRadio := os.Getenv("DJ_MORSECODE_DIRECT_RADIO_RELAY") == "1"
+	var radioRelay *remote.StreamRelay
+	var radioRelayErr error
+	if directRadio {
+		var closeRadio func()
+		radioRelay, closeRadio, radioRelayErr = remote.OpenStreamRelay()
+		if closeRadio != nil {
+			defer closeRadio()
+		}
+	}
 	jellyfinLibrary, closeJellyfin, jellyfinErr := jellyfin.Open(os.Getenv("DJ_MORSECODE_JELLYFIN_URL"), os.Getenv("DJ_MORSECODE_JELLYFIN_USERNAME"), providerCredential("jellyfin"))
 	if closeJellyfin != nil {
 		defer closeJellyfin()
@@ -1581,7 +1761,7 @@ func runDJ(catalogStatus string) error {
 	defer closeExtra()
 	appleCatalog, appleErr := applemusic.New(providerCredential("apple"), os.Getenv(applemusic.StorefrontEnv))
 	streamPreference, streamPreferenceErr := radio.ParseStreamPreference(os.Getenv("DJ_RADIO_CODEC"), os.Getenv("DJ_RADIO_BITRATE"))
-	for _, err := range []error{retentionErr, pinnedErr, homeLayoutErr, levelingErr, rootsErr, varietyErr, sessionErr, djSetProgressErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, remoteErr, jellyfinErr, extraErr, appleErr, streamPreferenceErr} {
+	for _, err := range []error{retentionErr, pinnedErr, homeLayoutErr, levelingErr, rootsErr, varietyErr, sessionErr, djSetProgressErr, queueErr, progressErr, podcastErr, episodeErr, cacheErr, speedErr, podcastRelayErr, radioRelayErr, remoteErr, jellyfinErr, extraErr, appleErr, streamPreferenceErr} {
 		if err != nil {
 			catalogStatus = appendPlaybackStatus(catalogStatus, err.Error())
 		}
@@ -1597,6 +1777,8 @@ func runDJ(catalogStatus string) error {
 		MediaProgressPath:    progressPath,
 		PodcastPath:          podcastPath,
 		PodcastRelay:         podcastRelay,
+		RadioRelay:           radioRelay,
+		DirectRadioRelay:     directRadio,
 		EpisodeStatusPath:    episodePath,
 		EpisodeCachePath:     episodeCachePath,
 		EpisodeCache:         episodeCache,

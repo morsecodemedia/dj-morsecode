@@ -90,3 +90,29 @@ func TestStreamRelayForwardsRangeAndRetiresPreviousURL(t *testing.T) {
 		t.Fatalf("unexpected relay host %q", host)
 	}
 }
+
+func TestDirectRadioRelayRejectsRestrictedDestinationsAndPlaylists(t *testing.T) {
+	relay, closeRelay, err := OpenStreamRelay()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeRelay()
+	address, err := relay.DirectRadioAddress("http://127.0.0.1:1/radio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := http.Get(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusBadGateway {
+		t.Fatalf("status = %d", response.StatusCode)
+	}
+	if isDirectRadioContentType("application/vnd.apple.mpegurl") ||
+		isDirectRadioContentType("audio/x-mpegurl") ||
+		!isDirectRadioContentType("audio/aac") ||
+		!isDirectRadioContentType("application/ogg") {
+		t.Fatal("unexpected direct audio MIME policy")
+	}
+}

@@ -118,7 +118,7 @@ func (m model) updateLyricPickerKey(key string) model {
 			return m
 		}
 		m.Song.Lyrics, m.Song.Timeline, m.LyricsState = song.Lyrics, song.Timeline, lyricsLocal
-		m.CurrentCue = player.CurrentCue(song.Timeline, m.playbackPosition())
+		m.CurrentCue = player.CurrentCue(song.Timeline, m.lyricPlaybackPosition())
 		p.Open = false
 	}
 	return m

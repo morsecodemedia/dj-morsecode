@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -33,6 +35,29 @@ func recordingGroup(item source.MediaItem) [3]string {
 }
 
 func discoveryRowsWithCopies(rows []discoveryRow) ([]discoveryRow, int) {
+	return discoveryRowsWithReviewedCopies(rows, nil)
+}
+
+type recordingCopyPair struct{ Left, Right string }
+
+func copySourceKey(item source.MediaItem) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(progressKey(item))))
+}
+
+func discoveryRowsWithReviewedCopies(rows []discoveryRow, denied map[recordingCopyPair]bool) ([]discoveryRow, int) {
+	preferences := strings.FieldsFunc(os.Getenv("DJ_MORSECODE_RECORDING_COPY_ORDER"), func(r rune) bool { return r == ',' })
+	for i := range preferences {
+		preferences[i] = strings.ToLower(strings.TrimSpace(preferences[i]))
+	}
+	rank := func(item source.MediaItem) int {
+		kind := string(item.Ref.Source.Kind)
+		for i, preferred := range preferences {
+			if preferred == kind || item.Ref.Source.ID != "" && preferred == kind+":"+strings.ToLower(item.Ref.Source.ID) {
+				return i
+			}
+		}
+		return len(preferences)
+	}
 	var raw []discoveryRow
 	for _, row := range rows {
 		copies := row.Copies
@@ -89,6 +114,37 @@ func discoveryRowsWithCopies(rows []discoveryRow) ([]discoveryRow, int) {
 		if !valid {
 			continue
 		}
+		// A reviewed false-positive source pair keeps every copy independently visible.
+		for i := 0; i < len(indexes); i++ {
+			for j := i + 1; j < len(indexes); j++ {
+				left, right := copySourceKey(raw[indexes[i]].Media), copySourceKey(raw[indexes[j]].Media)
+				if left > right {
+					left, right = right, left
+				}
+				if denied[recordingCopyPair{left, right}] {
+					valid = false
+					break
+				}
+			}
+			if !valid {
+				break
+			}
+		}
+		if !valid {
+			continue
+		}
+		if len(preferences) > 0 {
+			// Keep the group in its original result position while promoting the preferred copy.
+			order := slices.Clone(indexes)
+			slices.SortStableFunc(order, func(a, b int) int { return rank(raw[a].Media) - rank(raw[b].Media) })
+			preferred := make([]discoveryRow, len(order))
+			for i, index := range order {
+				preferred[i] = raw[index]
+			}
+			for i, index := range indexes {
+				raw[index] = preferred[i]
+			}
+		}
 		for _, index := range indexes[1:] {
 			raw[indexes[0]].Copies = append(raw[indexes[0]].Copies, raw[index])
 			hidden[index] = true
@@ -113,6 +169,24 @@ func (m model) updateDiscoveryCopies(key string) model {
 		v.CopyIndex = max(0, v.CopyIndex-1)
 	case "down", "j":
 		v.CopyIndex = min(len(row.Copies), v.CopyIndex+1)
+	case "d":
+		if v.CopyIndex == 0 {
+			v.Status = "Select another copy to review it against the primary copy."
+			return m
+		}
+		if err := reviewFalseRecordingCopy(row.Media, row.Copies[v.CopyIndex-1].Media); err != nil {
+			v.Status = err.Error()
+			return m
+		}
+		denied, err := reviewedRecordingCopyPairs()
+		if err != nil {
+			v.Status = err.Error()
+			return m
+		}
+		v.Rows, _ = discoveryRowsWithReviewedCopies(v.Rows, denied)
+		v.Index = min(v.Index, len(v.Rows)-1)
+		v.CopiesOpen = false
+		v.Status = "Reviewed copies now appear separately."
 	case "enter", "a", "N":
 		item := row.Media
 		if v.CopyIndex > 0 {
@@ -151,5 +225,5 @@ func (m model) renderDiscoveryCopies() string {
 	if v.Status != "" {
 		rows = append(rows, v.Status)
 	}
-	return ui.RenderWrappedControls("RECORDING COPIES", rows, m.Width, "enter play • a queue • N play next • ↑/↓ select • esc back")
+	return ui.RenderWrappedControls("RECORDING COPIES", rows, m.Width, "enter play • a queue • N play next • d separate • ↑/↓ select • esc back")
 }

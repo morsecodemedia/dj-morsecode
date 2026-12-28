@@ -2,8 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -37,7 +42,7 @@ func (m model) openChapters() (tea.Model, tea.Cmd) {
 	request, root := m.Chapters.Request+1, m.PlayingEntryID
 	m.Chapters = chapterView{Open: true, Request: request, Root: root}
 	if m.SourceMedia.Kind == source.MediaAudiobook && m.Player != nil {
-		chapters, err := m.Player.Chapters()
+		chapters, _ := m.Player.Chapters()
 		for _, chapter := range chapters {
 			if !(chapter.Time >= 0 && chapter.Time < 1e8) {
 				continue
@@ -48,8 +53,13 @@ func (m model) openChapters() (tea.Model, tea.Cmd) {
 			}
 			m.Chapters.Chapters = append(m.Chapters.Chapters, podcast.Chapter{Title: title, Start: time.Duration(chapter.Time * float64(time.Second))})
 		}
-		if err != nil || len(m.Chapters.Chapters) == 0 {
-			m.Chapters.Status = "No embedded chapters found."
+		if len(m.Chapters.Chapters) == 0 {
+			if path, err := m.localPlaybackPath(m.SourceMedia); err == nil {
+				m.Chapters.Chapters, _ = readLocalAudiobookChapters(path)
+			}
+		}
+		if len(m.Chapters.Chapters) == 0 {
+			m.Chapters.Status = "No audiobook chapters found."
 		}
 		m.Chapters.Index = max(0, m.activeChapter())
 		return m, nil
@@ -72,6 +82,55 @@ func (m model) openChapters() (tea.Model, tea.Cmd) {
 		chapters, err := podcast.ReadChapters(ctx, address, origin)
 		return chaptersMsg{Request: request, Root: root, Chapters: chapters, Err: err}
 	}
+}
+
+func readLocalAudiobookChapters(mediaPath string) ([]podcast.Chapter, error) {
+	if mediaPath == "" || !filepath.IsAbs(mediaPath) {
+		return nil, fmt.Errorf("audiobook path is not local")
+	}
+	sidecar := mediaPath + ".chapters.json"
+	info, err := os.Lstat(sidecar)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 1<<20 {
+		return nil, fmt.Errorf("invalid chapter sidecar")
+	}
+	data, err := os.ReadFile(sidecar)
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Chapters []struct {
+			StartTime float64 `json:"startTime"`
+			Title     string  `json:"title"`
+		} `json:"chapters"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, err
+	}
+	if len(doc.Chapters) == 0 || len(doc.Chapters) > 10000 {
+		return nil, fmt.Errorf("invalid chapter count")
+	}
+	out := make([]podcast.Chapter, 0, len(doc.Chapters))
+	for _, c := range doc.Chapters {
+		if !(c.StartTime >= 0 && c.StartTime < 1e8) || strings.TrimSpace(c.Title) == "" {
+			return nil, fmt.Errorf("invalid chapter")
+		}
+		out = append(out, podcast.Chapter{Title: strings.TrimSpace(c.Title), Start: time.Duration(c.StartTime * float64(time.Second))})
+	}
+	if !slices.IsSortedFunc(out, func(a, b podcast.Chapter) int {
+		if a.Start < b.Start {
+			return -1
+		}
+		if a.Start > b.Start {
+			return 1
+		}
+		return 0
+	}) {
+		return nil, fmt.Errorf("chapters are not sorted")
+	}
+	return out, nil
 }
 
 func (m model) updateChapters(msg chaptersMsg) model {

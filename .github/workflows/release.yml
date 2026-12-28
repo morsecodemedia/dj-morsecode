@@ -145,11 +145,25 @@ jobs:
           cat ./*.sha256 > SHA256SUMS
           shasum -a 256 -c SHA256SUMS
       - name: Attest the verified release artifacts
+        id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
         with:
           subject-path: |
             dist/*.tar.gz
             dist/*.cdx.json
+            dist/SHA256SUMS
+      - name: Verify release artifact provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTESTATION_BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          test -s "$ATTESTATION_BUNDLE"
+          for artifact in dist/*.tar.gz dist/*.cdx.json dist/SHA256SUMS; do
+            gh attestation verify "$artifact" --bundle "$ATTESTATION_BUNDLE" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-ref "$GITHUB_REF"
+          done
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

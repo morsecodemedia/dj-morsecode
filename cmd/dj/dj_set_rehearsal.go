@@ -1,0 +1,104 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
+)
+
+// rehearseSavedDJSet prints a read-only stage and dependency report for a saved set.
+// It does not start playback, consume queues, or write application state.
+func rehearseSavedDJSet(name string, out io.Writer) error {
+	dir, err := djSetFolder()
+	if err != nil {
+		return err
+	}
+	sets, err := readSavedDJSets(dir)
+	if err != nil {
+		return err
+	}
+	index := slices.IndexFunc(sets, func(set savedDJSet) bool { return strings.EqualFold(set.Name, name) })
+	if index < 0 {
+		return fmt.Errorf("saved DJ set %q not found", name)
+	}
+	set := sets[index]
+	state := portableState{Version: 1, DJSets: []savedDJSet{set}}
+	fmt.Fprintf(out, "DJ Set %q · %s\n", set.Name, radio.Presets[indexPreset(set.VibeID)].Name)
+	plan := djSet{Custom: set.Custom, Duration: slices.Index(setDurations, set.Length)}
+	if plan.Duration < 0 {
+		return fmt.Errorf("invalid saved set duration")
+	}
+	start := time.Duration(0)
+	for i, label := range setStages {
+		stage := set.Custom[i]
+		fallback := ""
+		if stage.Minutes == 0 && stage.ShowStation == "" && stage.QueueKind == "" {
+			fallback = "vibe and target energy"
+		}
+		if stage.Collection != "" {
+			collectionDir, e := stationCollectionsDir()
+			collections, readErr := readStationCollections(collectionDir)
+			if e != nil || readErr != nil || !slices.ContainsFunc(collections, func(c stationCollection) bool { return c.key() == stage.Collection }) {
+				fallback = "automatic station selection"
+			}
+		}
+		if stage.ShowStation != "" {
+			shows, readErr := readFollowedRadioShows()
+			if readErr != nil || !slices.ContainsFunc(shows, func(show followedRadioShow) bool {
+				return show.StationID == stage.ShowStation && strings.EqualFold(show.Title, stage.ShowTitle)
+			}) {
+				fallback = "vibe and target energy"
+			}
+		}
+		if stage.QueueKind != "" && stage.QueueKind == "queue" {
+			queueDir, e := queuePresetsDir()
+			queues, readErr := readNamedQueues(queueDir)
+			if e != nil || readErr != nil || !slices.ContainsFunc(queues, func(q namedQueue) bool { return strings.EqualFold(q.Name, stage.Queue) }) {
+				fallback = "vibe and target energy"
+			}
+		}
+		if stage.QueueKind == "smart" {
+			path, e := smartQueuePath()
+			rules, readErr := readOptionalJSON[[]smartQueueRule](path)
+			if e != nil || readErr != nil || !slices.ContainsFunc(rules, func(rule smartQueueRule) bool { return strings.EqualFold(rule.Name, stage.Queue) }) {
+				fallback = "stage waits for its next boundary"
+			}
+		}
+		end := start + plan.stageLength(i)
+		fmt.Fprintf(out, "Stage %d · %s · target energy %d/5 · %s–%s", i+1, label, set.Stages[i], start, end)
+		start = end
+		if stage.Minutes > 0 {
+			fmt.Fprintf(out, " · %d minutes", stage.Minutes)
+		}
+		if stage.Collection != "" {
+			fmt.Fprintf(out, " · collection %s", stage.Collection)
+		}
+		if stage.ShowTitle != "" {
+			fmt.Fprintf(out, " · show %s", stage.ShowTitle)
+		}
+		if stage.QueueKind != "" {
+			fmt.Fprintf(out, " · %s %s", stage.QueueKind, stage.Queue)
+		}
+		if fallback != "" {
+			fmt.Fprintf(out, " · fallback: %s", fallback)
+		} else {
+			fmt.Fprint(out, " · source available")
+		}
+		fmt.Fprintln(out)
+	}
+	return printPortableDJSetDependencies(state, func(item source.MediaItem) source.MediaItem { return item }, out)
+}
+
+func indexPreset(id string) int {
+	for i, preset := range radio.Presets {
+		if preset.ID == id {
+			return i
+		}
+	}
+	return 0
+}

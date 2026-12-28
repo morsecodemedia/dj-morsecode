@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -83,4 +85,24 @@ func storeProviderCredential(name string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("the OS credential store could not save the credential")
 	}
 	return nil
+}
+
+func reportCredentialSources(out io.Writer) {
+	for _, name := range slices.Sorted(maps.Keys(credentialNames)) {
+		key := credentialNames[name]
+		status := "unset"
+		switch {
+		case os.Getenv(key) != "":
+			status = "environment (" + key + ")"
+		case os.Getenv("DJ_MORSECODE_USE_KEYRING") == "1":
+			program, _ := credentialCommand(runtime.GOOS, name, false)
+			status = "keyring requested; helper unavailable"
+			if program != "" {
+				if _, err := exec.LookPath(program); err == nil {
+					status = "keyring lookup enabled"
+				}
+			}
+		}
+		fmt.Fprintf(out, "%s · %s\n", name, status)
+	}
 }

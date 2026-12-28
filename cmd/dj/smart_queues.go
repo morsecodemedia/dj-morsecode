@@ -22,6 +22,7 @@ type smartQueueRule struct {
 	Name, Folder                   string
 	Genre, MaxMinutes, UnheardDays string `json:",omitempty"`
 	SavedTracks                    bool
+	ExcludeArtists, ExcludeGenres  string `json:",omitempty"`
 }
 
 type smartQueueView struct {
@@ -280,10 +281,25 @@ func validRuleNumber(text string, limit int) bool {
 
 func (rule smartQueueRule) matchesMetadata(item source.MediaItem) bool {
 	minutes, _ := strconv.Atoi(rule.MaxMinutes)
+	if smartQueueExcluded(rule.ExcludeArtists, item.Artist) {
+		return false
+	}
+	for _, genre := range strings.Split(item.Genre, ",") {
+		if smartQueueExcluded(rule.ExcludeGenres, genre) {
+			return false
+		}
+	}
 	return (rule.Genre == "" || slices.ContainsFunc(strings.Split(item.Genre, ","), func(genre string) bool {
 		return strings.EqualFold(strings.TrimSpace(genre), strings.TrimSpace(rule.Genre))
 	})) &&
 		(minutes <= 0 || item.Duration > 0 && item.Duration <= time.Duration(minutes)*time.Minute)
+}
+
+func smartQueueExcluded(list, value string) bool {
+	value = strings.TrimSpace(value)
+	return value != "" && slices.ContainsFunc(strings.Split(list, "|"), func(entry string) bool {
+		return strings.EqualFold(strings.TrimSpace(entry), value)
+	})
 }
 
 func (rule smartQueueRule) explain() string {
@@ -303,6 +319,12 @@ func (rule smartQueueRule) explain() string {
 		source += " · unheard for 30 days"
 	} else {
 		source += " · unplayed"
+	}
+	if rule.ExcludeArtists != "" {
+		source += " · excluding artists " + rule.ExcludeArtists
+	}
+	if rule.ExcludeGenres != "" {
+		source += " · excluding genres " + rule.ExcludeGenres
 	}
 	return source
 }

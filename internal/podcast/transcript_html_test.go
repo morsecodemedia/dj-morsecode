@@ -1,9 +1,22 @@
 package podcast
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestHTMLTranscriptDataStartAndDatetimeFixture(t *testing.T) {
+	content, err := os.ReadFile(filepath.Join("testdata", "synthetic-data-start.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := parseTranscript(string(content), "text/html")
+	if err != nil || !got.Timed || len(got.Cues) != 2 || got.Cues[0].Start != 1250*time.Millisecond || got.Cues[1].Start != 4500*time.Millisecond {
+		t.Fatalf("synthetic HTML fixture parse: %+v, %v", got, err)
+	}
+}
 
 func TestHTMLTranscriptTimesAndSpeakers(t *testing.T) {
 	doc := `<h2>Chapter title</h2>

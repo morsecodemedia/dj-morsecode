@@ -37,7 +37,28 @@ def wait_for_screen(master, expected, deadline):
     raise RuntimeError(f"Packaged app did not display {expected!r}: {bytes(screen[-2000:])!r}")
 
 
+def verify_archive_inventory(archive):
+    suffix = ".tar.gz"
+    if not archive.name.endswith(suffix):
+        raise RuntimeError("Expected a DJ MorseCode release archive")
+    name = archive.name.removesuffix(suffix)
+    member_name = f"{name}/dependencies.cdx.json"
+    published = archive.with_name(name + ".cdx.json").read_bytes()
+    with tarfile.open(archive, "r:gz") as package:
+        inventories = [m for m in package if m.name == member_name and m.isfile()]
+        if len(inventories) != 1 or inventories[0].size > 4 * 1024 * 1024:
+            raise RuntimeError("Expected one bounded dependency inventory in the archive")
+        with package.extractfile(inventories[0]) as file:
+            packaged = file.read()
+    if packaged != published:
+        raise RuntimeError("Archive and published dependency inventories differ")
+    inventory = json.loads(packaged)
+    if inventory.get("bomFormat") != "CycloneDX" or not inventory.get("components"):
+        raise RuntimeError("Invalid CycloneDX dependency inventory")
+
+
 def smoke(archive, work):
+    verify_archive_inventory(archive)
     with tarfile.open(archive, "r:gz") as package:
         package.extractall(work, filter="data")
     root, = work.glob("dj-morsecode-*")

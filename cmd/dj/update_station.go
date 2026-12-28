@@ -19,7 +19,15 @@ func (m model) loadStation(station radio.Station) (model, bool) {
 	m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
 	requested := time.Now()
 	m = m.notePlaybackIncident(requested, incidentStationRequest, time.Time{})
-	next, started := m.tryStationEndpoints(station.ID, station.Endpoints(m.StreamPreference), false)
+	endpoints := station.Endpoints(m.StreamPreference)
+	if m.StreamPreference == (radio.StreamPreference{}) && m.ProgrammingControls.Policy == 0 {
+		if path, err := appConfigPath("station-endpoint-recovery.json"); err == nil {
+			prefs, _ := readOptionalJSON[map[string]endpointRecoveryPreference](path)
+			endpoints = preferredRecoveryEndpoints(station.ID, endpoints, "", prefs[station.ID].Enabled,
+				m.ObservationHistory.RecentEndpointOutcomes(station.ID), requested)
+		}
+	}
+	next, started := m.tryStationEndpoints(station.ID, endpoints, false)
 	if !started {
 		return next.notePlaybackIncident(time.Now(), incidentFailed, time.Time{}), false
 	}
@@ -364,7 +372,15 @@ func (m model) tryStationEndpoints(stationID string, endpoints []string, recover
 			m.PlaybackStatus = safeDiagnostic(err.Error())
 			continue
 		}
-		id, err := m.Player.LoadRemote(address, false)
+		playbackAddress := address
+		var err error
+		if m.DirectRadioRelay {
+			playbackAddress, err = m.RadioRelay.DirectRadioAddress(address)
+		}
+		var id int64
+		if err == nil {
+			id, err = m.Player.LoadRemote(playbackAddress, false)
+		}
 		if err != nil {
 			m = m.recordEndpoint(stationID, address, phase+" load failed: "+safeDiagnostic(err.Error()))
 			m.PlaybackStatus = safeDiagnostic(err.Error())
@@ -414,7 +430,7 @@ func (m model) recordEndpoint(id, address, status string) model {
 	}
 	if address != "" {
 		if m.ObservationHistory != nil && !strings.HasSuffix(status, " requested") {
-			m.ObservationHistory.RecordEndpoint(observation.EndpointOutcome{StationID: id, Address: address, Status: status, At: now, Startup: startup})
+			m.ObservationHistory.RecordEndpoint(observation.EndpointOutcome{StationID: id, Address: address, Status: status, At: now, Startup: startup, Recovered: status == "playing" && m.RecoveringStation})
 		}
 		const limit = 12
 		events := m.EndpointEvents

@@ -10,13 +10,15 @@ import (
 type tickMsg time.Time
 
 type lrclibSongMsg struct {
-	Request     uint64
-	Provisional bool
-	TrackID     string
-	Song        music.Song
-	Content     string
-	Err         error
-	Duration    time.Duration
+	ProviderRecordID int
+	MatchReason      string
+	Request          uint64
+	Provisional      bool
+	TrackID          string
+	Song             music.Song
+	Content          string
+	Err              error
+	Duration         time.Duration
 }
 
 type enrichmentMsg struct {

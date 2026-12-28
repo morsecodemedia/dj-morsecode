@@ -8,7 +8,8 @@ import (
 )
 
 type radioLyricClock struct {
-	track                                          string
+	track, endpoint, anchorSource                  string
+	lostAnchor, recoveryAttempted                  bool
 	root, entry                                    int64
 	sample, calibrationChecked                     time.Time
 	position, elapsed, correction                  time.Duration
@@ -42,8 +43,19 @@ func (c *radioLyricClock) refreshCalibration(station string, now time.Time) {
 	if err != nil {
 		return
 	}
+	if c.endpoint != "" {
+		if path, err := appConfigPath(radioEndpointOffsetsFile); err == nil {
+			endpoints, err := readOptionalJSON[map[string]int64](path)
+			if err != nil {
+				return
+			}
+			if ms, ok := endpoints[c.endpoint]; ok {
+				offset, calibrated = time.Duration(min(maxRadioLyricOffsetMS, max(-maxRadioLyricOffsetMS, ms)))*time.Millisecond, true
+			}
+		}
+	}
 	if c.publisherAnchor && !calibrated {
-		c.anchored, c.publisherAnchor = false, false
+		c.anchored, c.publisherAnchor, c.anchorSource = false, false, ""
 	}
 	c.correction, c.calibrated = offset, calibrated
 }
@@ -55,7 +67,10 @@ func (m model) updateRadioLyricClock(snapshot playbackSnapshot, resolved playbac
 			m.PlaybackItem.HasTrackIdentity() && !previous.SameTrackIdentity(m.PlaybackItem) &&
 			!clock.sample.IsZero() && now.Sub(clock.sample) <= 3*TickRate && clock.playing &&
 			snapshot.Valid && !snapshot.IsIdle && !snapshot.Paused
-		*clock = radioLyricClock{track: resolved.TrackID, root: snapshot.RootID, entry: snapshot.EntryID, anchored: boundary}
+		*clock = radioLyricClock{track: resolved.TrackID, endpoint: radioEndpointKey(m.CurrentStationID, m.StationEndpoint), root: snapshot.RootID, entry: snapshot.EntryID, anchored: boundary}
+		if boundary {
+			clock.anchorSource = "observed track change"
+		}
 	}
 	clock.refreshCalibration(m.CurrentStationID, now)
 	clock.samplePlayback(snapshot, now)
@@ -79,13 +94,18 @@ func (c *radioLyricClock) samplePlayback(snapshot playbackSnapshot, now time.Tim
 		case c.position == 0 && snapshot.Position >= 0 && wall <= 3*TickRate:
 			c.elapsed += wall
 		default:
-			c.anchored = false
+			c.anchored, c.lostAnchor, c.anchorSource = false, true, ""
 		}
 	} else if c.anchored && playing && !c.playing && c.position > 0 && snapshot.Position > 0 &&
 		(snapshot.Position-c.position).Abs() > 2*time.Second {
-		c.anchored = false
+		c.anchored, c.lostAnchor, c.anchorSource = false, true, ""
 	}
-	c.sample, c.position, c.playing = now, snapshot.Position, playing
+	// Preserve the last known playing position across pauses and buffering.
+	// mpv can temporarily report zero or the seek destination while idle.
+	if playing || c.sample.IsZero() {
+		c.position = snapshot.Position
+	}
+	c.sample, c.playing = now, playing
 }
 
 func (m model) playbackLyricsSong() music.Song {

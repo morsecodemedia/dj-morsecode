@@ -1,8 +1,11 @@
 package main
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
@@ -15,8 +18,42 @@ type spokenPreference struct {
 }
 
 type spokenPreferenceFile struct {
-	Podcasts   map[string]spokenPreference
-	Audiobooks map[string]spokenPreference
+	Podcasts      map[string]spokenPreference
+	Audiobooks    map[string]spokenPreference
+	EpisodeSpeeds map[string]float64 `json:",omitempty"`
+}
+
+func podcastEpisodeSpeedKey(feed, episodeID string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(feed+"\x00"+episodeID)))
+}
+
+func setPodcastEpisodeSpeed(feed, episodeID string, speed float64) error {
+	if strings.TrimSpace(feed) == "" || strings.TrimSpace(episodeID) == "" || len(episodeID) > 4096 || len(feed) > 4096 {
+		return fmt.Errorf("provide the exact podcast feed URL and episode ID")
+	}
+	if speed != 0 && !slices.Contains(spokenSpeeds, speed) {
+		return fmt.Errorf("unsupported spoken speed %g", speed)
+	}
+	file, err := appConfigPath("spoken-preferences.json")
+	if err != nil {
+		return err
+	}
+	return withStateLock(file, func() error {
+		settings, err := readOptionalJSON[spokenPreferenceFile](file)
+		if err != nil {
+			return err
+		}
+		key := podcastEpisodeSpeedKey(feed, episodeID)
+		if speed == 0 {
+			delete(settings.EpisodeSpeeds, key)
+		} else {
+			if settings.EpisodeSpeeds == nil {
+				settings.EpisodeSpeeds = make(map[string]float64)
+			}
+			settings.EpisodeSpeeds[key] = speed
+		}
+		return saveStateJSON(file, settings)
+	})
 }
 
 func preferenceForMedia(item source.MediaItem) spokenPreference {
@@ -32,7 +69,11 @@ func preferenceForMedia(item source.MediaItem) spokenPreference {
 		return spokenPreference{}
 	}
 	if item.Kind == source.MediaEpisode {
-		return settings.Podcasts[item.Ref.Source.URI]
+		preference := settings.Podcasts[item.Ref.Source.URI]
+		if speed := settings.EpisodeSpeeds[podcastEpisodeSpeedKey(item.Ref.Source.URI, item.Ref.ID)]; slices.Contains(spokenSpeeds, speed) {
+			preference.Speed = speed
+		}
+		return preference
 	}
 	return settings.Audiobooks[path.Dir(item.Ref.ID)]
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
 	"github.com/morsecodemedia/dj-morsecode/internal/remote"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
@@ -109,7 +111,7 @@ func (m model) updateLocalLyricImport(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			song := v.Draft.Song()
 			m.Song.Lyrics, m.Song.Timeline, m.LyricsState = song.Lyrics, song.Timeline, lyricsUser
-			m.CurrentCue = player.CurrentCue(m.Song.Timeline, m.playbackPosition())
+			m.CurrentCue = player.CurrentCue(m.Song.Timeline, m.lyricPlaybackPosition())
 			*v = localLyricImport{}
 		}
 	case "remove":
@@ -121,7 +123,7 @@ func (m model) updateLocalLyricImport(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			*v = localLyricImport{}
 			if song, ok := m.loadLocalLyrics(); ok {
 				m.Song.Lyrics, m.Song.Timeline, m.LyricsState = song.Lyrics, song.Timeline, lyricsUser
-				m.CurrentCue = player.CurrentCue(m.Song.Timeline, m.playbackPosition())
+				m.CurrentCue = player.CurrentCue(m.Song.Timeline, m.lyricPlaybackPosition())
 				return m, nil
 			}
 			m.Song.Lyrics, m.Song.Timeline, m.CurrentCue = "", nil, 0
@@ -182,6 +184,16 @@ func (m model) loadLocalLyrics() (music.Song, bool) {
 		id.RecordingID = ""
 		if song, ok := id.Load(); ok {
 			return song, true
+		}
+	}
+	if song, ok := library.LoadLyricFolders(filepath.SplitList(os.Getenv("DJ_MORSECODE_LYRIC_FOLDERS")), m.localLyricIdentity()); ok {
+		return song, true
+	}
+	if m.SourceMedia.Ref.Source.Kind == source.KindLocal {
+		if path, err := m.localPlaybackPath(m.SourceMedia); err == nil {
+			if song, ok := library.LoadAdjacentLyrics(path); ok {
+				return song, true
+			}
 		}
 	}
 	return library.LoadUserLyrics(id.Artist, id.Title)

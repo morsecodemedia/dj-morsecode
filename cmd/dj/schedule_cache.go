@@ -35,13 +35,13 @@ func fetchStationSchedule(ctx context.Context, address string, week ...bool) (st
 		if pathErr == nil {
 			_ = saveStateJSON(path, cachedRadioSchedule{time.Now(), fresh})
 		}
-		return fresh, nil
+		return applyScheduleExceptions(endpoint.String(), fresh, time.Now()), nil
 	}
 	if pathErr == nil && ctx.Err() != context.Canceled {
 		cached, readErr := readOptionalJSON[cachedRadioSchedule](path)
 		if readErr == nil && !cached.Checked.IsZero() && time.Since(cached.Checked) <= 7*24*time.Hour {
 			cached.Data.CachedAt = cached.Checked
-			return cached.Data, nil
+			return applyScheduleExceptions(endpoint.String(), cached.Data, time.Now()), nil
 		}
 	}
 	return stationSchedule{}, err

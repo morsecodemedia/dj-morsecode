@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -12,13 +13,16 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 )
 
+const radioParadiseNowPlaying = "https://api.radioparadise.com/api/now_playing?chan=0"
+
 const kexpRecentPlays = "https://api.kexp.org/v2/plays/?limit=6"
 
 type publisherRadioPlay struct {
 	Artist, Song, Album string
 	PlayType            string `json:"play_type"`
 	LivePerformance     bool   `json:"is_live"`
-	Airdate             time.Time
+	Airdate, EndsAt     time.Time
+	Publisher           string
 }
 
 type radioPublisherLyricsMsg struct {
@@ -61,6 +65,7 @@ func readPublisherRadioPlay(ctx context.Context, client *http.Client, address st
 		if !match.Airdate.IsZero() && !candidate.Airdate.Equal(match.Airdate) {
 			return publisherRadioPlay{}, false
 		}
+		candidate.Publisher = "KEXP playlist"
 		match = candidate
 	}
 	return match, !match.Airdate.IsZero()
@@ -76,7 +81,13 @@ func (m model) cancelRadioPublisherLookup() model {
 
 func (m model) lookupRadioPublisherLyrics() (model, tea.Cmd) {
 	station, ok := m.CurrentStation()
-	if !ok || !isKEXPURL(station.Homepage) || !m.PlaybackItem.HasTrackIdentity() {
+	if !ok || !m.PlaybackItem.HasTrackIdentity() || m.RadioPublisherCancel != nil {
+		return m, nil
+	}
+	address, scope, read := kexpRecentPlays, "kexp-playlist", readPublisherRadioPlay
+	if isRadioParadiseMainEndpoint(m.StationEndpoint) {
+		address, scope, read = radioParadiseNowPlaying, "radioparadise-now-playing", readRadioParadisePlay
+	} else if !isKEXPURL(station.Homepage) {
 		return m, nil
 	}
 	result := radioPublisherLyricsMsg{generation: m.RadioTrackGeneration, track: m.LastTrack, station: station.ID}
@@ -88,8 +99,8 @@ func (m model) lookupRadioPublisherLyrics() (model, tea.Cmd) {
 		defer stop()
 		base := remote.Client(4*time.Second, "")
 		defer base.CloseIdleConnections()
-		client := remote.WithBudget(base, "kexp-playlist")
-		result.play, result.ok = readPublisherRadioPlay(ctx, client, kexpRecentPlays, item, time.Now())
+		client := remote.WithBudget(base, scope)
+		result.play, result.ok = read(ctx, client, address, item, time.Now())
 		return result
 	}
 }
@@ -110,10 +121,16 @@ func (m model) receiveRadioPublisherLyrics(result radioPublisherLyricsMsg, now t
 	// transport delay, and only anchor against a recent active sample.
 	if !clock.anchored && clock.track == m.LastTrack && clock.playing && clock.calibrated &&
 		!clock.sample.IsZero() && now.Sub(clock.sample) <= 2*TickRate {
-		elapsed := clock.sample.Sub(result.play.Airdate)
-		if elapsed+clock.correction >= 0 && elapsed <= 12*time.Minute &&
+		airdate := result.play.Airdate
+		if airdate.IsZero() && !result.play.EndsAt.IsZero() && m.PlaybackItem.Duration > 0 {
+			airdate = result.play.EndsAt.Add(-m.PlaybackItem.Duration)
+		}
+		elapsed := clock.sample.Sub(airdate)
+		if !airdate.IsZero() && elapsed+clock.correction >= 0 && elapsed <= 12*time.Minute &&
 			(m.LyricsLookupDuration <= 0 || elapsed+clock.correction < m.LyricsLookupDuration) {
 			clock.anchored, clock.publisherAnchor, clock.elapsed = true, true, elapsed
+			clock.anchorSource = result.play.Publisher
+			clock.lostAnchor = false
 		}
 	}
 	if m.Song.Album != "" || strings.TrimSpace(result.play.Album) == "" ||
@@ -124,4 +141,59 @@ func (m model) receiveRadioPublisherLyrics(result radioPublisherLyricsMsg, now t
 	m.Song.Album = strings.TrimSpace(result.play.Album)
 	next, cmd := m.startLyricsLookup(m.Song.Artist, m.Song.Title, m.LyricsLookupDuration)
 	return next, cmd
+}
+
+func isRadioParadiseMainEndpoint(address string) bool {
+	endpoint, err := url.Parse(address)
+	if err != nil || endpoint.User != nil || endpoint.RawQuery != "" {
+		return false
+	}
+	host := strings.ToLower(endpoint.Hostname())
+	if host != "stream.radioparadise.com" && host != "stream-dc1.radioparadise.com" {
+		return false
+	}
+	switch endpoint.Path {
+	case "/rp_192m.ogg", "/mp3-192", "/aac-320", "/flac":
+		return true
+	}
+	return false
+}
+
+func readRadioParadisePlay(ctx context.Context, client *http.Client, address string, item metadata.PlaybackItem, now time.Time) (publisherRadioPlay, bool) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return publisherRadioPlay{}, false
+	}
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("User-Agent", "dj-morsecode (https://github.com/morsecodemedia/dj-morsecode)")
+	response, err := client.Do(request)
+	if err != nil {
+		return publisherRadioPlay{}, false
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return publisherRadioPlay{}, false
+	}
+	// The feed reports remaining seconds, not track start or track length.
+	var payload struct {
+		Time                 int
+		Artist, Title, Album string
+	}
+	data, err := remote.ReadLimit(response.Body, 32<<10)
+	if err != nil || json.Unmarshal(data, &payload) != nil || payload.Time <= 0 || payload.Time > 12*60 {
+		return publisherRadioPlay{}, false
+	}
+	identity := metadata.PlaybackItem{Type: metadata.PlaybackTrack, Artist: payload.Artist, Title: payload.Title}
+	if !item.SameTrackIdentity(identity) {
+		return publisherRadioPlay{}, false
+	}
+	age, err := time.ParseDuration(response.Header.Get("Age") + "s")
+	if err != nil {
+		age = 0
+	}
+	if age < 0 || age > 4*time.Second || time.Duration(payload.Time)*time.Second <= age {
+		return publisherRadioPlay{}, false
+	}
+	return publisherRadioPlay{Artist: payload.Artist, Song: payload.Title, Album: payload.Album,
+		EndsAt: now.Add(time.Duration(payload.Time)*time.Second - age), Publisher: "Radio Paradise Main Mix"}, true
 }

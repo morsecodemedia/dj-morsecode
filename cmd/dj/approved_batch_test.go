@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -27,8 +29,24 @@ func TestOfflineEpisodeUsesOriginalIdentityAfterReopen(t *testing.T) {
 	}))
 	defer server.Close()
 	item := source.MediaItem{Kind: source.MediaEpisode, Ref: source.ItemRef{Source: source.Source{Kind: source.KindPodcast, URI: server.URL}, ID: "episode", URI: server.URL + "/audio.mp3", Name: "An episode"}}
-	if err := savePodcastDownload(context.Background(), item); err != nil {
+	path, err := podcastDownloadPath(item)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if err := rememberOfflineJob(path, item); err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimSuffix(filepath.Base(path), ".audio")
+	var jobs bytes.Buffer
+	if err := listOfflineJobs(&jobs); err != nil || !strings.Contains(jobs.String(), id) {
+		t.Fatalf("persisted download job: %q %v", jobs.String(), err)
+	}
+	if err := resumeOfflineJob(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	jobs.Reset()
+	if err := listOfflineJobs(&jobs); err != nil || jobs.Len() != 0 {
+		t.Fatalf("completed job still listed: %q %v", jobs.String(), err)
 	}
 	server.Close()
 	items, err := downloadedEpisodes()
@@ -39,6 +57,16 @@ func TestOfflineEpisodeUsesOriginalIdentityAfterReopen(t *testing.T) {
 	address, err := m.mediaPlaybackAddress(items[0])
 	if err != nil || !filepath.IsAbs(address) {
 		t.Fatalf("offline episode selected %q: %v", address, err)
+	}
+	var verification bytes.Buffer
+	if err := verifyOfflineDownloads(&verification); err != nil || !strings.Contains(verification.String(), "verified") {
+		t.Fatalf("offline integrity after reopen: %q, %v", verification.String(), err)
+	}
+	if err := os.WriteFile(address, []byte("bad fixture bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyOfflineDownloads(&verification); err == nil || !strings.Contains(verification.String(), "checksum or size mismatch") {
+		t.Fatalf("offline corruption went undetected: %q, %v", verification.String(), err)
 	}
 	if next := (model{Podcasts: podcastView{RemoveDownload: item}}).removeEpisodeDownload(); next.Podcasts.Status != "Download removed." {
 		t.Fatal(next.Podcasts.Status)

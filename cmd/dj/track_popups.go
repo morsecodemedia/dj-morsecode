@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"time"
@@ -9,6 +11,26 @@ import (
 )
 
 const maxTrackPopups = 10
+const maxDJNoteRecency = 512
+
+type djNoteRecency struct {
+	Key string    `json:"key"`
+	At  time.Time `json:"at"`
+}
+
+const djNoteRecencyFile = "dj-note-recency.json"
+
+func loadDJNoteRecency(path string) []djNoteRecency {
+	entries, err := readOptionalJSON[[]djNoteRecency](path)
+	if err != nil {
+		return nil
+	}
+	return entries[max(0, len(entries)-maxDJNoteRecency):]
+}
+
+func djNoteKey(recording, text string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(recording+"\x00"+text)))
+}
 
 type trackPopups struct {
 	pending     []metadata.TrackNote
@@ -46,10 +68,53 @@ func (m *model) advanceTrackPopups(snapshot playbackSnapshot, now time.Time) {
 		snapshot.Duration > 0 && snapshot.Duration-snapshot.Position < djNoteDuration {
 		return
 	}
-	index := rand.IntN(len(p.pending))
+	index := leastRecentlyShownDJNote(p.pending, musicBrainzRecordingID(m.EnrichmentMatch.Track))
 	note := p.pending[index]
 	p.pending = slices.Delete(p.pending, index, index+1)
 	p.shown++
 	p.next = p.heard + time.Duration(22+rand.IntN(18))*time.Second
 	m.DJNote, m.DJNoteForTrack, m.LastDJNote = note.Text+" · "+note.Source, true, now
+	markDJNoteShown(musicBrainzRecordingID(m.EnrichmentMatch.Track), note.Text, now)
+}
+
+func leastRecentlyShownDJNote(notes []metadata.TrackNote, recording string) int {
+	if len(notes) < 2 {
+		return 0
+	}
+	path, err := appConfigPath(djNoteRecencyFile)
+	if err != nil {
+		return rand.IntN(len(notes))
+	}
+	entries := loadDJNoteRecency(path)
+	oldest := time.Time{}
+	var choices []int
+	for i, note := range notes {
+		at := time.Time{}
+		key := djNoteKey(recording, note.Text)
+		for _, entry := range entries {
+			if entry.Key == key {
+				at = entry.At
+			}
+		}
+		if len(choices) == 0 || at.Before(oldest) {
+			oldest, choices = at, []int{i}
+		} else if at.Equal(oldest) {
+			choices = append(choices, i)
+		}
+	}
+	return choices[rand.IntN(len(choices))]
+}
+
+func markDJNoteShown(recording, text string, now time.Time) {
+	path, err := appConfigPath(djNoteRecencyFile)
+	if err != nil {
+		return
+	}
+	_ = withStateLock(path, func() error {
+		entries := loadDJNoteRecency(path)
+		key := djNoteKey(recording, text)
+		entries = slices.DeleteFunc(entries, func(entry djNoteRecency) bool { return entry.Key == key })
+		entries = append(entries, djNoteRecency{Key: key, At: now})
+		return saveStateJSON(path, entries[max(0, len(entries)-maxDJNoteRecency):])
+	})
 }

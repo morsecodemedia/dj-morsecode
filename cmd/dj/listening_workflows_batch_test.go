@@ -109,7 +109,7 @@ func TestListeningPackRestoresSmartQueueThroughReviewedImport(t *testing.T) {
 	}
 }
 
-func TestOpeningBroadcastUsesFreshFollowedAiring(t *testing.T) {
+func TestSetStageBroadcastUsesFreshFollowedAiring(t *testing.T) {
 	setStationImportConfig(t)
 	station := radio.Station{ID: "broadcast-fixture", Name: "Broadcast fixture", StreamURL: "https://example.org/live", ScheduleURL: "https://example.org/schedule.json"}
 	before := radio.Stations
@@ -128,13 +128,13 @@ func TestOpeningBroadcastUsesFreshFollowedAiring(t *testing.T) {
 	if err := saveStateJSON(path, schedule); err != nil {
 		t.Fatal(err)
 	}
-	m := model{DJSet: djSet{Custom: [3]djSetStage{{ShowStation: station.ID, ShowTitle: title}}}}
-	chosen, _, remaining, found := m.openingBroadcast(now)
+	m := model{DJSet: djSet{Custom: [3]djSetStage{1: {ShowStation: station.ID, ShowTitle: title}}}}
+	chosen, _, remaining, found := m.stageBroadcast(1, now)
 	if !found || chosen.ID != station.ID || remaining != 13*time.Minute {
 		t.Fatalf("airing selection = %v, %v, %v", chosen.ID, remaining, found)
 	}
 	m.ProgrammingControls.Stations = []string{station.ID}
-	if _, _, _, found := m.openingBroadcast(now); found {
+	if _, _, _, found := m.stageBroadcast(1, now); found {
 		t.Fatal("broadcast ignored session exclusion")
 	}
 	m.ProgrammingControls.Stations = nil
@@ -142,7 +142,7 @@ func TestOpeningBroadcastUsesFreshFollowedAiring(t *testing.T) {
 	if err := saveStateJSON(path, schedule); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, found := m.openingBroadcast(now); found {
+	if _, _, _, found := m.stageBroadcast(1, now); found {
 		t.Fatal("broadcast used a stale schedule")
 	}
 }

@@ -110,9 +110,9 @@ func (m model) updateDJSetKey(key string) model {
 			return next
 		}
 		station, reasons, ok := preview.chooseSetStation(preview.automaticExclusions())
-		if showStation, title, remaining, found := preview.openingBroadcast(time.Now()); found {
+		if showStation, title, remaining, found := preview.stageBroadcast(0, time.Now()); found {
 			station, reasons, ok = showStation, []string{"Followed show · " + title}, true
-			candidate.Custom[0].Minutes = max(1, int((remaining+time.Minute-1)/time.Minute))
+			candidate.Custom[0].BroadcastSeconds = int((remaining + time.Second - 1) / time.Second)
 		}
 		if !ok {
 			m.PlaybackStatus = "No station fits this set."
@@ -177,6 +177,21 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 				next = next.clearLoadedPlayback()
 			}
 			return next, true
+		}
+		if station, title, remaining, found := m.stageBroadcast(phase, now); found {
+			stageStarted := s.Started
+			for i := range phase {
+				stageStarted = stageStarted.Add(s.stageLength(i))
+			}
+			span := now.Sub(stageStarted) + remaining
+			if span <= 2*time.Hour {
+				if next, started := m.loadStation(station); started {
+					next.MixedStage = mixedSetStage{}
+					next.DJSet.Custom[phase].BroadcastSeconds = int((span + time.Second - 1) / time.Second)
+					next.StationReasons = []string{"Followed show · " + title}
+					return next.saveDJSetProgress(now, true), true
+				}
+			}
 		}
 		if next, switched := m.switchFromMixedStage(now); switched {
 			return next, true

@@ -155,9 +155,23 @@ func refreshOfflineTranscript(selector string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("refresh publisher transcript: %s", safeDiagnostic(err.Error()))
 	}
+	changes := savedTranscriptCueChanges(item, prior.Transcript, transcript)
 	if err := storeRefreshedTranscript(item, path, prior, transcript, version); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "Refreshed %d publisher cues for %s.\n", len(transcript.Cues), ui.PlainLine(item.Title))
+	if err == nil && len(changes) > 0 {
+		_, err = fmt.Fprintln(out, "Saved transcript cue bookmarks need review; bookmark times were left unchanged.")
+		for _, change := range changes {
+			if err != nil {
+				break
+			}
+			if change.Removed {
+				_, err = fmt.Fprintf(out, "Removed cue: %s at %s.\n", change.Name, change.Old)
+			} else {
+				_, err = fmt.Fprintf(out, "Moved cue: %s from %s to %s.\n", change.Name, change.Old, change.New)
+			}
+		}
+	}
 	return err
 }

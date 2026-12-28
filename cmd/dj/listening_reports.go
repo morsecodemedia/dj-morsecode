@@ -93,6 +93,20 @@ func (m model) filteredTimeReport() []observation.ListeningTime {
 	return items
 }
 
+func writeListeningContextReport(out io.Writer, rows []observation.ListeningTime) error {
+	writer := csv.NewWriter(out)
+	_ = writer.Write([]string{"date", "station_id", "media_type", "session", "program", "dj_set", "audible", "paused", "buffering"})
+	slices.SortFunc(rows, func(a, b observation.ListeningTime) int {
+		return cmp.Or(b.Day.Compare(a.Day), cmp.Compare(a.StationID, b.StationID), cmp.Compare(a.MediaKind, b.MediaKind), cmp.Compare(a.SessionID, b.SessionID), cmp.Compare(a.Program, b.Program), cmp.Compare(a.DJSet, b.DJSet))
+	})
+	for _, row := range rows {
+		_ = writer.Write([]string{row.Day.Format(time.DateOnly), safeCSVReportField(row.StationID), safeCSVReportField(row.MediaKind), safeCSVReportField(row.SessionID),
+			safeCSVReportField(row.Program), safeCSVReportField(row.DJSet), row.Audible.String(), row.Paused.String(), row.Buffering.String()})
+	}
+	writer.Flush()
+	return writer.Error()
+}
+
 func timeReportName(entry observation.ListeningTime) string {
 	if entry.StationID != "" {
 		if station, ok := radio.Find(entry.StationID); ok {
@@ -339,6 +353,10 @@ func (m model) discoveryTrail() []string {
 }
 
 func exportListeningTime(path, query string, out io.Writer) error {
+	return exportListeningTimeCSV(path, query, out, false)
+}
+
+func exportListeningTimeCSV(path, query string, out io.Writer, context bool) error {
 	for _, token := range strings.Fields(strings.ToLower(query)) {
 		field, value, hasField := strings.Cut(token, ":")
 		if !hasField {
@@ -362,11 +380,16 @@ func exportListeningTime(path, query string, out io.Writer) error {
 	}
 	m := model{ObservationHistory: sink, ListeningReport: listeningReportView{Query: query}}
 	rows := m.filteredTimeReport()
+	write := writeTimeReport
+	if context {
+		rows = slices.DeleteFunc(sink.ListeningTimes(), func(entry observation.ListeningTime) bool { return !reportMatches(entry, query) })
+		write = writeListeningContextReport
+	}
 	file, err := stateFile(path)
 	if err != nil {
 		return err
 	}
-	if err := finishStateExport(file, writeTimeReport(file, rows)); err != nil {
+	if err := finishStateExport(file, write(file, rows)); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(out, "Exported %d listening time rows.\n", len(rows))

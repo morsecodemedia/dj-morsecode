@@ -64,7 +64,9 @@ func (m model) reloadDJNoteLibrary() model {
 			id := strings.ToLower(listen.RecordingID)
 			if story, found := djStories[id]; found && !seen[id] {
 				seen[id] = true
-				v.Items = append(v.Items, djNoteEntry{id, listen.Artist, listen.Title, story, false})
+				for _, fact := range append([]metadata.TrackNote{story}, additionalDJStories[id]...) {
+					v.Items = append(v.Items, djNoteEntry{id, listen.Artist, listen.Title, fact, false})
+				}
 			}
 		}
 	}
@@ -112,6 +114,23 @@ func (v djNoteLibrary) filtered() []djNoteEntry {
 		items = []djNoteEntry{{"d4e0a590-e461-499a-8f62-b595b6c65ada", "R.E.M.", "Losing My Religion", djStories["d4e0a590-e461-499a-8f62-b595b6c65ada"], false}}
 	}
 
+	if v.Edition == 5 {
+		for _, edition := range []int{1, 2, 3, 4} {
+			for _, entry := range (djNoteLibrary{Edition: edition}).filtered() {
+				companions := additionalDJStories[entry.ID]
+				if len(companions) == 0 {
+					continue
+				}
+				items = append(items, entry)
+				for _, note := range companions {
+					fact := entry
+					fact.Note = note
+					items = append(items, fact)
+				}
+			}
+		}
+	}
+
 	for _, entry := range items {
 		if matchesDiscovery(v.Query, entry.label(), entry.Note.Text, entry.Note.Source, entry.ID) {
 			results = append(results, entry)
@@ -134,7 +153,7 @@ func (m model) updateDJNoteLibrary(key tea.KeyMsg) model {
 		return m
 	}
 	if key.String() == "tab" && !v.Detail && !v.ConfirmDelete {
-		v.Edition = (v.Edition + 1) % 5
+		v.Edition = (v.Edition + 1) % 6
 		v.Index = 0
 		v.Query = ""
 		return m
@@ -221,6 +240,8 @@ func (m model) renderDJNoteLibrary() string {
 		title = "FROM THE LABEL ARCHIVES"
 	case 4:
 		title = "FROM THE RECORDING SESSION"
+	case 5:
+		title = "MORE FROM THE RECORDING"
 	}
 	items := v.filtered()
 	footer := "/ search • enter details • e edit • d delete • tab edition/library • esc back"

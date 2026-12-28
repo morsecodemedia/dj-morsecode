@@ -17,6 +17,7 @@ import (
 
 type podcastSubscription struct {
 	URL          string
+	PublisherURL string `json:",omitempty"`
 	Title        string
 	AutoDownload int `json:",omitempty"`
 }
@@ -108,8 +109,12 @@ func (m model) readPodcastFeed(address string, follow bool) (tea.Model, tea.Cmd)
 	view.Request++
 	request := view.Request
 	view.Status = "Loading podcast feed…"
+	sub := podcastSubscription{URL: address}
+	if i := slices.IndexFunc(m.PodcastSubscriptions, func(candidate podcastSubscription) bool { return candidate.URL == address }); i >= 0 {
+		sub = m.PodcastSubscriptions[i]
+	}
 	return m, func() tea.Msg {
-		feed, err := podcast.ReadFeed(ctx, address)
+		feed, err := refreshSubscribedPodcast(ctx, sub, podcast.Feed{})
 		return podcastFeedMsg{Request: request, Feed: feed, Follow: follow, Err: err}
 	}
 }
@@ -131,6 +136,7 @@ func (m model) updatePodcastFeed(msg podcastFeedMsg) model {
 		subscription := podcastSubscription{URL: msg.Feed.URL, Title: msg.Feed.Title}
 		if index >= 0 {
 			subscription.AutoDownload = subscriptions[index].AutoDownload
+			subscription.PublisherURL = subscriptions[index].PublisherURL
 		}
 		if index < 0 {
 			subscriptions = append(subscriptions, subscription)

@@ -2,10 +2,14 @@ package main
 
 import (
 	"cmp"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
@@ -15,6 +19,35 @@ type audiobookParts struct {
 	Title, Key, Checkpoint string
 	Items                  []source.MediaItem
 	Index                  int
+}
+
+type audiobookPartProgress struct {
+	Checkpoint string               `json:"checkpoint"`
+	Completed  map[string]time.Time `json:"completed,omitempty"`
+}
+
+// readAudiobookPartProgress accepts the legacy map[string]string format.
+func readAudiobookPartProgress(file string) (map[string]audiobookPartProgress, error) {
+	data, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string]audiobookPartProgress{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var modern map[string]audiobookPartProgress
+	if json.Unmarshal(data, &modern) == nil && modern != nil {
+		return modern, nil
+	}
+	var legacy map[string]string
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		return nil, err
+	}
+	out := make(map[string]audiobookPartProgress, len(legacy))
+	for key, checkpoint := range legacy {
+		out[key] = audiobookPartProgress{Checkpoint: checkpoint}
+	}
+	return out, nil
 }
 
 type audiobookPartsView struct {
@@ -69,8 +102,8 @@ func (m model) openAudiobookParts(item source.MediaItem) model {
 	}
 	v := audiobookPartsView{Open: true, Book: book}
 	if path, err := bookProgressPath(); err == nil {
-		markers, _ := readOptionalJSON[map[string]string](path)
-		v.Book.Checkpoint = markers[book.Key]
+		markers, _ := readAudiobookPartProgress(path)
+		v.Book.Checkpoint = markers[book.Key].Checkpoint
 		if i := slices.IndexFunc(book.Items, func(item source.MediaItem) bool { return item.Ref.ID == v.Book.Checkpoint }); i >= 0 {
 			v.Resume = i
 		}
@@ -92,17 +125,19 @@ func (m model) persistBookPart(book audiobookParts) model {
 		next = book.Items[book.Index].Ref.ID
 	}
 	err = withStateLock(path, func() error {
-		markers, err := readOptionalJSON[map[string]string](path)
+		markers, err := readAudiobookPartProgress(path)
 		if err != nil {
 			return err
 		}
 		if markers == nil {
-			markers = make(map[string]string)
+			markers = make(map[string]audiobookPartProgress)
 		}
-		if markers[book.Key] != book.Checkpoint {
+		if markers[book.Key].Checkpoint != book.Checkpoint {
 			return errStateChanged
 		}
-		markers[book.Key] = next
+		progress := markers[book.Key]
+		progress.Checkpoint = next
+		markers[book.Key] = progress
 		return saveStateJSON(path, markers)
 	})
 	if err != nil {
@@ -128,6 +163,32 @@ func (m model) loadBookPart(book audiobookParts, resume bool) (model, bool) {
 		next = next.persistBookPart(book)
 	}
 	return next, started
+}
+
+func (m model) completeBookPart(book audiobookParts) model {
+	if book.Index < 0 || book.Index >= len(book.Items) {
+		return m
+	}
+	path, err := bookProgressPath()
+	if err == nil {
+		err = withStateLock(path, func() error {
+			markers, err := readAudiobookPartProgress(path)
+			if err != nil {
+				return err
+			}
+			progress := markers[book.Key]
+			if progress.Completed == nil {
+				progress.Completed = make(map[string]time.Time)
+			}
+			progress.Completed[book.Items[book.Index].Ref.ID] = time.Now().UTC()
+			markers[book.Key] = progress
+			return saveStateJSON(path, markers)
+		})
+	}
+	if err != nil {
+		m.PlaybackStatus = "Could not save audiobook completion: " + safeDiagnostic(err.Error())
+	}
+	return m
 }
 
 func (m model) updateAudiobookParts(key string) model {

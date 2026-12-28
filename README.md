@@ -76,7 +76,12 @@ DJ MorseCode selects appropriate internet radio stations, remembers where it has
 
 mpv handles audio playback while DJ MorseCode handles programming, source identity, enrichment, observations, and listening history.
 
-The [user manual](docs/USER-MANUAL.md) covers track-aware radio rotation, followed shows, listening profiles, queue preflight and Play Next, offline podcast metadata, multipart audiobooks, and mapped state restore.
+- Calibrate live radio lyrics for individual stream endpoints and adjust lyrics for confirmed recordings. Browse sourced DJ Notes and tune with endpoint reliability history.
+- Follow broadcaster shows, export their airings to a calendar, and rehearse a DJ Set before playback.
+- Schedule and verify podcast downloads, read publisher transcripts offline, and use local audiobook chapter sidecars.
+- Refresh configured music libraries, restore named queue snapshots, and hand off playback between terminals with a saved checkpoint.
+
+The [user manual](docs/USER-MANUAL.md) covers setup, CLI commands, playback controls, and data management.
 
 ## Quick Start
 

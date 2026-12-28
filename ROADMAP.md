@@ -316,3 +316,9 @@ Every feature should still make someone smile.
 | Enrichment and transcripts | Add sources or formats when they fill a gap in match quality, provenance, or publisher coverage |
 | DJ Notes | Add sourced stories for confirmed recordings as candidates emerge |
 | Interface | Continue improving compact layouts and contextual discoverability. Station Health on Home remains deferred |
+
+## Radio, offline media, and reliability batch
+
+This batch adds radio lyric calibration and retry behavior, reviewed publisher discovery, station recording and endpoint trends, opt-in station rotation and recovery, schedule exceptions and calendar export, follow-on show stages and DJ Set rehearsal, restartable offline download jobs and integrity checks, reviewed feed moves, episode speed and transcript cue reports, audiobook chapters and completion timestamps, saved moment collections, local reindexing and paged remote library change reports, named queue snapshots, acknowledged queue handoff, and listening-context exports and filtered journal import, copy review and preference, an opt-in direct radio relay, and local diagnostic commands. See the [user manual](docs/USER-MANUAL.md) for command and configuration details.
+
+It also adds scheduled offline download jobs with persisted retry times, scan-aware Navidrome refresh, additional WebVTT and SRT publisher compatibility, direct-media response checks on existing relays and downloads, and release provenance checks before publishing. The first tagged release will exercise live attestation issuance and verification. That release and the platform-dependent playback work in the [playback backlog](#spotify-and-youtube-music-backlog) remain open.

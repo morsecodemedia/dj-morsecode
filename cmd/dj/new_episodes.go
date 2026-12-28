@@ -72,7 +72,7 @@ func (m model) refreshNewEpisodes() (tea.Model, tea.Cmd) {
 		for range min(4, len(subs)) {
 			workers.Go(func() {
 				for sub := range work {
-					feed, err := podcast.RefreshFeed(ctx, sub.URL, cached[sub.URL])
+					feed, err := refreshSubscribedPodcast(ctx, sub, cached[sub.URL])
 					results <- feedResult{feed, err}
 				}
 			})
@@ -123,7 +123,17 @@ func (m model) updateEpisodeCache(msg episodeCacheMsg) model {
 }
 
 func (m model) autoPodcastDownloads(feeds map[string]podcast.Feed) []source.MediaItem {
+	if !slices.ContainsFunc(m.PodcastSubscriptions, func(sub podcastSubscription) bool { return sub.AutoDownload > 0 && len(feeds[sub.URL].Episodes) > 0 }) {
+		return nil
+	}
 	var items []source.MediaItem
+	scheduled := make(map[string]bool)
+	entries, _ := readOfflineJobs()
+	for _, entry := range entries {
+		if !entry.Job.RunAfter.IsZero() {
+			scheduled[progressKey(entry.Job.Item)] = true
+		}
+	}
 	for _, sub := range m.PodcastSubscriptions {
 		if sub.AutoDownload <= 0 {
 			continue
@@ -136,7 +146,7 @@ func (m model) autoPodcastDownloads(feeds map[string]podcast.Feed) []source.Medi
 				continue
 			}
 			picked++
-			if _, size := localPodcastEpisode(item); size == 0 {
+			if _, size := localPodcastEpisode(item); size == 0 && !scheduled[progressKey(item)] {
 				items = append(items, item)
 			}
 			if picked == min(5, sub.AutoDownload) {

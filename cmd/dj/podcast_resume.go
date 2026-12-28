@@ -82,8 +82,7 @@ func downloadPodcastFile(ctx context.Context, item source.MediaItem, path string
 	if encoding := strings.TrimSpace(res.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return errors.New("publisher returned encoded audio bytes; a byte-exact offline copy is unavailable")
 	}
-	mime := strings.ToLower(strings.TrimSpace(strings.SplitN(res.Header.Get("Content-Type"), ";", 2)[0]))
-	if mime != "" && mime != "application/octet-stream" && !strings.HasPrefix(mime, "audio/") {
+	if !remote.IsMediaEnclosureType(res.Header.Get("Content-Type"), false) {
 		return errors.New("publisher returned a non-audio response")
 	}
 	usage, err := offlineDiskUsage(filepath.Dir(path))

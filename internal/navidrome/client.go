@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,7 +83,14 @@ type catalogEntry struct {
 
 type catalogResponse struct {
 	Response struct {
-		Status string
+		Status     string
+		ScanStatus struct {
+			Scanning    bool
+			LastScan    time.Time
+			Count       int
+			FolderCount int
+			Error       string
+		}
 		Search struct {
 			Songs   []catalogEntry `json:"song"`
 			Artists []catalogEntry `json:"artist"`
@@ -135,6 +143,29 @@ func (c *Client) items(entries []catalogEntry, kind source.MediaKind) []source.M
 		}})
 	}
 	return items
+}
+
+// CatalogRevision returns a token for a completed Navidrome library scan.
+func (c *Client) CatalogRevision(ctx context.Context) string {
+	result, err := c.catalog(ctx, "getScanStatus", url.Values{})
+	scan := result.Response.ScanStatus
+	if err != nil || scan.Scanning || scan.LastScan.IsZero() || scan.Error != "" {
+		return ""
+	}
+	return fmt.Sprintf("%s/%d/%d", scan.LastScan.UTC().Format(time.RFC3339Nano), scan.Count, scan.FolderCount)
+}
+
+func (c *Client) CatalogSource() source.Source {
+	return source.Source{Kind: source.KindNavidrome, ID: c.libraryID, URI: c.base}
+}
+
+func (c *Client) CatalogTrackPage(ctx context.Context, offset, limit int) ([]source.MediaItem, int, error) {
+	result, err := c.catalog(ctx, "search3", url.Values{"query": {""}, "artistCount": {"0"}, "albumCount": {"0"}, "songCount": {strconv.Itoa(limit)}, "songOffset": {strconv.Itoa(offset)}})
+	if err != nil {
+		return nil, 0, err
+	}
+	page := result.Response.Search.Songs
+	return c.items(page, source.MediaTrack), len(page), nil
 }
 
 func (c *Client) Search(ctx context.Context, query string) ([]source.MediaItem, error) {
@@ -203,6 +234,10 @@ func (c *Client) serveStream(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusRequestedRangeNotSatisfiable {
 		http.Error(w, "Navidrome rejected the stream", http.StatusBadGateway)
+		return
+	}
+	if resp.StatusCode != http.StatusRequestedRangeNotSatisfiable && !remote.IsMediaEnclosureType(resp.Header.Get("Content-Type"), false) {
+		http.Error(w, "Navidrome did not return a direct audio stream", http.StatusBadGateway)
 		return
 	}
 	for _, header := range []string{"Accept-Ranges", "Content-Type", "Content-Length", "Content-Range"} {

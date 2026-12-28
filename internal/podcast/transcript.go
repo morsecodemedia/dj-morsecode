@@ -25,8 +25,19 @@ type Transcript struct {
 	Cues  []Cue
 }
 
+func transcriptMediaType(kind string) string {
+	switch kind = strings.ToLower(strings.TrimSpace(strings.SplitN(kind, ";", 2)[0])); kind {
+	case "text/srt", "application/srt":
+		return "application/x-subrip"
+	case "text/webvtt":
+		return "text/vtt"
+	default:
+		return kind
+	}
+}
+
 func transcriptPriority(kind string) int {
-	switch kind {
+	switch transcriptMediaType(kind) {
 	case "text/vtt", "application/x-subrip", "application/srt", "application/ttml+xml":
 		return 4
 	case "application/json", "application/xml", "text/xml", "application/podlove+xml":
@@ -126,7 +137,8 @@ func readTranscriptLink(ctx context.Context, origin string, link source.Transcri
 var plainSpeaker = regexp.MustCompile(`^(?:[\pL][\pL\pM.'-]*)(?: [\pL][\pL\pM.'-]*){0,3}$`)
 
 func parseTranscript(data, kind string) (Transcript, error) {
-	content := strings.ReplaceAll(strings.TrimPrefix(data, "\ufeff"), "\r\n", "\n")
+	kind = transcriptMediaType(kind)
+	content := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(strings.TrimPrefix(data, "\ufeff"))
 	if kind == "application/podlove+xml" || kind == "application/xml" || kind == "text/xml" {
 		return parsePodloveTranscript(content)
 	}
@@ -163,36 +175,19 @@ func parseTranscript(data, kind string) (Transcript, error) {
 			result.Cues = append(result.Cues, cue)
 		}
 	} else if result.Timed {
-		for _, block := range strings.Split(content, "\n\n") {
-			if strings.HasPrefix(strings.TrimSpace(block), "NOTE") {
-				continue
+		var block []string
+		for line := range strings.SplitSeq(content, "\n") {
+			if strings.TrimSpace(line) == "" {
+				if cue, ok := parseCaptionBlock(block, kind); ok {
+					result.Cues = append(result.Cues, cue)
+				}
+				block = block[:0]
+			} else {
+				block = append(block, line)
 			}
-			lines := strings.Split(block, "\n")
-			for i, line := range lines {
-				start, end, ok := strings.Cut(line, "-->")
-				if !ok {
-					continue
-				}
-				at, ok := parseCueTime(strings.TrimSpace(start))
-				var until time.Duration
-				if fields := strings.Fields(end); len(fields) > 0 {
-					if parsed, valid := parseCueTime(fields[0]); valid && parsed > at {
-						until = parsed
-					}
-				}
-				content := strings.Join(lines[i+1:], " ")
-				speaker := ""
-				if kind == "text/vtt" {
-					if voice := voiceTag.FindStringSubmatch(content); len(voice) > 1 {
-						speaker = strings.TrimSpace(html.UnescapeString(voice[1]))
-					}
-				}
-				text := strings.TrimSpace(html.UnescapeString(markup.ReplaceAllString(content, "")))
-				if ok && text != "" {
-					result.Cues = append(result.Cues, Cue{Start: at, End: until, Text: text, Speaker: speaker})
-				}
-				break
-			}
+		}
+		if cue, ok := parseCaptionBlock(block, kind); ok {
+			result.Cues = append(result.Cues, cue)
 		}
 	} else {
 		for _, line := range strings.Split(content, "\n") {
@@ -218,6 +213,47 @@ func parseTranscript(data, kind string) (Transcript, error) {
 		})
 	}
 	return result, nil
+}
+
+func parseCaptionBlock(lines []string, kind string) (Cue, bool) {
+	if len(lines) == 0 {
+		return Cue{}, false
+	}
+	first := strings.TrimSpace(lines[0])
+	if kind == "text/vtt" && (first == "NOTE" || strings.HasPrefix(first, "NOTE ") || strings.HasPrefix(first, "NOTE\t") || first == "STYLE" || first == "REGION") {
+		return Cue{}, false
+	}
+	for i, line := range lines {
+		start, end, hasRange := strings.Cut(line, "-->")
+		if !hasRange {
+			continue
+		}
+		at, ok := parseCueTime(strings.TrimSpace(start))
+		if !ok {
+			return Cue{}, false
+		}
+		var until time.Duration
+		if fields := strings.Fields(end); len(fields) > 0 {
+			if parsed, valid := parseCueTime(fields[0]); valid && parsed > at {
+				until = parsed
+			}
+		}
+		content := strings.Join(lines[i+1:], " ")
+		var speaker string
+		if kind == "text/vtt" {
+			if voice := voiceTag.FindStringSubmatch(content); len(voice) > 1 {
+				speaker = strings.TrimSpace(html.UnescapeString(voice[1]))
+			}
+		}
+		text := strings.TrimSpace(html.UnescapeString(markup.ReplaceAllString(content, "")))
+		if kind == "application/x-subrip" {
+			if name, body, found := strings.Cut(text, ": "); found && plainSpeaker.MatchString(name) && strings.TrimSpace(body) != "" {
+				speaker = name
+			}
+		}
+		return Cue{Start: at, End: until, Text: text, Speaker: speaker}, text != ""
+	}
+	return Cue{}, false
 }
 
 func parseCueTime(value string) (time.Duration, bool) {

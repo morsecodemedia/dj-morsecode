@@ -24,6 +24,7 @@ func (m model) updateEnrichment(
 	}
 
 	m.EnrichmentMatch = msg.Match
+	m.RecordingLyricOffset = readRecordingLyricOffset(musicBrainzRecordingID(msg.Match.Track))
 	if song, ok := m.loadLocalLyrics(); ok {
 		m = m.cancelLyricsLookup()
 		m.Song.Lyrics, m.Song.Timeline, m.LyricsState = song.Lyrics, song.Timeline, lyricsUser

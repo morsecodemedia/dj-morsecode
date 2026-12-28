@@ -51,8 +51,8 @@ func configureSetStage(name, number, kind, queue string) error {
 	stage.Queue, stage.QueueKind = queue, kind
 	if kind == "show" {
 		station, title, ok := strings.Cut(queue, "|")
-		if phase != 1 || !ok || strings.TrimSpace(station) == "" || strings.TrimSpace(title) == "" {
-			return fmt.Errorf("use stage 1 and STATION_ID|SHOW TITLE for a followed show")
+		if !ok || strings.TrimSpace(station) == "" || strings.TrimSpace(title) == "" {
+			return fmt.Errorf("use STATION_ID|SHOW TITLE for a followed show")
 		}
 		stage.ShowStation, stage.ShowTitle = strings.TrimSpace(station), strings.TrimSpace(title)
 	}

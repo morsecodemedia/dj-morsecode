@@ -16,6 +16,7 @@ type StreamRelay struct {
 	mu                             sync.RWMutex
 	address, route, target, origin string
 	authorize                      func(*http.Request) error
+	directRadio                    bool
 }
 
 func OpenStreamRelay() (*StreamRelay, func(), error) {
@@ -37,6 +38,16 @@ func (r *StreamRelay) Address(target, origin string) (string, error) {
 
 // AuthorizedAddress prepares a relay that attaches credentials only to the configured origin.
 func (r *StreamRelay) AuthorizedAddress(target, origin string, authorize func(*http.Request) error) (string, error) {
+	return r.prepareAddress(target, origin, authorize, false)
+}
+
+// DirectRadioAddress relays a public continuous audio stream through the
+// application's DNS, redirect, and response checks.
+func (r *StreamRelay) DirectRadioAddress(target string) (string, error) {
+	return r.prepareAddress(target, "", nil, true)
+}
+
+func (r *StreamRelay) prepareAddress(target, origin string, authorize func(*http.Request) error, directRadio bool) (string, error) {
 	if r == nil {
 		return "", errors.New("media streaming is unavailable")
 	}
@@ -53,13 +64,13 @@ func (r *StreamRelay) AuthorizedAddress(target, origin string, authorize func(*h
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.route = "/" + rand.Text()
-	r.target, r.origin, r.authorize = u.String(), origin, authorize
+	r.target, r.origin, r.authorize, r.directRadio = u.String(), origin, authorize, directRadio
 	return r.address + r.route, nil
 }
 
 func (r *StreamRelay) serve(w http.ResponseWriter, req *http.Request) {
 	r.mu.RLock()
-	route, target, origin, authorize := r.route, r.target, r.origin, r.authorize
+	route, target, origin, authorize, directRadio := r.route, r.target, r.origin, r.authorize, r.directRadio
 	r.mu.RUnlock()
 	if route == "" || req.URL.Path != route || (req.Method != http.MethodGet && req.Method != http.MethodHead) {
 		http.NotFound(w, req)
@@ -73,6 +84,9 @@ func (r *StreamRelay) serve(w http.ResponseWriter, req *http.Request) {
 	request.Header.Set("Range", req.Header.Get("Range"))
 	request.Header.Set("User-Agent", "DJ-MorseCode/1.0")
 	request.Header.Set("Accept-Encoding", "identity")
+	if directRadio && req.Header.Get("Icy-Metadata") == "1" {
+		request.Header.Set("Icy-Metadata", "1")
+	}
 	client := client(12*time.Second, origin, true)
 	defer client.CloseIdleConnections()
 	if authorize != nil {
@@ -94,8 +108,12 @@ func (r *StreamRelay) serve(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	contentType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if directRadio && !isDirectRadioContentType(contentType) {
+		http.Error(w, "Station did not return a supported direct audio stream", http.StatusBadGateway)
+		return
+	}
 	if (resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent) ||
-		(contentType != "" && !strings.HasPrefix(contentType, "audio/") && contentType != "application/octet-stream" && contentType != "video/mp4") {
+		(!directRadio && !IsMediaEnclosureType(resp.Header.Get("Content-Type"), true)) {
 		http.Error(w, "Publisher did not return an audio enclosure", http.StatusBadGateway)
 		return
 	}
@@ -104,8 +122,46 @@ func (r *StreamRelay) serve(w http.ResponseWriter, req *http.Request) {
 			w.Header().Set(key, value)
 		}
 	}
+	if directRadio {
+		for _, key := range []string{"Icy-Metaint", "Icy-Name", "Icy-Genre", "Icy-Br"} {
+			if value := resp.Header.Get(key); value != "" {
+				w.Header().Set(key, value)
+			}
+		}
+	}
 	w.WriteHeader(resp.StatusCode)
 	if req.Method != http.MethodHead {
 		_, _ = io.Copy(w, resp.Body)
+	}
+}
+
+func isDirectRadioContentType(contentType string) bool {
+	switch contentType {
+	case "audio/mpeg", "audio/mp3", "audio/aac", "audio/aacp", "audio/ogg", "application/ogg", "audio/opus", "audio/flac", "audio/x-flac", "audio/wav", "audio/x-wav":
+		return true
+	default:
+		return false
+	}
+}
+
+// IsMediaEnclosureType accepts direct media and legacy binary responses.
+// Playlist responses are excluded because they name further resource URLs.
+func IsMediaEnclosureType(header string, allowMP4Video bool) bool {
+	if strings.TrimSpace(header) == "" {
+		return true
+	}
+	mediaType, _, err := mime.ParseMediaType(header)
+	if err != nil {
+		return false
+	}
+	switch mediaType {
+	case "audio/mpegurl", "audio/x-mpegurl", "audio/m3u", "audio/x-m3u", "audio/vnd.apple.mpegurl", "audio/scpls", "audio/x-scpls":
+		return false
+	case "application/octet-stream", "application/ogg":
+		return true
+	case "video/mp4":
+		return allowMP4Video
+	default:
+		return strings.HasPrefix(mediaType, "audio/")
 	}
 }

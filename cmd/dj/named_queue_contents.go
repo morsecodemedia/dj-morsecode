@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
@@ -68,21 +69,30 @@ func (m model) updateNamedQueueContents(key string) model {
 }
 
 func saveNamedQueueContents(dir string, before, after namedQueue) error {
-	queues, err := readNamedQueues(dir)
-	if err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(queues, func(q namedQueue) bool { return q.Name == before.Name && slices.Equal(q.Items, before.Items) }) {
-		return fmt.Errorf("the saved queue changed; reopen it to review")
-	}
-	data, err := json.Marshal(after)
-	if err != nil {
-		return err
-	}
-	if len(data) >= 16<<20 {
-		return fmt.Errorf("this queue is too large to save")
-	}
-	return saveStateJSON(filepath.Join(dir, before.filename()), after)
+	path := filepath.Join(dir, before.filename())
+	return withStateLock(path, func() error {
+		queues, err := readNamedQueues(dir)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(queues, func(q namedQueue) bool { return q.Name == before.Name && slices.Equal(q.Items, before.Items) }) {
+			return fmt.Errorf("the saved queue changed; reopen it to review")
+		}
+		data, err := json.Marshal(after)
+		if err != nil {
+			return err
+		}
+		if len(data) >= 16<<20 {
+			return fmt.Errorf("this queue is too large to save")
+		}
+		if slices.Equal(before.Items, after.Items) {
+			return nil
+		}
+		if _, err := writeNamedQueueSnapshot(dir, before, time.Now()); err != nil {
+			return err
+		}
+		return saveStateJSON(path, after)
+	})
 }
 
 func (m model) renderNamedQueueContents() string {

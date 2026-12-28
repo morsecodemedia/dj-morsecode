@@ -17,6 +17,7 @@ func (m model) startTrack(
 	m = m.clearTrackNote().cancelLyricsLookup().cancelRadioPublisherLookup()
 	m.TrackPopups = trackPopups{}
 	m.RadioTrackGeneration++
+	m.RecordingLyricOffset = 0
 	m.RadioLyricsLiveVersion = false
 	m.LocalLyric = localLyricImport{}
 	m.PersonalTrackNote = metadata.TrackNote{}

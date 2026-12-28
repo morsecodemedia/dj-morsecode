@@ -46,19 +46,26 @@ func exportListeningPack(name, destination string) error {
 		return err
 	}
 	pack := portableState{Version: 1, DJSets: []savedDJSet{set}}
-	if opening := set.Custom[0]; opening.ShowStation != "" {
-		shows, err := readFollowedRadioShows()
-		if err != nil {
-			return err
-		}
-		for _, show := range shows {
-			if show.StationID == opening.ShowStation && strings.EqualFold(show.Title, opening.ShowTitle) {
-				show.ReminderMinutes = 0
-				pack.FollowedShows = append(pack.FollowedShows, show)
+	var shows []followedRadioShow
+	showsLoaded := false
+	for _, stage := range set.Custom {
+		if stage.ShowStation != "" {
+			if !showsLoaded {
+				shows, err = readFollowedRadioShows()
+				if err != nil {
+					return err
+				}
+				showsLoaded = true
+			}
+			for _, show := range shows {
+				if show.StationID == stage.ShowStation && strings.EqualFold(show.Title, stage.ShowTitle) {
+					show.ReminderMinutes = 0
+					if !slices.Contains(pack.FollowedShows, show) {
+						pack.FollowedShows = append(pack.FollowedShows, show)
+					}
+				}
 			}
 		}
-	}
-	for _, stage := range set.Custom {
 		if stage.Collection != "" && !slices.ContainsFunc(pack.StationCollections, func(c stationCollection) bool { return c.key() == stage.Collection }) {
 			i := slices.IndexFunc(collections, func(c stationCollection) bool { return c.key() == stage.Collection })
 			if i < 0 {

@@ -53,6 +53,13 @@ func offlineDiskUsage(dir string) (int64, error) {
 }
 
 func installEpisodeDownload(temp, path string, size int64, item source.MediaItem) error {
+	integrity, err := inspectOfflineFile(temp)
+	if err != nil {
+		return err
+	}
+	if integrity.Size != size {
+		return fmt.Errorf("download size changed before installation")
+	}
 	dir := filepath.Dir(path)
 	return withFileLock(filepath.Join(dir, ".budget-lock"), func() error {
 		if _, existing := localPodcastEpisode(item); existing > 0 {
@@ -71,7 +78,12 @@ func installEpisodeDownload(temp, path string, size int64, item source.MediaItem
 		if err := saveStateJSON(path+".json", item); err != nil {
 			return err
 		}
+		if err := saveStateJSON(path+offlineIntegritySuffix, integrity); err != nil {
+			_ = os.Remove(path + ".json")
+			return err
+		}
 		if err := os.Link(temp, path); err != nil {
+			_ = os.Remove(path + offlineIntegritySuffix)
 			_ = os.Remove(path + ".json")
 			return err
 		}
@@ -94,7 +106,9 @@ func deleteOfflineEpisode(path string, preserveProtected bool) error {
 		}
 		_ = os.Remove(path + ".json")
 		_ = os.Remove(path + ".publisher.json")
+		_ = os.Remove(path + offlineIntegritySuffix)
 		_ = os.Remove(path + ".keep")
+		_ = os.Remove(path + offlineJobSuffix)
 		return nil
 	})
 }

@@ -195,6 +195,24 @@ func (c *Client) items(entries []item) []source.MediaItem {
 	return items
 }
 
+func (c *Client) CatalogSource() source.Source {
+	return source.Source{Kind: source.KindJellyfin, ID: c.sourceID(), URI: c.base}
+}
+
+func (c *Client) CatalogTrackPage(ctx context.Context, offset, limit int) ([]source.MediaItem, int, error) {
+	result, err := c.query(ctx, url.Values{
+		"IncludeItemTypes": {"Audio"}, "Recursive": {"true"}, "EnableTotalRecordCount": {"true"},
+		"StartIndex": {strconv.Itoa(offset)}, "Limit": {strconv.Itoa(limit)}, "SortBy": {"SortName,DateCreated"}, "SortOrder": {"Ascending"},
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(result.Items) < limit && result.TotalRecordCount > offset+len(result.Items) {
+		return nil, 0, errors.New("Jellyfin returned an incomplete page")
+	}
+	return c.items(result.Items), len(result.Items), nil
+}
+
 func (c *Client) Search(ctx context.Context, query string) ([]source.MediaItem, error) {
 	return c.search(ctx, query, "Audio")
 }

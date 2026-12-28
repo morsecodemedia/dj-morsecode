@@ -122,6 +122,11 @@ func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (r
 		}
 	}
 	var preferences stationPreferences
+	var constraints stationRotationConstraints
+	if path, err := appConfigPath("station-rotation-constraints.json"); err == nil {
+		constraints, _ = readOptionalJSON[stationRotationConstraints](path)
+	}
+	appliedConstraints := false
 	options := radio.ChooseOptions{
 		AllowCurrent: m.CurrentStationID == "", RecentLimit: recent, ExcludeIDs: exclude,
 		Chooser: func(candidates []radio.Station) (radio.Station, bool) {
@@ -133,7 +138,9 @@ func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (r
 				preferences = buildStationPreferences(listens, m.Favorites)
 				preferences.reduced = m.ReducedStations
 			}
-			return weightedStation(candidates, func(station radio.Station) int {
+			eligible := constrainedRotationCandidates(candidates, m.StationHistory.Tunes, constraints)
+			appliedConstraints = len(eligible) < len(candidates)
+			return weightedStation(eligible, func(station radio.Station) int {
 				weight, _ := preferences.weight(station)
 				bonus, _ := m.StationVariety.boost(station, preferences, heard)
 				return weight + bonus
@@ -157,6 +164,9 @@ func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (r
 		return radio.Station{}, nil, false
 	}
 	reasons := matchedCriteria(intent, station)
+	if appliedConstraints {
+		reasons = append(reasons, "Session rotation constraints limited recent or related choices.")
+	}
 	if bypassed {
 		reasons = append(reasons, "Stations with recent repeated tune failures were deferred.")
 	}

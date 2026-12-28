@@ -16,15 +16,16 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
-const currentFeedVersion = 1
+const currentFeedVersion = 2
 
 type Feed struct {
-	Version  int `json:",omitempty"`
-	URL      string
-	Title    string
-	Episodes []source.MediaItem
-	ETag     string `json:",omitempty"`
-	Modified string `json:",omitempty"`
+	Version     int `json:",omitempty"`
+	URL         string
+	Title       string
+	Episodes    []source.MediaItem
+	ETag        string `json:",omitempty"`
+	Modified    string `json:",omitempty"`
+	FetchedFrom string `json:",omitempty"`
 }
 
 const namespace = "https://podcastindex.org/namespace/1.0"
@@ -79,6 +80,14 @@ func ReadFeed(ctx context.Context, address string) (Feed, error) {
 }
 
 func RefreshFeed(ctx context.Context, address string, cached Feed) (Feed, error) {
+	return refreshFeed(ctx, address, cached, false)
+}
+
+func RefreshPublicFeed(ctx context.Context, address string, cached Feed) (Feed, error) {
+	return refreshFeed(ctx, address, cached, true)
+}
+
+func refreshFeed(ctx context.Context, address string, cached Feed, publicOnly bool) (Feed, error) {
 	parsed, err := WebURL(address, nil)
 	if err != nil {
 		return Feed{}, err
@@ -86,7 +95,11 @@ func RefreshFeed(ctx context.Context, address string, cached Feed) (Feed, error)
 	if cached.URL != parsed.String() || cached.Version != currentFeedVersion {
 		cached = Feed{}
 	}
-	data, response, err := fetchPublisher(ctx, parsed.String(), parsed.String(), 8<<20, cached)
+	origin := parsed.String()
+	if publicOnly {
+		origin = ""
+	}
+	data, response, err := fetchPublisher(ctx, parsed.String(), origin, 8<<20, cached)
 	if err != nil {
 		return Feed{}, err
 	}
@@ -154,7 +167,7 @@ func RefreshFeed(ctx context.Context, address string, cached Feed) (Feed, error)
 			if candidate.XMLName.Space != namespace {
 				continue
 			}
-			kind := strings.ToLower(strings.TrimSpace(strings.SplitN(candidate.Type, ";", 2)[0]))
+			kind := transcriptMediaType(candidate.Type)
 			if link, err := WebURL(candidate.URL, base); err == nil && transcriptPriority(kind) > 0 {
 				entry := source.TranscriptLink{URL: link.String(), Type: kind}
 				if !slices.Contains(links, entry) {

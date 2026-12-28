@@ -12,8 +12,10 @@ import (
 )
 
 type RadioMatch struct {
-	Content string
-	Timed   bool
+	Content        string
+	Timed, Missing bool
+	RecordID       int
+	Reason         string
 }
 
 var broadcastPunctuation = strings.NewReplacer(
@@ -55,6 +57,7 @@ func MatchRadioLyrics(results []Result, artist, title, album string, duration ti
 		album        bool
 		diff, length time.Duration
 		cues         []music.Cue
+		id           int
 	}
 	var candidates []candidate
 	for _, result := range results {
@@ -82,7 +85,7 @@ func MatchRadioLyrics(results []Result, artist, title, album string, duration ti
 		if text == "" {
 			continue
 		}
-		item := candidate{text: text, album: matchAlbum, diff: delta, length: trackDuration}
+		item := candidate{text: text, album: matchAlbum, diff: delta, length: trackDuration, id: result.ID}
 		if len(parsed.Timeline) > 0 {
 			item.synced = result.SyncedLyrics
 			item.cues = parsed.Timeline
@@ -93,7 +96,7 @@ func MatchRadioLyrics(results []Result, artist, title, album string, duration ti
 		candidates = slices.DeleteFunc(candidates, func(c candidate) bool { return !c.album })
 	}
 	if len(candidates) == 0 {
-		return RadioMatch{}
+		return RadioMatch{Missing: true, Reason: "no compatible provider record"}
 	}
 
 	if duration > 0 {
@@ -112,7 +115,7 @@ func MatchRadioLyrics(results []Result, artist, title, album string, duration ti
 	wantText := radioIdentity(candidates[0].text)
 	for _, candidate := range candidates[1:] {
 		if radioIdentity(candidate.text) != wantText {
-			return RadioMatch{}
+			return RadioMatch{Reason: "matching titles have conflicting lyrics"}
 		}
 	}
 	var best candidate
@@ -127,17 +130,17 @@ func MatchRadioLyrics(results []Result, artist, title, album string, duration ti
 	if best.synced != "" {
 		for _, candidate := range candidates {
 			if len(candidate.cues) > 0 && !similarCueTiming(best.cues, candidate.cues) {
-				return RadioMatch{Content: candidates[0].text}
+				return RadioMatch{Content: candidates[0].text, Reason: "matching versions disagree on cue timing"}
 			}
 			// Without a station duration, multiple lengths on the published
 			// album still leave the recording version uncertain.
 			if duration <= 0 && candidate.length > 0 && (candidate.length-best.length).Abs() > 2*time.Second {
-				return RadioMatch{Content: candidates[0].text}
+				return RadioMatch{Content: candidates[0].text, Reason: "matching album versions have different lengths"}
 			}
 		}
-		return RadioMatch{Content: best.synced, Timed: true}
+		return RadioMatch{Content: best.synced, Timed: true, RecordID: best.id, Reason: "timed version matched"}
 	}
-	return RadioMatch{Content: candidates[0].text}
+	return RadioMatch{Content: candidates[0].text, Reason: "timed version unconfirmed"}
 }
 
 func similarCueTiming(a, b []music.Cue) bool {

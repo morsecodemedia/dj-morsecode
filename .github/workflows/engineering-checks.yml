@@ -37,7 +37,7 @@ jobs:
       - run: CGO_ENABLED=0 go test -c -o /tmp/dj-mpv-smoke ./cmd/dj
       - run: |
           docker run --rm -v /tmp/dj-mpv-smoke:/fixture:ro debian:trixie-slim \
-            sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends mpv && DJ_TEST_LIVE_MPV=1 /fixture -test.run=TestLiveMPVQueueAndStationFallback -test.timeout=45s'
+            sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends mpv && DJ_TEST_LIVE_MPV=1 /fixture -test.run=TestLiveMPV -test.timeout=45s'
   race:
     name: go test race
     if: github.event_name != 'pull_request'
@@ -68,7 +68,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          go test ./cmd/dj -run '^$' -bench '^Benchmark(StartupState|LibrarySearch|QueueGroupEdit|LongHistory)$' -benchtime=10x -count=1 | tee "$RUNNER_TEMP/performance.txt"
+          go test ./cmd/dj -run '^$' -bench '^Benchmark(StartupState|LibrarySearch|QueueGroupEdit|LongHistory|RecordingHistoryReport|StationRotationConstraints)$' -benchtime=10x -count=1 | tee "$RUNNER_TEMP/performance.txt"
           python3 - "$RUNNER_TEMP/performance.txt" <<'PYTHON'
           import re, sys
           budgets = {"StartupState": 750_000_000, "LibrarySearch": 500_000_000,

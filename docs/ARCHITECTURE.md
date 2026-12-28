@@ -1085,7 +1085,7 @@ Every feature should make someone smile.
 
 ## Remote input and portability
 
-HTTP probes and podcast requests share a bounded redirect policy. A user-entered origin can use private networking at its configured host and port. Public requests connect to a checked public address. Podcast enclosures use a scoped loopback relay that applies the same policy to publisher redirects and forwards byte ranges. Direct radio playback uses mpv’s transport and its unsafe playlist protections.
+HTTP probes and podcast requests share a bounded redirect policy. A user-entered origin can use private networking at its configured host and port. Public requests connect to a checked public address. Podcast enclosures use a scoped loopback relay that applies the same policy to publisher redirects and forwards byte ranges. Direct radio playback normally uses mpv’s transport. The optional direct radio relay checks public destinations and redirects, accepts supported continuous audio types, and passes ICY metadata headers. Podcast enclosures and authenticated library relays reject playlist response types on their direct-media paths.
 
 Listening views reuse a chronological history projection until new listening records arrive. Podcast refreshes reuse validators from the cached feed. Unified search reads the local catalog and history immediately, and additional sources return through independent commands.
 
@@ -1094,24 +1094,28 @@ Portable state uses a versioned JSON export with reviewed merge. Local media ide
 
 ## Recovery, schedules, and provider boundaries
 
-Recovery snapshots capture an allowlist of local JSON files, rotate on content changes, and use reviewed replacement. Terminals poll shared queue and progress files and validate reviewed edits under the state lock. The local media index polls on a separate interval and reuses metadata for unchanged paths.
+Recovery snapshots capture an allowlist of local JSON files, rotate on content changes, and use reviewed replacement. Terminals poll shared queue and progress files and validate reviewed edits under the state lock. The local media index polls on a separate interval and reuses metadata for unchanged paths. Root-scoped reindexing previews counts and checks the saved index before applying. Remote library refresh compares bounded batches of track metadata with a local digest baseline. Navidrome can reuse a baseline when an explicitly requested scan check finds the same completed scan. A partial or failed refresh preserves the prior baseline.
 
-Publisher schedules enter through broadcaster adapters and a bounded local cache. Cached entries carry the last successful fetch time. Reminders require fresh data. The running app evaluates local DJ schedule rules and checkpoints mixed DJ Set stages, including their current item and remaining items. Normal queues have separate state.
+Publisher schedules enter through broadcaster adapters and a bounded local cache. Cached entries carry the last successful fetch time. Reminders require fresh data. The running app evaluates local DJ schedule rules and checkpoints mixed DJ Set stages, including their current item and remaining items. Dated schedule exceptions apply after loading publisher data, leaving the cache of broadcaster listings intact. DJ Sets can use followed broadcasts in any stage. Calendar export writes upcoming airings with stable event IDs. Normal queues have separate state.
 
-Remote music source references identify the originating provider and library. The remote browser and discovery aggregate catalog results, then route album expansion, lyrics, and playback by the saved reference. Provider metadata clients share concurrency limits and publisher cooldowns. Stream transfers use their existing playback relay paths.
+Remote music source references identify the originating provider and library. The remote browser and discovery aggregate catalog results, then route album expansion, lyrics, and playback by the saved reference. Provider metadata clients share concurrency limits and publisher cooldowns. Stream transfers use their playback relay paths. Endpoint trend reports use the local observation journal. Opt-in recovery and rotation rules affect a session’s choices while preserving the station catalog. Playback incident exports contain bounded phase and timing data.
 
-Release packaging generates a CycloneDX inventory from each compiled Go binary. CI verifies checksums and package smoke tests for each target. The tag workflow verifies the combined checksums and requests GitHub provenance before publishing the archives and inventories.
+Release packaging generates a CycloneDX inventory from each compiled Go binary. CI verifies checksums and package smoke tests for each target. The tag workflow verifies the combined checksums, attests archives, inventories, and the checksum manifest, then verifies the signed bundle against each artifact, the release workflow identity, and the source tag before publishing. The archive smoke test compares the packaged inventory with the separately distributed copy.
 
 
 ## Live-radio lyric timing
 
 The radio lyric clock tracks the active stream entry and track. Version selection uses broadcaster metadata, accepted enrichment, and LRCLIB candidates. Provisional plain text is kept in memory. Radio provider requests are canceled when the track changes, and request IDs prevent late responses from populating a later play of the same track.
 
-A continuous playback transition can anchor the clock. KEXP playlist airtime is an alternate anchor for calibrated stations after the currently reported artist and title match one recent publisher record. The clock advances with playback samples, suspends on pauses, and drops its anchor on a discontinuity. Local files and other finite media use their normal playback position.
+A continuous playback transition can anchor the clock. Publisher timing can provide an alternate anchor after version checks and station or endpoint calibration. KEXP provides recent playlist airtime. Radio Paradise can supply an estimate when trustworthy duration evidence is available. The clock advances with playback samples, preserves the last playing position across pauses and buffering, and drops its anchor on a discontinuity. A bounded retry can re-establish publisher timing for the same track. The lookup path records match provenance and caches confirmed misses briefly. User-supplied lyric folders and adjacent sidecars provide local inputs. Recording offsets change lyric cue selection while playback retains its normal position.
 
 
 ## Offline and automation workflows
 
-Transcript export reads publisher metadata sidecars. A refresh replaces only transcript data after rechecking the existing sidecar and the download under the storage lock. Offline audit reports filesystem and manifest consistency from local files.
+Transcript export reads publisher metadata sidecars. A refresh replaces only transcript data after rechecking the existing sidecar and the download under the storage lock. Offline audit reports filesystem and manifest consistency from local files. Scheduled downloads persist due times and retry state in per-episode job files. A CLI runner claims due jobs under the same download lock used for manual work and verifies successful downloads against recorded size and checksums on demand. Reviewed podcast feed moves preserve episode identity when the publisher retains its GUIDs. Audiobook chapter sidecars provide a fallback for local files, and per-part completion timestamps are recorded alongside resumable checkpoints.
 
 Portable restore can stop after dependency resolution and review. Queue group identifiers are scoped during export and regenerated during import. Scheduled playback claims its local minute under a per-configuration file lock before dispatching the set or profile, so concurrent terminals cannot start the same slot.
+
+Queue handoff records a request under the playback lease. The active terminal stops its player and persists the final checkpoint before the receiving terminal resumes. Named queue edits preserve a snapshot for reviewed restore. A stale lease leaves its checkpoint available for recovery.
+
+Filtered journal import previews selected event types and dates, deduplicates matching observations, and replaces the journal under its write lock. Listening time can carry cached program or active DJ Set context. The existing aggregate export remains available alongside the context export.

@@ -81,7 +81,14 @@ func savePodcastDownloadWithProgress(ctx context.Context, item source.MediaItem,
 		if _, size := localPodcastEpisode(item); size > 0 {
 			return nil
 		}
-		return downloadPodcastFile(ctx, item, path, progress)
+		if err := rememberOfflineJob(path, item); err != nil {
+			return err
+		}
+		if err := downloadPodcastFile(ctx, item, path, progress); err != nil {
+			return err
+		}
+		_ = os.Remove(path + offlineJobSuffix)
+		return nil
 	}); err != nil {
 		return err
 	}

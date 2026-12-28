@@ -25,7 +25,7 @@ var recoveryFiles = []string{
 	"listening-profiles.json", "history-retention.json", "followed-radio-shows.json",
 	"podcasts.json", "smart-queues.json", "local-relinks.json", "external-catalogs.json",
 	"dj-schedule.json", "show-reminders.json", "podcast-cleanup.json", "spoken-preferences.json",
-	"remote-libraries.json", "audiobook-parts.json", radioLyricOffsetsFile,
+	"remote-libraries.json", "audiobook-parts.json", radioLyricOffsetsFile, radioEndpointOffsetsFile, recordingLyricOffsetsFile, "station-endpoint-recovery.json", "station-rotation-constraints.json", "schedule-exceptions.json",
 }
 
 type recoverySnapshot struct {
@@ -227,16 +227,33 @@ func restoreRecovery(name string, input io.Reader, out io.Writer, selected ...st
 				return fmt.Errorf("restore %s: %w", file, errStateChanged)
 			}
 		}
-		for _, file := range changed {
-			if err := restoreRecoveryBytes(filepath.Join(root, file), snapshot.Files[file]); err != nil {
-				return fmt.Errorf("restore %s: %w", file, err)
-			}
-		}
-		return nil
+		return applyRecoveryFiles(root, changed, current, snapshot.Files, restoreRecoveryBytes)
 	}); err != nil {
 		return err
 	}
 	fmt.Fprintln(out, "Recovery restored. Restart DJ MorseCode to load the files.")
+	return nil
+}
+
+func applyRecoveryFiles(root string, names []string, current, snapshot map[string][]byte, write func(string, []byte) error) error {
+	for i, name := range names {
+		if err := write(filepath.Join(root, name), snapshot[name]); err != nil {
+			failure := fmt.Errorf("restore %s: %w", name, err)
+			for _, restored := range slices.Backward(names[:i]) {
+				path := filepath.Join(root, restored)
+				var rollback error
+				if original, existed := current[restored]; existed {
+					rollback = write(path, original)
+				} else {
+					rollback = os.Remove(path)
+				}
+				if rollback != nil {
+					failure = errors.Join(failure, fmt.Errorf("rollback %s: %w", restored, rollback))
+				}
+			}
+			return failure
+		}
+	}
 	return nil
 }
 

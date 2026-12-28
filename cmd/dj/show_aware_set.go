@@ -8,8 +8,8 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 )
 
-func (m model) openingBroadcast(now time.Time) (radio.Station, string, time.Duration, bool) {
-	stage := m.DJSet.Custom[0]
+func (m model) stageBroadcast(phase int, now time.Time) (radio.Station, string, time.Duration, bool) {
+	stage := m.DJSet.Custom[phase]
 	if stage.ShowStation == "" || slices.Contains(m.automaticExclusions(), stage.ShowStation) {
 		return radio.Station{}, "", 0, false
 	}
@@ -33,7 +33,8 @@ func (m model) openingBroadcast(now time.Time) (radio.Station, string, time.Dura
 		if cached.Checked.IsZero() || now.Sub(cached.Checked) > 12*time.Hour {
 			continue
 		}
-		for _, show := range cached.Data.Programs {
+		schedule := applyScheduleExceptions(address, cached.Data, now)
+		for _, show := range schedule.Programs {
 			remaining := show.End.Sub(now)
 			if !show.Cancelled && !show.Start.After(now) && remaining > 0 && remaining <= 2*time.Hour && strings.EqualFold(show.Title, stage.ShowTitle) {
 				return *station, show.Title, remaining, true
@@ -92,7 +93,7 @@ type compactSchedule struct {
 }
 
 func (m model) refreshCompactSchedule(now time.Time) model {
-	if m.Height < 5 || m.Height > 9 || m.CurrentStationID == "" {
+	if m.CurrentStationID == "" {
 		return m
 	}
 	view := &m.CompactSchedule
@@ -116,7 +117,7 @@ func (m model) refreshCompactSchedule(now time.Time) model {
 		}
 		cached, _ := readOptionalJSON[cachedRadioSchedule](path)
 		if cached.Checked.After(latest) && now.Sub(cached.Checked) < 24*time.Hour {
-			latest, view.Programs = cached.Checked, cached.Data.Programs
+			latest, view.Programs = cached.Checked, applyScheduleExceptions(address, cached.Data, now).Programs
 		}
 	}
 	return m

@@ -12,11 +12,12 @@ import (
 )
 
 type listeningSample struct {
-	At, FlushAt time.Time
-	Root        int64
-	State       string
-	Station     string
-	Kind        string
+	At, FlushAt    time.Time
+	Root           int64
+	State          string
+	Station        string
+	Kind           string
+	Program, DJSet string
 }
 
 func (m *model) measureListeningTime(snapshot playbackSnapshot, now time.Time) {
@@ -36,6 +37,21 @@ func (m *model) measureListeningTime(snapshot playbackSnapshot, now time.Time) {
 		(snapshot.RootID == m.PlayingEntryID || snapshot.RootID == 0 && (snapshot.IsIdle || snapshot.Paused) && m.CurrentStationID != "") {
 		current.Root = m.PlayingEntryID
 		current.Station = m.CurrentStationID
+		if current.Station != "" && m.CompactSchedule.Station == current.Station {
+			var latest time.Time
+			for _, airing := range m.CompactSchedule.Programs {
+				if !airing.Cancelled && !airing.Start.After(now) && airing.End.After(now) && airing.Start.After(latest) {
+					current.Program = cleanStationName(airing.Title)
+					latest = airing.Start
+				}
+			}
+		}
+		if m.DJSet.active() {
+			current.DJSet = cleanStationName(m.DJSet.Name)
+			if current.DJSet == "" {
+				current.DJSet = cleanStationName(m.DJSet.Intent.Name)
+			}
+		}
 		if current.Station == "" && m.SourceMedia.Valid() {
 			switch m.SourceMedia.Kind {
 			case source.MediaTrack:
@@ -64,7 +80,7 @@ func (m *model) measureListeningTime(snapshot playbackSnapshot, now time.Time) {
 		day := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, local.Location())
 		for start := previous.At; start.Before(now); {
 			end := minTime(now, day.AddDate(0, 0, 1))
-			entry := observation.ListeningTime{Day: day, StationID: current.Station, MediaKind: current.Kind}
+			entry := observation.ListeningTime{Day: day, StationID: current.Station, MediaKind: current.Kind, Program: previous.Program, DJSet: previous.DJSet}
 			switch current.State {
 			case "audible":
 				entry.Audible = end.Sub(start)

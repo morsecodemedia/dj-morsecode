@@ -27,6 +27,7 @@ func (m model) cancelLyricsLookup() model {
 	}
 	m.LyricsRequest++
 	m.RadioLyricsProvisional = false
+	m.LyricProviderRecordID, m.LyricMatchReason = 0, ""
 	return m
 }
 
@@ -49,11 +50,24 @@ func (m model) startLyricsLookup(artist, title string, duration time.Duration) (
 		m.LyricsCancel = cancel
 		trackID, album, request := m.LastTrack, m.Song.Album, m.LyricsRequest
 		return m, func() tea.Msg {
+			_, key := lyricMissKeys(artist, title, album, duration)
+			message := lrclibSongMsg{TrackID: trackID, Request: request, Duration: duration}
+			if hasRecentLyricMiss(key, time.Now()) {
+				message.MatchReason = "recent provider miss; lookup paused temporarily"
+				return message
+			}
 			ctx, stop := context.WithTimeout(ctx, 8*time.Second)
 			defer stop()
 			match, err := lrclib.NewClient().FindRadioLyrics(ctx, artist, title, album, duration)
-			return lrclibSongMsg{TrackID: trackID, Request: request, Duration: duration, Content: match.Content,
-				Song: lyrics.FromString(match.Content), Provisional: !match.Timed, Err: err}
+			if err == nil && match.Missing && ctx.Err() == nil {
+				rememberLyricMiss(key, time.Now())
+			}
+			message.Content, message.Song, message.Provisional, message.Err = match.Content, lyrics.FromString(match.Content), !match.Timed, err
+			message.ProviderRecordID, message.MatchReason = match.RecordID, match.Reason
+			if err != nil {
+				message.MatchReason = "provider lookup failed"
+			}
+			return message
 		}
 	}
 	return m, loadLRCLIBSong(m.LastTrack, artist, title, m.Song.Album, duration)
@@ -68,10 +82,10 @@ func (m model) updateLyrics(
 		return m, nil
 	}
 
-	if msg.Duration !=
-		m.LyricsLookupDuration {
+	if msg.Duration != m.LyricsLookupDuration {
 		return m, nil
 	}
+	m.LyricProviderRecordID, m.LyricMatchReason = msg.ProviderRecordID, msg.MatchReason
 
 	if m.LyricsCancel != nil {
 		m.LyricsCancel()
@@ -108,7 +122,7 @@ func (m model) updateLyrics(
 
 	m.CurrentCue = player.CurrentCue(
 		m.Song.Timeline,
-		m.playbackPosition(),
+		m.lyricPlaybackPosition(),
 	)
 
 	return m, nil
@@ -133,6 +147,23 @@ func (m model) updateJellyfinLyrics(msg jellyfinLyricsMsg) model {
 	}
 	m.Song.Lyrics, m.Song.Timeline = msg.Song.Lyrics, msg.Song.Timeline
 	m.LyricsState = lyricsJellyfin
-	m.CurrentCue = player.CurrentCue(m.Song.Timeline, m.playbackPosition())
+	m.CurrentCue = player.CurrentCue(m.Song.Timeline, m.lyricPlaybackPosition())
 	return m
+}
+
+func (m model) radioLyricMatchStatus() string {
+	switch {
+	case m.RadioLyricsLiveVersion:
+		return "publisher marked a live performance"
+	case m.LyricsState == lyricsSearching:
+		return "lookup pending"
+	case m.RadioLyricsProvisional:
+		return "plain lyrics only; recording or cue timing unconfirmed"
+	case len(m.Song.Timeline) == 0:
+		return "timed lyrics unavailable"
+	case !m.RadioLyricsClock.anchored:
+		return "timed lyrics available; no current playback anchor"
+	default:
+		return "timed lyrics and playback anchor available"
+	}
 }

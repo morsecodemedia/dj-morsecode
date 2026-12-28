@@ -203,7 +203,12 @@ func (m model) enqueueMedia(item source.MediaItem) model {
 }
 
 func (m model) playNextQueuedMedia() model {
-	return m.claimQueue(false, func(m model, _ queueOwner) model { return m.playOwnedQueue() })
+	return m.claimQueue(false, func(m model, owner queueOwner) model {
+		if (owner.ID != m.QueueOwnerID || owner.AwaitingStart) && owner.Item.Valid() {
+			return m.resumeQueueOwner(owner)
+		}
+		return m.playOwnedQueue()
+	})
 }
 
 func (m model) playOwnedQueue() model {
@@ -441,6 +446,9 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 	switch end.Reason {
 	case "eof":
 		if end.Played || !pending {
+			if len(book.Items) > 0 {
+				m = m.completeBookPart(book)
+			}
 			m = m.storeMediaPosition(item, 0)
 			if item.Ref.Source.Kind == source.KindPodcast {
 				m.setEpisodeStatus(item, episodeFinished)

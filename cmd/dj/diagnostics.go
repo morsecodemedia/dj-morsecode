@@ -44,6 +44,15 @@ func (m model) diagnosticReport() string {
 		report += fmt.Sprintf("Radio lyric clock anchored=%t calibrated=%t elapsed=%s correction=%s timed=%t provisional=%t\n",
 			m.RadioLyricsClock.anchored, m.RadioLyricsClock.calibrated, m.playbackPosition().Round(time.Second),
 			m.RadioLyricsClock.correction, len(m.playbackLyricsSong().Timeline) > 0, m.RadioLyricsProvisional)
+		report += fmt.Sprintf("Radio lyric source %s; timing anchor %s; match %s\n",
+			m.LyricsState.String(), m.RadioLyricsClock.anchorSource, m.radioLyricMatchStatus())
+		if m.LyricMatchReason != "" {
+			report += "Radio lyric lookup " + m.LyricMatchReason + "\n"
+		}
+		if m.LyricProviderRecordID > 0 {
+			report += fmt.Sprintf("LRCLIB record %d\n", m.LyricProviderRecordID)
+		}
+
 	}
 	if rows := m.playbackIncidentRows(); len(rows) > 0 {
 		report += strings.Join(rows, "\n") + "\n"

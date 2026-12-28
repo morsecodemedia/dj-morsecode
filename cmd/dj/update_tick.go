@@ -88,13 +88,13 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 	previous := m.PlaybackItem
 	m, resolved := m.resolvePlaybackTrack(snapshot)
 	if snapshot.IsRadio {
-		m = m.updateRadioLyricClock(snapshot, resolved, previous, now)
+		m = m.updateRadioLyricClock(snapshot, resolved, previous, now).captureRadioCalibration(now)
 		if resolved.Observed {
 			m.observePlayback(m.PlaybackItem, m.CurrentStationID, resolved.TrackID)
 		}
 	}
 	m.sampleRadioListening(snapshot, resolved.Observed)
-	position := m.playbackPosition()
+	position := m.lyricPlaybackPosition()
 	next, rotated := m.scheduledStationRotation(now, snapshot, previous, resolved.Observed)
 	if rotated {
 		return next, tick()
@@ -186,5 +186,12 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 	)
 
 	m.OnAir = !m.OnAir
+	if snapshot.IsRadio && m.RadioLyricsClock.lostAnchor && !m.RadioLyricsClock.recoveryAttempted && m.RadioLyricsClock.calibrated && m.RadioLyricsClock.playing {
+		next, cmd := m.lookupRadioPublisherLyrics()
+		if cmd != nil {
+			next.RadioLyricsClock.recoveryAttempted = true
+			return next, tea.Batch(tick(), cmd)
+		}
+	}
 	return m, tick()
 }

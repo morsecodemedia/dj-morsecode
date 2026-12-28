@@ -105,7 +105,7 @@ func reviewRecentCollections(state portableState, out io.Writer) ([]recentCollec
 		}
 		for _, rule := range state.SmartRules {
 			if !validQueueName(rule.Name) || !validRuleNumber(rule.MaxMinutes, 600) || !validRuleNumber(rule.UnheardDays, 3650) ||
-				(rule.Folder != "" && !filepath.IsLocal(rule.Folder)) {
+				(rule.Folder != "" && !filepath.IsLocal(rule.Folder)) || len(rule.ExcludeArtists) > 1024 || len(rule.ExcludeGenres) > 1024 {
 				return nil, fmt.Errorf("invalid smart queue in listening pack")
 			}
 		}

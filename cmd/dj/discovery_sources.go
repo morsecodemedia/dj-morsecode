@@ -104,7 +104,7 @@ func (m model) discoverySourceSearch(name, query string) discoverySourceSearch {
 					failure = ctx.Err()
 					break
 				}
-				feed, err := podcast.ReadFeed(ctx, sub.URL)
+				feed, err := refreshSubscribedPodcast(ctx, sub, podcast.Feed{})
 				if err != nil {
 					failure = err
 					continue
@@ -199,7 +199,11 @@ func (m model) updateDiscoveryResults(msg discoveryResultsMsg) model {
 	if view.Pending == 0 && view.Cancel != nil {
 		view.Cancel()
 		view.Context, view.Cancel = nil, nil
-		combined, removed := discoveryRowsWithCopies(view.Rows)
+		denied, err := reviewedRecordingCopyPairs()
+		if err != nil {
+			view.Status = safeDiagnostic(err.Error())
+		}
+		combined, removed := discoveryRowsWithReviewedCopies(view.Rows, denied)
 		if removed > 0 {
 			view.Rows = combined
 			if index := slices.IndexFunc(combined, func(row discoveryRow) bool {

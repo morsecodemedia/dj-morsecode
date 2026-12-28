@@ -13,6 +13,7 @@ type EndpointOutcome struct {
 	Status    string
 	At        time.Time
 	Startup   time.Duration
+	Recovered bool `json:",omitempty"`
 }
 
 func (s *ListeningSink) applyEndpoint(event EndpointOutcome) {
@@ -52,6 +53,18 @@ func (s *ListeningSink) RecordEndpoint(event EndpointOutcome) {
 	_ = s.save(listeningRecord{Endpoint: &event})
 }
 
+func (s *ListeningSink) RecentEndpointOutcomes(stationID string) []EndpointOutcome {
+	if s == nil {
+		return nil
+	}
+	var events []EndpointOutcome
+	for _, streak := range s.endpointRecent[stationID] {
+		events = append(events, streak...)
+	}
+	slices.SortStableFunc(events, func(a, b EndpointOutcome) int { return a.At.Compare(b.At) })
+	return events
+}
+
 func (s *ListeningSink) EndpointStations() []string {
 	return slices.Sorted(maps.Keys(s.endpoints))
 }
@@ -65,8 +78,8 @@ func relevantEndpointOutcome(status string) bool {
 }
 
 type EndpointReliability struct {
-	Started, Failed, Dropouts, Timed int
-	MeanStartup                      time.Duration
+	Started, Failed, Dropouts, Timed, Recovered int
+	MeanStartup                                 time.Duration
 }
 
 func (s *ListeningSink) EndpointReliability(stationID, address string) EndpointReliability {
@@ -75,6 +88,9 @@ func (s *ListeningSink) EndpointReliability(stationID, address string) EndpointR
 		switch {
 		case event.Status == "playing":
 			value.Started++
+			if event.Recovered {
+				value.Recovered++
+			}
 			if event.Startup > 0 {
 				value.Timed++
 				value.MeanStartup += event.Startup

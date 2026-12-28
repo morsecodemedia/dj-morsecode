@@ -59,7 +59,7 @@ func indexLocalTracks(ctx context.Context, items []source.MediaItem, cached map[
 		next[item.Ref.URI] = cachedLocalTrack{Version: localIndexVersion, Item: items[i], Size: info.Size(), Modified: modified}
 	}
 	if path := localIndexPath(); path != "" && ctx.Err() == nil {
-		_ = saveStateJSON(path, next)
+		_ = withStateLock(path, func() error { return saveStateJSON(path, next) })
 	}
 }
 

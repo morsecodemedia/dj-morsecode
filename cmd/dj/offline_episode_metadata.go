@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
@@ -97,6 +98,80 @@ func storeRefreshedTranscript(item source.MediaItem, path string, prior offlineE
 		existing.Transcript, existing.TranscriptVersion = transcript, version
 		return writeOfflineEpisodeMetadata(path, existing)
 	})
+}
+
+type transcriptCueChange struct {
+	Name     string
+	Old, New time.Duration
+	Removed  bool
+}
+
+func savedTranscriptCueChanges(item source.MediaItem, before, after podcast.Transcript) []transcriptCueChange {
+	dir, err := mediaBookmarksDir(item)
+	if err != nil {
+		return nil
+	}
+	bookmarks, err := readMediaBookmarks(dir)
+	if err != nil {
+		return nil
+	}
+	var changes []transcriptCueChange
+	for _, mark := range bookmarks {
+		oldCue := nearestTranscriptCue(before.Cues, mark.Position)
+		if oldCue == nil {
+			continue
+		}
+		newCue := nearestMatchingTranscriptCue(after.Cues, *oldCue)
+		if newCue == nil {
+			changes = append(changes, transcriptCueChange{Name: mark.Name, Old: mark.Position, Removed: true})
+			continue
+		}
+		delta := newCue.Start - oldCue.Start
+		if delta < 0 {
+			delta = -delta
+		}
+		if delta > 2*time.Second {
+			changes = append(changes, transcriptCueChange{Name: mark.Name, Old: mark.Position, New: newCue.Start})
+		}
+	}
+	return changes
+}
+
+func nearestTranscriptCue(cues []podcast.Cue, at time.Duration) *podcast.Cue {
+	var best *podcast.Cue
+	var distance time.Duration
+	for i := range cues {
+		d := cues[i].Start - at
+		if d < 0 {
+			d = -d
+		}
+		if best == nil || d < distance {
+			best, distance = &cues[i], d
+		}
+	}
+	if distance > 30*time.Second {
+		return nil
+	}
+	return best
+}
+
+func nearestMatchingTranscriptCue(cues []podcast.Cue, target podcast.Cue) *podcast.Cue {
+	text := strings.ToLower(strings.Join(strings.Fields(target.Text), " "))
+	var best *podcast.Cue
+	var distance time.Duration
+	for i := range cues {
+		if strings.ToLower(strings.Join(strings.Fields(cues[i].Text), " ")) != text {
+			continue
+		}
+		d := cues[i].Start - target.Start
+		if d < 0 {
+			d = -d
+		}
+		if best == nil || d < distance {
+			best, distance = &cues[i], d
+		}
+	}
+	return best
 }
 
 func writeOfflineEpisodeMetadata(path string, value offlineEpisodeMetadata) error {

@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/remote"
@@ -24,6 +26,17 @@ func scheduleCachePath(address string, week bool) (string, error) {
 }
 
 func fetchStationSchedule(ctx context.Context, address string, week ...bool) (stationSchedule, error) {
+	if strings.HasPrefix(address, localSchedulePrefix) {
+		path, err := scheduleCachePath(address, false)
+		if err != nil {
+			return stationSchedule{}, err
+		}
+		raw, err := readOptionalJSON[string](path + ".import")
+		if err != nil {
+			return stationSchedule{}, err
+		}
+		return importedCalendarSchedule(raw, time.Now())
+	}
 	endpoint, err := remote.URL(address, nil)
 	if err != nil {
 		return stationSchedule{}, err
@@ -33,7 +46,18 @@ func fetchStationSchedule(ctx context.Context, address string, week ...bool) (st
 	fresh, err := fetchPublisherSchedule(ctx, endpoint.String(), week...)
 	if err == nil {
 		if pathErr == nil {
-			_ = saveStateJSON(path, cachedRadioSchedule{time.Now(), fresh})
+			_ = withStateLock(path, func() error {
+				prior, err := readOptionalJSON[cachedRadioSchedule](path)
+				if err != nil {
+					return err
+				}
+				if weekly && !prior.Checked.IsZero() && !reflect.DeepEqual(prior.Data.Programs, fresh.Programs) {
+					if err := saveStateJSON(path+".previous", prior); err != nil {
+						return err
+					}
+				}
+				return saveStateJSON(path, cachedRadioSchedule{time.Now(), fresh})
+			})
 		}
 		return applyScheduleExceptions(endpoint.String(), fresh, time.Now()), nil
 	}

@@ -142,6 +142,22 @@ func (v djNoteLibrary) filtered() []djNoteEntry {
 		}
 	}
 
+	if v.Edition == 7 {
+		items = nil
+		for _, entry := range []djNoteEntry{
+			{ID: "259f2ce9-e3a6-47f1-9c55-199d74d63661", Artist: "R.E.M.", Title: "Try Not to Breathe"},
+			{ID: "37c3ca42-5737-4f68-8679-6940983733bb", Artist: "The Killers", Title: "Rut"},
+			{ID: "f0b167f5-1456-4d8f-8216-532e30617c37", Artist: "Beabadoobee", Title: "Coming Home"},
+		} {
+			entry.Note = djStories[entry.ID]
+			items = append(items, entry)
+			for _, note := range additionalDJStories[entry.ID] {
+				entry.Note = note
+				items = append(items, entry)
+			}
+		}
+	}
+
 	for _, entry := range items {
 		if matchesDiscovery(v.Query, entry.label(), entry.Note.Text, entry.Note.Source, entry.ID) {
 			results = append(results, entry)
@@ -164,7 +180,7 @@ func (m model) updateDJNoteLibrary(key tea.KeyMsg) model {
 		return m
 	}
 	if key.String() == "tab" && !v.Detail && !v.ConfirmDelete {
-		v.Edition = (v.Edition + 1) % 7
+		v.Edition = (v.Edition + 1) % 8
 		v.Index = 0
 		v.Query = ""
 		return m
@@ -255,6 +271,8 @@ func (m model) renderDJNoteLibrary() string {
 		title = "MORE FROM THE RECORDING"
 	case 6:
 		title = "INSIDE THE ARRANGEMENT"
+	case 7:
+		title = "INSTRUMENTS AND OVERDUBS"
 	}
 	items := v.filtered()
 	footer := "/ search • enter details • e edit • d delete • tab edition/library • esc back"

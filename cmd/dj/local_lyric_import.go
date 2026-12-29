@@ -104,6 +104,22 @@ func (m model) updateLocalLyricImport(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			v.Offset = max(0, v.Offset-1)
 		case "down", "j":
 			v.Offset++
+		case "enter":
+			if m.SourceMedia.Ref.Source.Kind != source.KindLocal || m.CurrentStationID != "" {
+				v.Status = "Cue seek is available for local playback."
+				return m, nil
+			}
+			cues := v.Draft.Song().Timeline
+			if len(cues) == 0 {
+				v.Status = "This file has no timed cues."
+				return m, nil
+			}
+			cue := cues[min(v.Offset, len(cues)-1)]
+			if err := m.seekToMediaPosition(cue.Time); err != nil {
+				v.Status = err.Error()
+			} else {
+				v.Status = fmt.Sprintf("Playing from %s", cue.Time)
+			}
 		case "s":
 			if err := saveStateJSON(v.Path, v.Draft); err != nil {
 				v.Status = err.Error()
@@ -144,7 +160,7 @@ func (m model) renderLocalLyricImport() string {
 		rows = append(rows, "Remove the imported lyric override?")
 		footer = "y remove • esc cancel"
 	case "preview":
-		footer = "←/→ timing • ↑/↓ scroll • s save • esc cancel"
+		footer = "←/→ timing • ↑/↓ cue • enter seek • s save • esc cancel"
 		song := v.Draft.Song()
 		rows = append(rows, fmt.Sprintf("Timing offset %+v", v.Draft.Offset))
 		if song.Title != "" || song.Artist != "" {
@@ -159,7 +175,12 @@ func (m model) renderLocalLyricImport() string {
 		}
 		count := m.visibleListRows(footer, len(rows)+1)
 		start := min(v.Offset, max(0, len(contents)-count))
-		rows = append(rows, contents[start:min(start+count, len(contents))]...)
+		for i, line := range contents[start:min(start+count, len(contents))] {
+			if i+start == min(v.Offset, max(0, len(contents)-1)) {
+				line = "▶ " + line
+			}
+			rows = append(rows, line)
+		}
 	}
 	if v.Status != "" {
 		rows = append(rows, v.Status)

@@ -127,6 +127,11 @@ func exportQueuePlaylist(name, path string, out io.Writer) error {
 	if i < 0 {
 		return fmt.Errorf("named queue %q was not found", name)
 	}
+	return exportLocalPlaylist(queues[i].Items, path, out)
+}
+
+func exportLocalPlaylist(items []source.MediaItem, path string, out io.Writer) error {
+
 	roots, err := configuredLocalLibraries()
 	if err != nil {
 		return err
@@ -139,7 +144,7 @@ func exportQueuePlaylist(name, path string, out io.Writer) error {
 	var data strings.Builder
 	data.WriteString("#EXTM3U\n")
 	count := 0
-	for _, item := range queues[i].Items {
+	for _, item := range items {
 		if item.Ref.Source.Kind != source.KindLocal {
 			continue
 		}
@@ -169,6 +174,6 @@ func exportQueuePlaylist(name, path string, out io.Writer) error {
 		_ = os.Remove(path)
 		return err
 	}
-	_, err = fmt.Fprintf(out, "Exported %d tracks, skipped %d unavailable or unsupported entries.\n", count, len(queues[i].Items)-count)
+	_, err = fmt.Fprintf(out, "Exported %d tracks, skipped %d unavailable or unsupported entries.\n", count, len(items)-count)
 	return err
 }

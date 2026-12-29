@@ -30,7 +30,11 @@ func OpenUserCatalog() (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	return LoadCatalog(filepath.Join(dir, "dj-morsecode", "stations.json"), builtinStations)
+	return LoadBuiltinCatalog(filepath.Join(dir, "dj-morsecode", "stations.json"))
+}
+
+func LoadBuiltinCatalog(path string) (*Catalog, error) {
+	return LoadCatalog(path, builtinStations)
 }
 
 func LoadCatalog(path string, builtins []Station) (*Catalog, error) {

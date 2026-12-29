@@ -15,39 +15,11 @@ func stationSelectionDryRun(name string, omitted []string, out io.Writer) error 
 	if preset < 0 {
 		return fmt.Errorf("choose an existing vibe")
 	}
-	catalog, err := radio.OpenUserCatalog()
+	m, err := stationSimulationModel()
 	if err != nil {
 		return err
 	}
-	radio.Stations = catalog.Stations()
-	sink := observation.OpenUserListeningSink()
-	if err := sink.Err(); err != nil {
-		return err
-	}
-	m := model{ObservationHistory: sink}
-	m.Favorites, err = radio.OpenUserFavorites()
-	if err != nil {
-		return err
-	}
-	m.ReducedStations, err = radio.OpenUserReducedStations()
-	if err != nil {
-		return err
-	}
-	m.HiddenStations, err = radio.OpenUserHiddenStations()
-	if err != nil {
-		return err
-	}
-	m.StationVariety, err = loadStationVariety()
-	if err != nil {
-		return err
-	}
-	outcomes := sink.StationOutcomes()
-	slices.SortStableFunc(outcomes, func(a, b observation.StationObservation) int { return a.ObservedAt.Compare(b.ObservedAt) })
-	for _, event := range outcomes {
-		if event.Kind == observation.StationTuneConfirmed {
-			m.StationHistory.Add(event.StationID, event.ObservedAt)
-		}
-	}
+
 	intent := radio.VibeIntent(radio.Presets[preset])
 	excluded := append(m.automaticExclusions(), omitted...)
 	trace := stationSelectionTrace{weights: make(map[string]int), constrained: make(map[string]bool)}
@@ -80,4 +52,42 @@ func stationSelectionDryRun(name string, omitted []string, out io.Writer) error 
 		fmt.Fprintln(out, "No eligible station.")
 	}
 	return nil
+}
+
+func stationSimulationModel() (model, error) {
+
+	catalog, err := radio.OpenUserCatalog()
+	if err != nil {
+		return model{}, err
+	}
+	radio.Stations = catalog.Stations()
+	sink := observation.OpenUserListeningSink()
+	if err := sink.Err(); err != nil {
+		return model{}, err
+	}
+	m := model{ObservationHistory: sink}
+	m.Favorites, err = radio.OpenUserFavorites()
+	if err != nil {
+		return model{}, err
+	}
+	m.ReducedStations, err = radio.OpenUserReducedStations()
+	if err != nil {
+		return model{}, err
+	}
+	m.HiddenStations, err = radio.OpenUserHiddenStations()
+	if err != nil {
+		return model{}, err
+	}
+	m.StationVariety, err = loadStationVariety()
+	if err != nil {
+		return model{}, err
+	}
+	outcomes := sink.StationOutcomes()
+	slices.SortStableFunc(outcomes, func(a, b observation.StationObservation) int { return a.ObservedAt.Compare(b.ObservedAt) })
+	for _, event := range outcomes {
+		if event.Kind == observation.StationTuneConfirmed {
+			m.StationHistory.Add(event.StationID, event.ObservedAt)
+		}
+	}
+	return m, nil
 }

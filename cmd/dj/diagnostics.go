@@ -46,6 +46,7 @@ func (m model) diagnosticReport() string {
 			m.RadioLyricsClock.correction, len(m.playbackLyricsSong().Timeline) > 0, m.RadioLyricsProvisional)
 		report += fmt.Sprintf("Radio lyric source %s; timing anchor %s; match %s\n",
 			m.LyricsState.String(), m.RadioLyricsClock.anchorSource, m.radioLyricMatchStatus())
+		report += "Radio lyric timing " + m.radioLyricTimingStatus(time.Now()) + "\n"
 		report += "Lyric calibration source " + m.RadioLyricsClock.calibrationSource + "\n"
 		if m.LyricMatchReason != "" {
 			report += "Radio lyric lookup " + m.LyricMatchReason + "\n"

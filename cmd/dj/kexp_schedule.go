@@ -27,6 +27,9 @@ func isKEXPURL(address string) bool {
 }
 
 func guideScheduleURL(station radio.Station) string {
+	if address := localStationSchedule(station.ID); address != "" {
+		return address
+	}
 	if station.ScheduleURL != "" {
 		return station.ScheduleURL
 	}

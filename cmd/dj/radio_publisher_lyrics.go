@@ -19,6 +19,7 @@ const kexpRecentPlays = "https://api.kexp.org/v2/plays/?limit=6"
 
 type publisherRadioPlay struct {
 	Artist, Song, Album string
+	RecordingID         string `json:"recording_id"`
 	PlayType            string `json:"play_type"`
 	LivePerformance     bool   `json:"is_live"`
 	Airdate, EndsAt     time.Time
@@ -137,14 +138,16 @@ func (m model) receiveRadioPublisherLyrics(result radioPublisherLyricsMsg, now t
 			clock.lostAnchor = false
 		}
 	}
+	recordingCmd := lookupPublisherRecording(result.play, m.PlaybackItem, m.LastTrack, m.RadioTrackGeneration)
+
 	if m.Song.Album != "" || strings.TrimSpace(result.play.Album) == "" ||
 		m.LyricsState == lyricsUser || m.LyricsState == lyricsLocal || m.LyricsState == lyricsRejected ||
 		m.LyricsState == lyricsRemote && !m.RadioLyricsProvisional {
-		return m, nil
+		return m, recordingCmd
 	}
 	m.Song.Album = strings.TrimSpace(result.play.Album)
 	next, cmd := m.startLyricsLookup(m.Song.Artist, m.Song.Title, m.LyricsLookupDuration)
-	return next, cmd
+	return next, tea.Batch(cmd, recordingCmd)
 }
 
 func isRadioParadiseMainEndpoint(address string) bool {

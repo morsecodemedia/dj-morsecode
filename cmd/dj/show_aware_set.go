@@ -28,6 +28,27 @@ func (m model) stageBroadcastAt(phase int, now, checkedAt time.Time) (radio.Stat
 		return radio.Station{}, "", 0, false
 	}
 	address := guideScheduleURL(*station)
+	if strings.HasPrefix(address, localSchedulePrefix) {
+		path, err := scheduleCachePath(address, false)
+		if err != nil {
+			return radio.Station{}, "", 0, false
+		}
+		raw, err := readOptionalJSON[string](path + ".import")
+		if err != nil {
+			return radio.Station{}, "", 0, false
+		}
+		schedule, err := importedCalendarSchedule(raw, now)
+		if err != nil {
+			return radio.Station{}, "", 0, false
+		}
+		for _, show := range schedule.Programs {
+			remaining := show.End.Sub(now)
+			if !show.Cancelled && !show.Start.After(now) && remaining > 0 && remaining <= 2*time.Hour && strings.EqualFold(show.Title, stage.ShowTitle) {
+				return *station, show.Title, remaining, true
+			}
+		}
+	}
+
 	for _, week := range []bool{true, false} {
 		path, err := scheduleCachePath(address, week)
 		if err != nil {

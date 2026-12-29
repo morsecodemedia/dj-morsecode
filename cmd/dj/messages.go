@@ -24,8 +24,9 @@ type lrclibSongMsg struct {
 }
 
 type enrichmentMsg struct {
-	Generation uint64
-	TrackID    string
+	PublisherVerified bool
+	Generation        uint64
+	TrackID           string
 
 	Match  metadata.EnrichmentMatch
 	Status metadata.MatchStatus

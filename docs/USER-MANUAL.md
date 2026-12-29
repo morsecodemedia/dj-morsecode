@@ -559,3 +559,65 @@ Transcript search reads downloaded metadata. Untimed paragraphs still appear in 
 Offline preview shows due jobs, wait times, and jobs that need review. Scheduled downloads use increasing delays for transient failures and honor publisher retry guidance for HTTP 429 and 503 up to 24 hours. Persistent failures and terminal responses require review. Use `offline-resume` for an explicit retry.
 
 A named queue diff shows added, removed, and reordered entries, including repeated copies. The normal restore prompt shows the same diff. A recovery rehearsal restores snapshot files into a temporary directory and verifies the result. It can report unavailable local library references before you attempt a real restore.
+
+## Diagnose and calibrate radio lyrics
+
+The redacted inspector explains whether timed lyrics are waiting for a lookup, recording evidence, a fresh playback sample, or a new timing anchor. It also identifies a playback discontinuity or a publisher-reported live version.
+
+```sh
+dj radio-lyric-calibrate arm STATION_ID --multi
+dj radio-lyric-calibrate mark 42300
+dj radio-lyric-calibrate mark 51200
+dj radio-lyric-calibrate mark 61800
+dj radio-lyric-calibrate review
+dj radio-lyric-calibrate apply
+dj lyric-coverage compare 2026-12-01 2026-12-07 2026-12-08 2026-12-14 STATION_ID
+```
+
+Mark each timestamp when you hear the corresponding line. Review shows the median and the difference between the highest and lowest corrections. Applying requires confirmation. Switching endpoints discards a multi-mark session. Coverage compares inclusive UTC dates within the retained 30 days and separately counts tracks that reached a timed cue with lyrics visible.
+
+When a compatible broadcaster response supplies a MusicBrainz recording ID, DJ MorseCode checks it against MusicBrainz and the observed track. Live or conflicting versions do not gain timing from this evidence. [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API)
+
+To check your own LRC against a local file, open the existing lyric import preview. Use the arrows to select a cue and adjust timing, Enter to seek, and `s` to save when satisfied.
+
+## Preview programming and station maintenance
+
+```sh
+dj station-calendar-import STATION_ID shows.ics
+dj followed-show-changes
+dj set-simulate "Friday drive" 42 2026-12-31T20:00:00-05:00
+dj catalog-evidence-rereview original.json revised.json
+dj station-maintenance
+```
+
+Import a local calendar with explicit start and end times. The importer supports individual airings, weekly recurrence, exclusions, and dated overrides. Use IANA time zone names for local times. The imported calendar serves that station in the guide. Followed-show changes compare successful weekly publisher snapshots already gathered by the guide and calendar. The seeded set simulation draws through the normal station chooser using current preferences and history. Pass a fixed start to replay the same stage boundaries. A revised evidence plan carries forward fields that still match their reviewed baselines and reports conflicts. Station maintenance puts repeated failures on stations with few endpoint hosts first.
+
+The **Instruments and Overdubs** edition groups sourced facts for R.E.M., The Killers, and Beabadoobee. [R.E.M.](https://songexploder.net/rem) · [The Killers](https://songexploder.net/the-killers) · [Beabadoobee](https://songexploder.net/beabadoobee)
+
+## Review offline listening and recovery
+
+```sh
+dj transcript-plan EPISODE_ID transcript-review.json
+dj transcript-plan-apply transcript-review.json
+dj transcript-collect "Good interview passages" 'speaker:Guest' 'search phrase'
+dj offline-pack FEED_URL EPISODE_ID...
+dj offline-pack --apply FEED_URL EPISODE_ID...
+dj offline-repair DOWNLOAD_ID
+dj offline-repair DOWNLOAD_ID verify
+dj offline-repair DOWNLOAD_ID metadata
+dj offline-repair DOWNLOAD_ID redownload
+dj audiobook-replacement list
+dj audiobook-replacement OLD_ID NEW_ID --apply
+dj queue-snapshot-select SNAPSHOT
+dj listening-recap 2026-12-01 2026-12-07 recap.m3u8
+dj history-impact 2026-12-01 2026-12-07 track
+dj recovery-rehearse SNAPSHOT
+```
+
+Transcript plans are private and can include transcript text and bookmark changes. Applying rechecks the cached transcript and recomputes bookmark changes from current records. Transcript collections let you choose passages with usable playback ranges and save them as moments. Untimed matches still identify their episode.
+
+Offline pack sizing uses publisher RSS enclosure lengths. Refresh cached feeds to pick up size data. Unknown sizes are reported for individual review. Repair verifies the existing checksum or offers a reviewed metadata refresh or audio replacement under the existing download ID. Existing marks and download protection continue to use that ID.
+
+Audiobook replacement copies one part’s resume position and moments after comparing durations and adjacent chapter sidecars. Run the command without `--apply` to preview the mapping. Selective queue restore lets you choose numbered changes and review the resulting queue before saving.
+
+Listening recap uses dates in local time and can export available local media into an M3U8 playlist. History impact shows journal and view counts before a deletion, with `--apply` available for a reviewed deletion and reopen verification. Recovery rehearsal opens restored records from temporary files and reports invalid settings and unavailable references.

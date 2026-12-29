@@ -164,3 +164,63 @@ func (s *ListeningSink) PreviewRetention(r HistoryRetention, now time.Time) (His
 	}
 	return s.previewHistoryDeletion(matches)
 }
+
+type HistoryViewCounts struct{ Tunes, Stations, Tracks, Media, TimeRows, Saved int }
+
+type HistoryDeletionImpact struct {
+	Plan          HistoryDeletion
+	Before, After HistoryViewCounts
+}
+
+func (s *ListeningSink) DeletionViewCounts() HistoryViewCounts {
+	stations := make(map[string]bool)
+	var count HistoryViewCounts
+	for _, event := range s.StationOutcomes() {
+		if event.Kind == StationTuneConfirmed {
+			count.Tunes++
+			stations[event.StationID] = true
+		}
+	}
+	count.Stations = len(stations)
+	count.Tracks = len(s.tracks)
+	count.Media = len(s.previous.media) + len(s.MemorySink.media)
+	count.TimeRows = len(s.timePersisted)
+	count.Saved = len(s.savedTracks)
+	return count
+}
+
+func (s *ListeningSink) PreviewDeletionImpact(window HistoryRange) (HistoryDeletionImpact, error) {
+	plan, err := s.PreviewDeletion(window)
+	if err != nil {
+		return HistoryDeletionImpact{}, err
+	}
+	if plan.Count == 0 {
+		counts := s.DeletionViewCounts()
+		return HistoryDeletionImpact{plan, counts, counts}, nil
+	}
+	file, err := os.CreateTemp("", "dj-history-preview-")
+	if err != nil {
+		return HistoryDeletionImpact{}, err
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	digest := sha256.New()
+	count, err := filterHistory(s.path, plan.match, digest, file)
+	if err != nil {
+		return HistoryDeletionImpact{}, err
+	}
+	var sum [32]byte
+	copy(sum[:], digest.Sum(nil))
+	if sum != plan.snapshot || count != plan.Count {
+		return HistoryDeletionImpact{}, errors.New("listening history changed; review again")
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return HistoryDeletionImpact{}, err
+	}
+	projected := &ListeningSink{MemorySink: NewMemorySink()}
+	projected.readJournal(file)
+	if err := projected.Err(); err != nil {
+		return HistoryDeletionImpact{}, err
+	}
+	return HistoryDeletionImpact{plan, s.DeletionViewCounts(), projected.DeletionViewCounts()}, nil
+}

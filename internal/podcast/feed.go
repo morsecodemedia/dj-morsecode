@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -117,8 +118,9 @@ func refreshFeed(ctx context.Context, address string, cached Feed, publicOnly bo
 				GUID      string `xml:"guid"`
 				Published string `xml:"pubDate"`
 				Enclosure struct {
-					URL  string `xml:"url,attr"`
-					Type string `xml:"type,attr"`
+					Length string `xml:"length,attr"`
+					URL    string `xml:"url,attr"`
+					Type   string `xml:"type,attr"`
 				} `xml:"enclosure"`
 				Chapters struct {
 					XMLName xml.Name
@@ -154,7 +156,8 @@ func refreshFeed(ctx context.Context, address string, cached Feed, publicOnly bo
 		}
 		seen[id] = true
 		published, _ := mail.ParseDate(strings.TrimSpace(entry.Published))
-		item := source.MediaItem{PublishedAt: published.UTC(), Kind: source.MediaEpisode, Artist: feed.Title, Title: title, Ref: source.ItemRef{
+		length, _ := strconv.ParseInt(strings.TrimSpace(entry.Enclosure.Length), 10, 64)
+		item := source.MediaItem{EnclosureBytes: max(0, length), PublishedAt: published.UTC(), Kind: source.MediaEpisode, Artist: feed.Title, Title: title, Ref: source.ItemRef{
 			Source: source.Source{Kind: source.KindPodcast, URI: feed.URL}, ID: id, URI: audio.String(), Name: title,
 		}}
 		if entry.Chapters.XMLName.Space == namespace && (entry.Chapters.Type == "" || strings.EqualFold(entry.Chapters.Type, "application/json+chapters")) {

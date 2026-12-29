@@ -37,6 +37,7 @@ type MediaItem struct {
 	Duration             time.Duration                           `json:",omitempty"`
 	AlbumArtist          string                                  `json:",omitempty"`
 	DiscNumber           int                                     `json:",omitempty"`
+	EnclosureBytes       int64                                   `json:",omitempty"`
 	PublishedAt          time.Time                               `json:",omitzero"`
 	ChaptersURL          string                                  `json:",omitempty"`
 	TranscriptURL        string                                  `json:",omitempty"`

@@ -165,19 +165,24 @@ func matchesTranscriptQuery(query string, item source.MediaItem, cue, speaker st
 }
 
 func saveTranscriptMoment(hit transcriptSearchHit, excerpt bool) error {
+	_, err := writeTranscriptMoment(hit, excerpt)
+	return err
+}
+
+func writeTranscriptMoment(hit transcriptSearchHit, excerpt bool) (mediaBookmark, error) {
 	if !hit.Timed {
-		return fmt.Errorf("this cue has no playback timestamp")
+		return mediaBookmark{}, fmt.Errorf("this cue has no playback timestamp")
 	}
 	var end time.Duration
 	if excerpt {
 		end = hit.End
 		if end <= hit.At {
-			return fmt.Errorf("this cue has no known end time")
+			return mediaBookmark{}, fmt.Errorf("this cue has no known end time")
 		}
 	}
 	dir, err := mediaBookmarksDir(hit.Episode)
 	if err != nil {
-		return err
+		return mediaBookmark{}, err
 	}
 	name := []rune(ui.PlainLine(hit.Text))
 	if len(name) > 90 {
@@ -185,7 +190,8 @@ func saveTranscriptMoment(hit transcriptSearchHit, excerpt bool) error {
 	}
 	item := mediaBookmark{Name: string(name), Position: hit.At, End: end, Item: hit.Episode}
 	if data, err := json.Marshal(item); err != nil || len(data) >= bookmarkRecordLimit {
-		return fmt.Errorf("this item has too much metadata to save as a moment")
+		return mediaBookmark{}, fmt.Errorf("this item has too much metadata to save as a moment")
 	}
-	return writeStateJSON(filepath.Join(dir, rand.Text()+".json"), item, false)
+	item.File = rand.Text() + ".json"
+	return item, writeStateJSON(filepath.Join(dir, item.File), item, false)
 }

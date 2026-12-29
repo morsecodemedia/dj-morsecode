@@ -138,6 +138,10 @@ func (m model) chooseProgrammedStationWithTrace(intent radio.Intent, exclude []s
 		constraints, _ = readOptionalJSON[stationRotationConstraints](path)
 	}
 	appliedConstraints := false
+	draw := m.StationRandom
+	if draw == nil {
+		draw = rand.IntN
+	}
 	options := radio.ChooseOptions{
 		AllowCurrent: m.CurrentStationID == "", RecentLimit: recent, ExcludeIDs: exclude,
 		Chooser: func(candidates []radio.Station) (radio.Station, bool) {
@@ -164,7 +168,7 @@ func (m model) chooseProgrammedStationWithTrace(intent radio.Intent, exclude []s
 					delete(trace.constrained, station.ID)
 				}
 				return weight + bonus
-			}, rand.IntN)
+			}, draw)
 		},
 	}
 	var cooling []string

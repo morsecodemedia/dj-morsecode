@@ -55,6 +55,12 @@ func (m model) captureRadioCalibration(now time.Time) model {
 }
 
 func runRadioCalibration(args []string, in io.Reader, out io.Writer, now time.Time) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "list", "compare", "preview", "set", "reset":
+			return manageEndpointCalibration(args, in, out)
+		}
+	}
 	if len(args) != 2 {
 		return fmt.Errorf("use dj radio-lyric-calibrate arm STATION_ID or mark CUE_MILLISECONDS")
 	}

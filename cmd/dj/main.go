@@ -79,6 +79,7 @@ type model struct {
 	QueueHandoffPending  bool
 	CompactSchedule      compactSchedule
 	ExtraRemoteLibraries remoteLibraries
+	RadioMetadataOrder   radioMetadataOrder
 	CatalogMaintenance   catalogMaintenanceView
 	CatalogConflicts     map[string][]string
 	ListeningReport      listeningReportView
@@ -1206,11 +1207,26 @@ func main() {
 				stationImportUsage()
 			}
 			err = exportPlaybackIncidents(os.Stdout)
+		case "station-endpoint-risks":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = reportStationEndpointRisks(os.Stdout)
 		case "endpoint-trends":
 			if len(os.Args) != 3 {
 				stationImportUsage()
 			}
 			err = reportEndpointTrends(os.Args[2], os.Stdout, time.Now())
+		case "station-dry-run":
+			if len(os.Args) < 3 {
+				stationImportUsage()
+			}
+			err = stationSelectionDryRun(os.Args[2], os.Args[3:], os.Stdout)
+		case "schedule-rehearsal":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = rehearseScheduleWeek(os.Stdout, time.Now().Local())
 		case "set-rehearsal":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1285,6 +1301,17 @@ func main() {
 				stationImportUsage()
 			}
 			err = exportOfflineTranscript(os.Args[2], os.Args[3], os.Stdout)
+		case "transcript-search":
+			err = searchOfflineTranscripts(os.Args[2:], os.Stdout)
+		case "transcript-review":
+			if len(os.Args) < 3 || len(os.Args) > 4 || (len(os.Args) == 4 && os.Args[3] != "--apply") {
+				stationImportUsage()
+			}
+			var input io.Reader
+			if len(os.Args) == 4 {
+				input = os.Stdin
+			}
+			err = reviewOfflineTranscript(os.Args[2], input, os.Stdout, true)
 		case "transcript-refresh":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1295,6 +1322,13 @@ func main() {
 				stationImportUsage()
 			}
 			err = clearLyricMisses(os.Args[2], os.Args[3], os.Stdout)
+		case "lyric-coverage":
+			if len(os.Args) > 3 {
+				stationImportUsage()
+			}
+			err = writeLyricCoverage(strings.Join(os.Args[2:], ""), os.Stdout, time.Now())
+		case "lyric-record":
+			err = manageRecordingLyricChoice(os.Args[2:], os.Stdin, os.Stdout)
 		case "lyric-shift":
 			err = manageRecordingLyricOffsets(os.Args[2:], os.Stdout)
 		case "radio-lyric-calibrate":
@@ -1336,6 +1370,11 @@ func main() {
 			err = exportListeningPack(os.Args[2], os.Args[3])
 		case "catalog-evidence-status":
 			err = reportCatalogEvidence(os.Args[2:], os.Stdout)
+		case "catalog-evidence-apply":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = applyCatalogEvidencePlan(os.Args[2], os.Stdin, os.Stdout)
 		case "catalog-evidence":
 			err = reviewBatchStationEvidence(os.Args[2:], os.Stdin, os.Stdout)
 		case "directory-coverage", "collection-export":
@@ -1366,6 +1405,11 @@ func main() {
 			} else {
 				err = listRecovery(os.Stdout)
 			}
+		case "recovery-rehearse":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = rehearseRecovery(os.Args[2], os.Stdout)
 		case "recovery-preview", "recovery-restore":
 			if len(os.Args) < 3 {
 				stationImportUsage()
@@ -1387,10 +1431,11 @@ func main() {
 			}
 			err = reviewDJNote(os.Args[2], os.Stdin, os.Stdout)
 		case "dj-note-candidates":
-			if len(os.Args) != 2 {
+			research := len(os.Args) == 3 && os.Args[2] == "--research"
+			if len(os.Args) != 2 && !research {
 				stationImportUsage()
 			}
-			err = reportDJNoteCandidates(os.Stdout)
+			err = reportDJNoteCandidates(os.Stdout, research)
 		case "station-provenance":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1545,6 +1590,7 @@ Setup and diagnostics
 
 Recovery and portability
   dj recovery-list
+  dj recovery-rehearse SNAPSHOT
   dj recovery-preview SNAPSHOT [FILE...]
   dj recovery-restore SNAPSHOT [FILE...]
   dj state-export FILE [--podcast-rules]
@@ -1564,7 +1610,9 @@ Radio and catalog
   dj audit-stations [STATION_ID]
   dj audit-stations --audio STATION_ID
   dj review-media-url URL [--trust-origin ORIGIN]
-  dj catalog-evidence STATION_ID...
+  dj catalog-evidence [--plan FILE] STATION_ID...
+  dj catalog-evidence-apply FILE
+  dj station-endpoint-risks
   dj catalog-evidence-status [STATION_ID...]
   dj directory-coverage FIELD QUERY
   dj catalog-export FILE
@@ -1577,7 +1625,7 @@ Programming and listening
   dj schedule-audit [--json]
   dj calendar-export FILE
   dj endpoint-trends STATION_ID
-  dj queue-snapshots [SNAPSHOT]
+  dj queue-snapshots [--diff] [SNAPSHOT]
   dj playback-incidents
   dj credential-sources
   dj station-recordings STATION_ID
@@ -1587,13 +1635,15 @@ Programming and listening
   dj podcast-episode-speed FEED_URL EPISODE_ID SPEED|reset
   dj podcast-feed-move OLD_FEED_URL NEW_FEED_URL
   dj set-rehearsal NAME
+  dj station-dry-run VIBE [EXCLUDED_STATION_ID...]
+  dj schedule-rehearsal
   dj library-reindex ROOT [--apply]
   dj remote-library-refresh jellyfin|navidrome [LIBRARY_ID] [--apply] [--skip-unchanged]
   dj offline-verify
   dj offline-jobs
   dj offline-resume JOB_ID
   dj offline-schedule FEED_URL EPISODE_ID RFC3339_TIME
-  dj offline-run [LIMIT]
+  dj offline-run [--preview] [LIMIT]
   dj offline-job-discard JOB_ID
   dj listening-time-export FILE [FILTER...]
   dj listening-context-export FILE [FILTER...]
@@ -1601,9 +1651,15 @@ Programming and listening
   dj radio-lyric-offset [STATION_ID MILLISECONDS|reset]
   dj lyric-shift [MUSICBRAINZ_RECORDING_ID MILLISECONDS|reset]
   dj lyric-retry ARTIST TITLE
+  dj lyric-record MUSICBRAINZ_RECORDING_ID LRCLIB_ID|reset
+  dj lyric-coverage [STATION_ID]
   dj radio-lyric-calibrate arm STATION_ID
   dj radio-lyric-calibrate mark CUE_MILLISECONDS
-  dj dj-note-candidates
+  dj radio-lyric-calibrate list STATION_ID
+  dj radio-lyric-calibrate compare STATION_ID FIRST SECOND
+  dj radio-lyric-calibrate preview|set STATION_ID ENDPOINT MILLISECONDS
+  dj radio-lyric-calibrate reset STATION_ID ENDPOINT
+  dj dj-note-candidates [--research]
   dj dj-note-review RECORDING_ID
 
 Podcasts
@@ -1611,6 +1667,8 @@ Podcasts
   dj transcript-list
   dj transcript-export EPISODE FILE
   dj transcript-refresh EPISODE
+  dj transcript-review EPISODE [--apply]
+  dj transcript-search [show:NAME] [speaker:NAME] PHRASE
   dj opml-import FILE
   dj opml-export FILE
 `)

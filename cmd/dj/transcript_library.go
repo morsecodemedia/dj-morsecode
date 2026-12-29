@@ -56,11 +56,8 @@ func (m model) updateTranscriptLibrary(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 					transcript := readOfflineEpisodeMetadata(item).Transcript
 					for i, cue := range transcript.Cues {
 						if matchesTranscriptQuery(query, item, cue.Text, cue.Speaker) {
-							end := cue.End
-							if end <= cue.Start && i+1 < len(transcript.Cues) {
-								end = transcript.Cues[i+1].Start
-							}
-							result.Hits = append(result.Hits, transcriptSearchHit{item, cue.Text, cue.Speaker, cue.Start, end, transcript.Timed})
+							end := transcript.CueEnd(i, 0)
+							result.Hits = append(result.Hits, transcriptSearchHit{item, cue.Text, cue.Speaker, cue.Start, end, transcript.Timed && !cue.Untimed})
 							if len(result.Hits) == 200 {
 								return result
 							}

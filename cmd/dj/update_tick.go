@@ -85,6 +85,7 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 	if snapshot.Duration > 0 {
 		m.Song.Duration = snapshot.Duration
 	}
+	m, snapshot = m.guardRadioMetadata(snapshot, now)
 	previous := m.PlaybackItem
 	m, resolved := m.resolvePlaybackTrack(snapshot)
 	if snapshot.IsRadio {

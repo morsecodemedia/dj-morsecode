@@ -51,6 +51,16 @@ func (m model) updateEnrichment(
 		msg.Match.Track,
 	)
 
+	if m.CurrentStationID != "" && m.LyricsState != lyricsUser && m.LyricsState != lyricsRejected &&
+		recordingLyricChoice(musicBrainzRecordingID(msg.Match.Track)) > 0 {
+		duration := m.LyricsLookupDuration
+		if duration <= 0 {
+			duration = msg.Match.Duration
+		}
+		m, cmd := m.startLyricsLookup(msg.Match.Track.Artist, msg.Match.Track.Title, duration)
+		return m, tea.Batch(contextCmd, cmd)
+	}
+
 	if msg.Match.Duration <= 0 || msg.Match.Duration == m.LyricsLookupDuration ||
 		(m.CurrentStationID != "" && m.PlaybackItem.Duration > 0) {
 

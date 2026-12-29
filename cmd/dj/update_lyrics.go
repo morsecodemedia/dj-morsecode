@@ -9,6 +9,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/lrclib"
 	"github.com/morsecodemedia/dj-morsecode/internal/lyrics"
+	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/music"
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
@@ -39,7 +40,11 @@ func (m model) startLyricsLookup(artist, title string, duration time.Duration) (
 		m.LyricsState = lyricsRejected
 		return m, nil
 	}
-	if song, ok := version.Load(); ok {
+	preferred := 0
+	if m.CurrentStationID != "" && m.EnrichmentStatus == metadata.MatchAccepted {
+		preferred = recordingLyricChoice(musicBrainzRecordingID(m.EnrichmentMatch.Track))
+	}
+	if song, ok := version.Load(); ok && preferred == 0 {
 		m.Song.Lyrics, m.Song.Timeline = song.Lyrics, song.Timeline
 		m.LyricsState = lyricsLocal
 		return m, nil
@@ -52,17 +57,19 @@ func (m model) startLyricsLookup(artist, title string, duration time.Duration) (
 		return m, func() tea.Msg {
 			_, key := lyricMissKeys(artist, title, album, duration)
 			message := lrclibSongMsg{TrackID: trackID, Request: request, Duration: duration}
-			if hasRecentLyricMiss(key, time.Now()) {
+			if preferred == 0 && hasRecentLyricMiss(key, time.Now()) {
 				message.MatchReason = "recent provider miss; lookup paused temporarily"
 				return message
 			}
 			ctx, stop := context.WithTimeout(ctx, 8*time.Second)
 			defer stop()
-			match, err := lrclib.NewClient().FindRadioLyrics(ctx, artist, title, album, duration)
+			match, err := lrclib.NewClient().FindPreferredRadioLyrics(ctx, artist, title, album, duration, preferred)
 			if err == nil && match.Missing && ctx.Err() == nil {
 				rememberLyricMiss(key, time.Now())
 			}
 			message.Content, message.Song, message.Provisional, message.Err = match.Content, lyrics.FromString(match.Content), !match.Timed, err
+			message.RadioResponse, message.RadioMissing = true, match.Missing
+			message.ReviewedChoice = preferred > 0 && match.RecordID == preferred
 			message.ProviderRecordID, message.MatchReason = match.RecordID, match.Reason
 			if err != nil {
 				message.MatchReason = "provider lookup failed"
@@ -86,6 +93,9 @@ func (m model) updateLyrics(
 		return m, nil
 	}
 	m.LyricProviderRecordID, m.LyricMatchReason = msg.ProviderRecordID, msg.MatchReason
+	if m.ObservationHistory != nil && !m.ObservationHistory.Paused {
+		_ = recordLyricCoverage(m.CurrentStationID, msg, time.Now())
+	}
 
 	if m.LyricsCancel != nil {
 		m.LyricsCancel()
@@ -111,7 +121,7 @@ func (m model) updateLyrics(
 		return m, nil
 	}
 	// Lyrics already returned by the provider are usable even if caching fails.
-	if !msg.Provisional {
+	if !msg.Provisional && !msg.ReviewedChoice {
 		m.lyricVersion().Store(msg.Content)
 	}
 	m.RadioLyricsProvisional = msg.Provisional

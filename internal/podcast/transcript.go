@@ -18,11 +18,28 @@ import (
 type Cue struct {
 	Start, End    time.Duration
 	Text, Speaker string
+	Untimed       bool `json:",omitempty"`
 }
 
 type Transcript struct {
 	Timed bool
 	Cues  []Cue
+}
+
+func (t Transcript) CueEnd(index int, fallback time.Duration) time.Duration {
+	cue := t.Cues[index]
+	if !t.Timed || cue.Untimed {
+		return 0
+	}
+	if cue.End > cue.Start {
+		return cue.End
+	}
+	for _, next := range t.Cues[index+1:] {
+		if !next.Untimed && next.Start > cue.Start {
+			return next.Start
+		}
+	}
+	return fallback
 }
 
 func transcriptMediaType(kind string) string {
@@ -201,7 +218,7 @@ func parseTranscript(data, kind string) (Transcript, error) {
 			}
 		}
 	}
-	if result.Timed {
+	if result.Timed && !slices.ContainsFunc(result.Cues, func(c Cue) bool { return c.Untimed }) {
 		slices.SortStableFunc(result.Cues, func(a, b Cue) int {
 			if a.Start < b.Start {
 				return -1

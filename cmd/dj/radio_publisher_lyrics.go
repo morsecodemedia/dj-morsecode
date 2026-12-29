@@ -85,7 +85,9 @@ func (m model) lookupRadioPublisherLyrics() (model, tea.Cmd) {
 		return m, nil
 	}
 	address, scope, read := kexpRecentPlays, "kexp-playlist", readPublisherRadioPlay
-	if isRadioParadiseMainEndpoint(m.StationEndpoint) {
+	if custom := configuredAzuraPublisher(station.ID); custom != "" {
+		address, scope, read = custom, "azuracast-radio-lyrics", readAzuraPublisherPlay
+	} else if isRadioParadiseMainEndpoint(m.StationEndpoint) {
 		address, scope, read = radioParadiseNowPlaying, "radioparadise-now-playing", readRadioParadisePlay
 	} else if soma := somaPlaylistURL(m.StationEndpoint); soma != "" {
 		address, scope, read = soma, "somafm-playlist", readSomaRadioPlay

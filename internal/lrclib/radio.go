@@ -29,18 +29,37 @@ func radioIdentity(value string) string {
 // FindRadioLyrics first uses publisher album evidence to constrain the result set.
 // It retries with normalized typography and a broader search only on a clean miss.
 func (c *Client) FindRadioLyrics(ctx context.Context, artist, title, album string, duration time.Duration) (RadioMatch, error) {
+	return c.FindPreferredRadioLyrics(ctx, artist, title, album, duration, 0)
+}
+
+func (c *Client) FindPreferredRadioLyrics(ctx context.Context, artist, title, album string, duration time.Duration, preferred int) (RadioMatch, error) {
 	artist, title, album = broadcastPunctuation.Replace(artist), broadcastPunctuation.Replace(title), broadcastPunctuation.Replace(album)
 	results, err := c.search(ctx, artist, title, album)
 	if err != nil {
 		return RadioMatch{}, err
 	}
-	match := MatchRadioLyrics(results, artist, title, album, duration)
+	matchPreferred := func(results []Result) RadioMatch {
+		if preferred > 0 {
+			for _, result := range results {
+				if result.ID == preferred {
+					if choice := MatchRadioLyrics([]Result{result}, artist, title, album, duration); choice.Content != "" {
+						choice.RecordID = result.ID
+						choice.Reason = "reviewed LRCLIB record matched"
+						return choice
+					}
+					break
+				}
+			}
+		}
+		return MatchRadioLyrics(results, artist, title, album, duration)
+	}
+	match := matchPreferred(results)
 	if album != "" && match.Content == "" {
 		results, err = c.search(ctx, artist, title, "")
 		if err != nil {
 			return RadioMatch{}, err
 		}
-		match = MatchRadioLyrics(results, artist, title, album, duration)
+		match = matchPreferred(results)
 	}
 	return match, nil
 }

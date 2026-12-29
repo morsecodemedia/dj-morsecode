@@ -57,6 +57,13 @@ Manual and platform work remains open:
 - Added schedule and listening-time CLI reports. Auto-start slots are shared across terminals to prevent duplicate scheduled playback.
 - Radio lyric calibration reloads during playback. The clock can bridge a brief missed sample when the next player position is continuous.
 
+### Radio evidence and offline operations
+
+- Added deterministic radio lyric replay metrics, endpoint calibration comparison and reset, reviewed LRCLIB records, transient metadata rewind protection, opt-in AzuraCast publisher timing, and aggregate lyric coverage.
+- Added baseline-checked catalog evidence plans, station endpoint risk and selection dry-run reports, WFMU schedules, and seven-day DJ Set rehearsal.
+- Added a DJ Note research shortlist and the three-recording Inside the Arrangement edition.
+- Added mixed HTML transcript timing, offline phrase and field search, transcript refresh and bookmark retime review, offline job preview and retry classification, queue snapshot differences, and isolated recovery rehearsal.
+
 ## Current Foundation
 
 DJ MorseCode currently provides:

@@ -25,7 +25,7 @@ var recoveryFiles = []string{
 	"listening-profiles.json", "history-retention.json", "followed-radio-shows.json",
 	"podcasts.json", "smart-queues.json", "local-relinks.json", "external-catalogs.json",
 	"dj-schedule.json", "show-reminders.json", "podcast-cleanup.json", "spoken-preferences.json",
-	"remote-libraries.json", "audiobook-parts.json", radioLyricOffsetsFile, radioEndpointOffsetsFile, recordingLyricOffsetsFile, "station-endpoint-recovery.json", "station-rotation-constraints.json", "schedule-exceptions.json",
+	"remote-libraries.json", "audiobook-parts.json", radioLyricOffsetsFile, radioEndpointOffsetsFile, recordingLyricOffsetsFile, recordingLyricChoicesFile, radioPublisherSourcesFile, "station-endpoint-recovery.json", "station-rotation-constraints.json", "schedule-exceptions.json",
 }
 
 type recoverySnapshot struct {
@@ -325,4 +325,54 @@ func validateRecoveryFile(name string, data []byte, snapshot map[string][]byte, 
 		}
 	}
 	return nil
+}
+
+func rehearseRecovery(name string, out io.Writer) error {
+	dir, err := appConfigPath("recovery")
+	if err != nil {
+		return err
+	}
+	names, err := recoveryNames(dir)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(names, name) {
+		return errors.New("choose a snapshot from dj recovery-list")
+	}
+	snapshot, err := readRecovery(filepath.Join(dir, name))
+	if err != nil {
+		return err
+	}
+	return rehearseRecoverySnapshot(snapshot, out)
+}
+
+func rehearseRecoverySnapshot(snapshot recoverySnapshot, out io.Writer) error {
+	root, err := os.MkdirTemp("", "dj-recovery-rehearsal-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(root)
+	names := slices.Sorted(maps.Keys(snapshot.Files))
+	for _, name := range names {
+		if !slices.Contains(recoveryFiles, name) || !json.Valid(snapshot.Files[name]) {
+			return fmt.Errorf("invalid recovery file %q", name)
+		}
+		if err := validateRecoveryFile(name, snapshot.Files[name], snapshot.Files, nil, out); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	if err := applyRecoveryFiles(root, names, nil, snapshot.Files, restoreRecoveryBytes); err != nil {
+		return err
+	}
+	rehearsed, err := collectRecovery(root)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if !bytes.Equal(rehearsed[name], snapshot.Files[name]) {
+			return fmt.Errorf("rehearsed file %q differs", name)
+		}
+	}
+	_, err = fmt.Fprintf(out, "Recovery rehearsal verified %d files in an isolated temporary directory.\n", len(names))
+	return err
 }

@@ -35,7 +35,7 @@ func downloadPodcastFile(ctx context.Context, item source.MediaItem, path string
 	resume, _ := readOptionalJSON[downloadResume](marker)
 	if info, err := os.Lstat(partial); err == nil {
 		if !info.Mode().IsRegular() {
-			return errors.New("invalid podcast partial file")
+			return offlineReviewError("invalid podcast partial file")
 		}
 		partialSize = info.Size()
 		if resume.URL == address.String() && strongDownloadETag(resume.ETag) {
@@ -65,7 +65,7 @@ func downloadPodcastFile(ctx context.Context, item source.MediaItem, path string
 		total = resumedDownloadSize(res, offset, resume.ETag)
 		if total < 0 {
 			offset = 0
-			if res.StatusCode != http.StatusOK {
+			if res.StatusCode == http.StatusPartialContent || res.StatusCode == http.StatusRequestedRangeNotSatisfiable {
 				res.Body.Close()
 				res, err = request(0)
 				if err != nil {
@@ -77,13 +77,13 @@ func downloadPodcastFile(ctx context.Context, item source.MediaItem, path string
 	}
 	defer res.Body.Close()
 	if (offset == 0 && res.StatusCode != http.StatusOK) || (offset > 0 && res.StatusCode != http.StatusPartialContent) {
-		return fmt.Errorf("publisher returned HTTP %d", res.StatusCode)
+		return offlinePublisherError{res.StatusCode, res.Header.Get("Retry-After")}
 	}
 	if encoding := strings.TrimSpace(res.Header.Get("Content-Encoding")); encoding != "" && !strings.EqualFold(encoding, "identity") {
-		return errors.New("publisher returned encoded audio bytes; a byte-exact offline copy is unavailable")
+		return offlineReviewError("publisher returned encoded audio bytes; a byte-exact offline copy is unavailable")
 	}
 	if !remote.IsMediaEnclosureType(res.Header.Get("Content-Type"), false) {
-		return errors.New("publisher returned a non-audio response")
+		return offlineReviewError("publisher returned a non-audio response")
 	}
 	usage, err := offlineDiskUsage(filepath.Dir(path))
 	if err != nil {
@@ -91,7 +91,7 @@ func downloadPodcastFile(ctx context.Context, item source.MediaItem, path string
 	}
 	limit := min(int64(episodeDownloadLimit), podcastBudget()-usage+partialSize)
 	if offset >= limit || total > limit {
-		return errors.New("episode exceeds the available offline storage")
+		return offlineReviewError("episode exceeds the available offline storage")
 	}
 	flags := os.O_WRONLY | os.O_CREATE | os.O_APPEND
 	if offset == 0 {

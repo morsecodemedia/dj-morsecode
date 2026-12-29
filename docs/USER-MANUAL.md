@@ -504,3 +504,58 @@ SomaFM playlist timing is available for supported direct channel endpoints. For 
 The **More from the Recording** edition includes companion facts for Semisonic, The Dream Academy, Peggy Lee, Fleetwood Mac, and R.E.M. Each fact keeps its source in the detail view.
 
 Publisher HTML can provide cue starts through duration values on `time` elements, and explicit starts, ends, and speaker labels through cue attributes. [HTML time element](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-time-element)
+
+## Radio lyric evidence and calibration
+
+```sh
+dj radio-lyric-calibrate list STATION_ID
+dj radio-lyric-calibrate compare STATION_ID 1 2
+dj radio-lyric-calibrate preview STATION_ID 2 -1500
+dj radio-lyric-calibrate set STATION_ID 2 -1500
+dj radio-lyric-calibrate reset STATION_ID 2
+dj lyric-record MUSICBRAINZ_RECORDING_ID LRCLIB_ID
+dj lyric-record MUSICBRAINZ_RECORDING_ID reset
+dj lyric-coverage STATION_ID
+```
+
+The endpoint list numbers the primary and backups in catalog order. Compare previews how the effective correction changes when playback moves between two endpoints. Set and reset require confirmation. Reset restores the station-level correction for that endpoint. Endpoint output shows hostnames and omits full stream addresses.
+
+Use an LRCLIB result ID with a confirmed MusicBrainz recording ID to review a preferred record. Its artist, title, album, and duration still have to pass the available broadcast checks. The radio lookup uses normal matching when it cannot use the reviewed result. Your own LRC files keep precedence.
+
+For a station that publishes AzuraCast metadata, add a private `radio-publisher-sources.json` beside `radio-lyric-offsets.json`. Map the catalog station ID to the station’s public HTTPS now-playing endpoint, for example `{"station-id":"https://radio.example.org/api/nowplaying/main"}`. Verify that the metadata corresponds to the stream you listen to. DJ MorseCode checks the publisher station, title, and freshness before using the match. Enable station or endpoint calibration to use its airtime for approximate lyric timing. [AzuraCast now-playing metadata](https://azuracast.com/docs/developers/now-playing-data/)
+
+Lyric coverage counts timed, plain-text, ambiguous, and missing provider lookup results by station for the last 30 UTC days. It stores daily counts and station IDs. Pausing listening history also pauses collection of new lyric coverage counts.
+
+## Review stations, schedules, and DJ Notes
+
+```sh
+dj catalog-evidence --plan evidence.json STATION_ID
+dj catalog-evidence-apply evidence.json
+dj station-endpoint-risks
+dj station-dry-run mellow
+dj schedule-rehearsal
+dj dj-note-candidates --research
+```
+
+A catalog evidence plan is a new private file and can contain station stream URLs. Applying it previews the proposed changes and requires approval against the same catalog baseline. Endpoint risks shows single endpoints, shared hosts, and backups on the primary host. The dry run shows eligible weights, exclusions, and one sample draw. It leaves listening history untouched.
+
+WFMU listings are read in Eastern time, including overnight shows. The seven-day DJ Set rehearsal checks overlapping auto-starts, queue and collection dependencies, and followed-show fallbacks using available cached schedules. [WFMU schedule](https://www.wfmu.org/schedule)
+
+The DJ Notes research view ranks repeated, confirmed recordings by plays relative to their existing cited facts. It also flags duplicate facts and incomplete citation records. **Inside the Arrangement** groups sourced facts for three album recordings, with the same facts eligible for playback pop-ups.
+
+## Review offline and recovery operations
+
+```sh
+dj transcript-search 'show:My Show' 'speaker:Guest Name' 'search phrase'
+dj transcript-review EPISODE_ID
+dj transcript-review EPISODE_ID --apply
+dj offline-run --preview 3
+dj queue-snapshots --diff SNAPSHOT
+dj recovery-rehearse SNAPSHOT
+```
+
+Transcript search reads downloaded metadata. Untimed paragraphs still appear in text and JSON and in searches. Seeking, saving timed excerpts, and WebVTT export use timestamped cues. Transcript review fetches publisher transcript metadata and shows added, removed, and shifted cues. Applying the refresh requires confirmation. You can then approve each proposed retime for an identifiable cue bookmark. Removed or ambiguous cues remain available for manual review.
+
+Offline preview shows due jobs, wait times, and jobs that need review. Scheduled downloads use increasing delays for transient failures and honor publisher retry guidance for HTTP 429 and 503 up to 24 hours. Persistent failures and terminal responses require review. Use `offline-resume` for an explicit retry.
+
+A named queue diff shows added, removed, and reordered entries, including repeated copies. The normal restore prompt shows the same diff. A recovery rehearsal restores snapshot files into a temporary directory and verifies the result. It can report unavailable local library references before you attempt a real restore.

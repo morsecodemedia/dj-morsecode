@@ -247,7 +247,32 @@ func (c *Catalog) replaceStationStream(id, address string, promote bool) error {
 }
 
 // EditStation preserves the station ID and only patches fields changed in review.
+type StationEdit struct{ Before, After Station }
+
 func (c *Catalog) EditStation(before, after Station) error {
+	return c.EditStations([]StationEdit{{Before: before, After: after}})
+}
+
+// EditStations validates every proposed edit before replacing the catalog.
+func (c *Catalog) EditStations(edits []StationEdit) error {
+	draft := *c
+	draft.stations = slices.Clone(c.stations)
+	for _, edit := range edits {
+		if err := draft.draftStationEdit(edit.Before, edit.After); err != nil {
+			return err
+		}
+	}
+	if reflect.DeepEqual(c.overrides, draft.overrides) {
+		return nil
+	}
+	if err := c.saveRecords(draft.overrides); err != nil {
+		return err
+	}
+	c.stations = draft.stations
+	return nil
+}
+
+func (c *Catalog) draftStationEdit(before, after Station) error {
 	index := slices.IndexFunc(c.stations, func(station Station) bool { return station.ID == before.ID })
 	if index < 0 || before.ID != after.ID || !reflect.DeepEqual(c.stations[index], before) {
 		return errors.New("station changed during review; reopen the editor")
@@ -294,7 +319,7 @@ func (c *Catalog) EditStation(before, after Station) error {
 	if err := json.Unmarshal(patch, &updated); err != nil {
 		return err
 	}
-	if err := c.patchStationRecord(before.ID, fields); err != nil {
+	if err := c.buildStationPatch(before.ID, fields); err != nil {
 		return err
 	}
 	c.stations[index] = updated
@@ -302,6 +327,14 @@ func (c *Catalog) EditStation(before, after Station) error {
 }
 
 func (c *Catalog) patchStationRecord(id string, updates map[string]any) error {
+	draft := *c
+	if err := draft.buildStationPatch(id, updates); err != nil {
+		return err
+	}
+	return c.saveRecords(draft.overrides)
+}
+
+func (c *Catalog) buildStationPatch(id string, updates map[string]any) error {
 	records := slices.Clone(c.overrides)
 	fields := make(map[string]json.RawMessage)
 	recordIndex := len(records)
@@ -333,7 +366,8 @@ func (c *Catalog) patchStationRecord(id string, updates map[string]any) error {
 	} else {
 		records[recordIndex] = data
 	}
-	return c.saveRecords(records)
+	c.overrides = records
+	return nil
 }
 
 // RefreshFeed replaces only catalog stations associated with the reviewed feed.

@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
 	"html"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -107,14 +109,8 @@ func writeTranscriptExport(out io.Writer, extension string, transcript podcast.T
 		}
 		skipped := 0
 		for i, cue := range transcript.Cues {
-			end := cue.End
-			if end <= cue.Start {
-				end = duration
-				if i+1 < len(transcript.Cues) {
-					end = transcript.Cues[i+1].Start
-				}
-			}
-			if cue.Start < 0 || end.Milliseconds() <= cue.Start.Milliseconds() {
+			end := transcript.CueEnd(i, duration)
+			if cue.Untimed || cue.Start < 0 || end.Milliseconds() <= cue.Start.Milliseconds() {
 				skipped++
 				continue
 			}
@@ -140,6 +136,10 @@ func vttTimestamp(at time.Duration) string {
 }
 
 func refreshOfflineTranscript(selector string, out io.Writer) error {
+	return reviewOfflineTranscript(selector, nil, out, false)
+}
+
+func reviewOfflineTranscript(selector string, in io.Reader, out io.Writer, review bool) error {
 	item, err := findTranscriptEpisode(selector)
 	if err != nil {
 		return err
@@ -155,23 +155,177 @@ func refreshOfflineTranscript(selector string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("refresh publisher transcript: %s", safeDiagnostic(err.Error()))
 	}
+	var confirm func() (bool, error)
+	if in != nil {
+		scanner := bufio.NewScanner(in)
+		confirm = func() (bool, error) {
+			fmt.Fprintln(out, "Type yes to apply or press Enter to skip.")
+			if !scanner.Scan() {
+				return false, scanner.Err()
+			}
+			return strings.EqualFold(strings.TrimSpace(scanner.Text()), "yes"), nil
+		}
+	}
 	changes := savedTranscriptCueChanges(item, prior.Transcript, transcript)
+	if review {
+		reportTranscriptComparison(out, prior.Transcript, transcript)
+		for _, change := range changes {
+			if change.Removed {
+				fmt.Fprintf(out, "%q at %s · cue removed or ambiguous\n", ui.PlainLine(change.Name), change.Old)
+				continue
+			}
+			fmt.Fprintf(out, "%q · matching cue moved to %s\n", ui.PlainLine(change.Name), change.New)
+		}
+		if in == nil {
+			return nil
+		}
+		fmt.Fprintln(out, "Apply the refreshed transcript?")
+		ok, err := confirm()
+		if err != nil || !ok {
+			return err
+		}
+	}
 	if err := storeRefreshedTranscript(item, path, prior, transcript, version); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "Refreshed %d publisher cues for %s.\n", len(transcript.Cues), ui.PlainLine(item.Title))
-	if err == nil && len(changes) > 0 {
-		_, err = fmt.Fprintln(out, "Saved transcript cue bookmarks need review; bookmark times were left unchanged.")
-		for _, change := range changes {
+	fmt.Fprintf(out, "Refreshed %d publisher cues for %s.\n", len(transcript.Cues), ui.PlainLine(item.Title))
+	for _, change := range changes {
+		if !review {
+			fmt.Fprintf(out, "%q at %s needs review.\n", ui.PlainLine(change.Name), change.Old)
+			continue
+		}
+		if !change.Removed && change.Retime {
+			fmt.Fprintf(out, "Retime %q from %s to %s?\n", ui.PlainLine(change.Name), change.Old, change.New)
+			ok, err := confirm()
 			if err != nil {
-				break
+				return err
 			}
-			if change.Removed {
-				_, err = fmt.Fprintf(out, "Removed cue: %s at %s.\n", change.Name, change.Old)
-			} else {
-				_, err = fmt.Fprintf(out, "Moved cue: %s from %s to %s.\n", change.Name, change.Old, change.New)
+			if ok {
+				if err := retimeTranscriptBookmark(item, change); err != nil {
+					return err
+				}
 			}
 		}
 	}
+	return nil
+}
+
+func reportTranscriptComparison(out io.Writer, before, after podcast.Transcript) {
+	type cueTimes struct {
+		at    time.Duration
+		timed bool
+	}
+	index := func(t podcast.Transcript) map[string][]cueTimes {
+		result := make(map[string][]cueTimes)
+		for _, cue := range t.Cues {
+			key := transcriptCueIdentity(cue)
+			result[key] = append(result[key], cueTimes{cue.Start, t.Timed && !cue.Untimed})
+		}
+		return result
+	}
+	old, next := index(before), index(after)
+	added, removed, shifted := 0, 0, 0
+	for k, values := range old {
+		matches := next[k]
+		removed += max(0, len(values)-len(matches))
+		if len(values) == 1 && len(matches) == 1 && values[0] != matches[0] {
+			shifted++
+		}
+	}
+	for k, values := range next {
+		added += max(0, len(values)-len(old[k]))
+	}
+	fmt.Fprintf(out, "Publisher cues · %d added · %d removed · %d changed timing\n", added, removed, shifted)
+}
+
+func retimeTranscriptBookmark(item source.MediaItem, change transcriptCueChange) error {
+	dir, err := mediaBookmarksDir(item)
+	if err != nil {
+		return err
+	}
+	file := filepath.Join(dir, change.Bookmark.File)
+	return withStateLock(file, func() error {
+		bookmarks, err := readMediaBookmarks(dir)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(bookmarks, func(mark mediaBookmark) bool { return mark.File == change.Bookmark.File })
+		if i < 0 {
+			return errStateChanged
+		}
+		mark := bookmarks[i]
+		if mark.Name != change.Bookmark.Name || mark.Position != change.Bookmark.Position || mark.End != change.Bookmark.End || progressKey(mark.Item) != progressKey(change.Bookmark.Item) {
+			return errStateChanged
+		}
+		if mark.End > 0 {
+			mark.End += change.New - mark.Position
+			if item.Duration > 0 && mark.End > item.Duration {
+				return fmt.Errorf("retimed range falls beyond episode duration")
+			}
+		}
+		mark.Position = change.New
+		return saveStateJSON(file, mark)
+	})
+}
+
+func searchOfflineTranscripts(args []string, out io.Writer) error {
+	if len(args) == 0 {
+		return fmt.Errorf("use dj transcript-search [show:NAME] [speaker:NAME] PHRASE")
+	}
+	items, err := downloadedEpisodes()
+	if err != nil {
+		return err
+	}
+	count := 0
+	for _, item := range items {
+		t := readOfflineEpisodeMetadata(item).Transcript
+		for _, cue := range t.Cues {
+			if !matchesOfflineTranscriptTerms(args, item, cue) {
+				continue
+			}
+			at := "untimed"
+			if t.Timed && !cue.Untimed {
+				at = cue.Start.String()
+			}
+			body := []rune(ui.PlainLine(cue.Text))
+			if len(body) > 200 {
+				body = append(body[:200], '…')
+			}
+			if _, err := fmt.Fprintf(out, "%s · %s — %s · %s · %s\n  %s\n", mediaBookmarkItemKey(item), ui.PlainLine(item.Artist), ui.PlainLine(item.Title), at, ui.PlainLine(cue.Speaker), string(body)); err != nil {
+				return err
+			}
+			count++
+			if count == 50 {
+				_, err = fmt.Fprintln(out, "Showing the first 50 matches.")
+				return err
+			}
+		}
+	}
+	if count == 0 {
+		_, err = fmt.Fprintln(out, "No matches in downloaded transcripts.")
+	}
 	return err
+}
+
+func matchesOfflineTranscriptTerms(args []string, item source.MediaItem, cue podcast.Cue) bool {
+	var phrase []string
+	for _, arg := range args {
+		field, value, found := strings.Cut(arg, ":")
+		if found {
+			switch strings.ToLower(field) {
+			case "show":
+				if strings.TrimSpace(value) == "" || !matchesDiscovery(value, item.Album, item.Artist) {
+					return false
+				}
+				continue
+			case "speaker":
+				if strings.TrimSpace(value) == "" || !matchesDiscovery(value, cue.Speaker) {
+					return false
+				}
+				continue
+			}
+		}
+		phrase = append(phrase, arg)
+	}
+	return len(phrase) == 0 || strings.Contains(strings.ToLower(strings.Join(strings.Fields(cue.Text), " ")), strings.ToLower(strings.Join(strings.Fields(strings.Join(phrase, " ")), " ")))
 }

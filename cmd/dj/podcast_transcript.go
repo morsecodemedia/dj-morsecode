@@ -139,7 +139,11 @@ func (m model) transcriptLayout() ([]string, int, []int, []int, []int) {
 	active := -1
 	cues := view.cues()
 	if view.Data.Timed {
-		active = sort.Search(len(cues), func(i int) bool { return cues[i].Start > m.LastPlayback.Position }) - 1
+		for i, cue := range cues {
+			if !cue.Untimed && cue.Start <= m.LastPlayback.Position && (active < 0 || cue.Start >= cues[active].Start) {
+				active = i
+			}
+		}
 	}
 	width := m.Width
 	if width <= 0 {
@@ -161,7 +165,7 @@ func (m model) transcriptLayout() ([]string, int, []int, []int, []int) {
 			matchRows = append(matchRows, len(rows))
 			matchCues = append(matchCues, i)
 		}
-		if view.Data.Timed {
+		if view.Data.Timed && !cue.Untimed {
 			label = cue.Start.Truncate(time.Second).String() + "  " + label
 		}
 		if i == active {
@@ -215,13 +219,16 @@ func (m model) updateTranscriptKey(msg tea.KeyMsg) model {
 			return m
 		}
 		if key == "enter" {
-			if view.Data.Timed {
-				if err := m.seekToMediaPosition(view.cues()[cues[view.Match]].Start); err != nil {
+			selected := view.cues()[cues[view.Match]]
+			if view.Data.Timed && !selected.Untimed {
+				if err := m.seekToMediaPosition(selected.Start); err != nil {
 					view.Status = err.Error()
 				} else {
 					view.Status = ""
 					view.Follow = true
 				}
+			} else {
+				view.Status = "This paragraph has no playback timestamp."
 			}
 		} else {
 			step := 1
@@ -334,6 +341,10 @@ func (m model) bookmarkTranscriptCue() model {
 		index = max(0, sort.Search(len(rows), func(i int) bool { return rows[i] > view.Offset })-1)
 	}
 	cue := cues[index]
+	if cue.Untimed {
+		m.Transcript.Status = "This paragraph has no playback timestamp."
+		return m
+	}
 	m = m.openMediaBookmarks(m.SourceMedia)
 	if m.MediaBookmarks.Dir != "" {
 		label := []rune(cleanStationName(cue.Text))

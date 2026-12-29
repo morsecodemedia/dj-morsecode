@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +22,7 @@ type offlineJob struct {
 	Item      source.MediaItem `json:"item"`
 	Requested time.Time        `json:"requested"`
 	RunAfter  time.Time        `json:"run_after,omitzero"`
+	Review    string           `json:"review,omitempty"`
 	Attempts  int              `json:"attempts,omitempty"`
 }
 
@@ -78,14 +80,7 @@ func listOfflineJobs(out io.Writer) error {
 		return err
 	}
 	for _, entry := range entries {
-		job := entry.Job
-		state := "pending or interrupted"
-		if _, size := localPodcastEpisode(job.Item); size > 0 {
-			state = "download available"
-		} else if !job.RunAfter.IsZero() {
-			state = fmt.Sprintf("scheduled for %s · %d failed attempts", job.RunAfter.Local().Format(time.RFC3339), job.Attempts)
-		}
-		fmt.Fprintf(out, "%s · %q · %s\n", entry.ID, job.Item.Title, state)
+		fmt.Fprintf(out, "%s · %q · %s\n", entry.ID, entry.Job.Item.Title, offlineJobStatus(entry.Job, time.Now()))
 	}
 	return nil
 }
@@ -125,7 +120,7 @@ func runOfflineJob(ctx context.Context, id string, dueOnly bool, now func() time
 		if err != nil {
 			return err
 		}
-		if dueOnly && (job.RunAfter.IsZero() || job.RunAfter.After(now())) {
+		if dueOnly && !offlineJobDue(job, now()) {
 			return nil
 		}
 		if err := ctx.Err(); err != nil {
@@ -140,9 +135,7 @@ func runOfflineJob(ctx context.Context, id string, dueOnly bool, now func() time
 		if _, size := localPodcastEpisode(item); size == 0 {
 			if err := downloadPodcastFile(ctx, item, path, nil); err != nil {
 				if !job.RunAfter.IsZero() && ctx.Err() != context.Canceled {
-					job.Attempts = min(max(0, job.Attempts)+1, 10)
-					delay := min(6*time.Hour, 5*time.Minute*time.Duration(1<<(job.Attempts-1)))
-					job.RunAfter = now().Add(delay).UTC()
+					deferOfflineRetry(&job, err, now())
 					err = errors.Join(err, saveStateJSON(path+offlineJobSuffix, job))
 				}
 				return err
@@ -192,7 +185,7 @@ func scheduleOfflineEpisode(feedURL, id, when string, out io.Writer) error {
 		if job.Requested.IsZero() {
 			job.Requested = time.Now().UTC()
 		}
-		job.Item, job.RunAfter, job.Attempts = item, at.UTC(), 0
+		job.Item, job.RunAfter, job.Attempts, job.Review = item, at.UTC(), 0, ""
 		if err := saveStateJSON(path+offlineJobSuffix, job); err != nil {
 			return err
 		}
@@ -203,8 +196,12 @@ func scheduleOfflineEpisode(feedURL, id, when string, out io.Writer) error {
 
 func runScheduledOfflineJobs(args []string, out io.Writer) error {
 	limit := 3
+	preview := len(args) > 0 && args[0] == "--preview"
+	if preview {
+		args = args[1:]
+	}
 	if len(args) > 1 {
-		return fmt.Errorf("use dj offline-run [LIMIT]")
+		return fmt.Errorf("use dj offline-run [--preview] [LIMIT]")
 	}
 	if len(args) == 1 {
 		var err error
@@ -218,10 +215,11 @@ func runScheduledOfflineJobs(args []string, out io.Writer) error {
 		return err
 	}
 	now := time.Now()
-	entries = slices.DeleteFunc(entries, func(entry offlineJobEntry) bool {
-		return entry.Job.RunAfter.IsZero() || entry.Job.RunAfter.After(now)
-	})
 	slices.SortStableFunc(entries, func(a, b offlineJobEntry) int { return a.Job.RunAfter.Compare(b.Job.RunAfter) })
+	if preview {
+		return previewOfflineJobs(out, entries, now, limit)
+	}
+	entries = slices.DeleteFunc(entries, func(entry offlineJobEntry) bool { return !offlineJobDue(entry.Job, now) })
 	if len(entries) == 0 {
 		_, err = fmt.Fprintln(out, "No scheduled downloads are due.")
 		return err
@@ -266,7 +264,7 @@ func discardOfflineJob(id string, in io.Reader, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if !current.Requested.Equal(job.Requested) || !current.RunAfter.Equal(job.RunAfter) || current.Attempts != job.Attempts || progressKey(current.Item) != progressKey(job.Item) {
+		if !current.Requested.Equal(job.Requested) || !current.RunAfter.Equal(job.RunAfter) || current.Attempts != job.Attempts || current.Review != job.Review || progressKey(current.Item) != progressKey(job.Item) {
 			return errStateChanged
 		}
 		return withFileLock(filepath.Join(filepath.Dir(path), ".budget-lock"), func() error {
@@ -278,4 +276,90 @@ func discardOfflineJob(id string, in io.Reader, out io.Writer) error {
 			return nil
 		})
 	})
+}
+
+func offlineJobDue(job offlineJob, now time.Time) bool {
+	return job.Review == "" && !job.RunAfter.IsZero() && !job.RunAfter.After(now)
+}
+
+func offlineJobStatus(job offlineJob, now time.Time) string {
+	if _, size := localPodcastEpisode(job.Item); size > 0 {
+		return "download available"
+	}
+	if job.Review != "" {
+		return "review required · " + safeDiagnostic(job.Review)
+	}
+	if job.RunAfter.IsZero() {
+		return "manual or interrupted"
+	}
+	if offlineJobDue(job, now) {
+		return fmt.Sprintf("due · %d failed attempts", job.Attempts)
+	}
+	return fmt.Sprintf("scheduled for %s · %d failed attempts", job.RunAfter.Local().Format(time.RFC3339), job.Attempts)
+}
+
+func previewOfflineJobs(out io.Writer, entries []offlineJobEntry, now time.Time, limit int) error {
+	count := 0
+	for _, entry := range entries {
+		state := offlineJobStatus(entry.Job, now)
+		if offlineJobDue(entry.Job, now) {
+			count++
+			if count <= limit {
+				state = "next run · " + state
+			} else {
+				state = "after run limit · " + state
+			}
+		}
+		if _, err := fmt.Fprintf(out, "%s · %q · %s\n", entry.ID, entry.Job.Item.Title, state); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintf(out, "%d due · up to %d attempt(s)\n", count, limit)
+	return err
+}
+
+type offlinePublisherError struct {
+	status     int
+	retryAfter string
+}
+
+func (e offlinePublisherError) Error() string {
+	return fmt.Sprintf("publisher returned HTTP %d", e.status)
+}
+
+type offlineReviewError string
+
+func (e offlineReviewError) Error() string { return string(e) }
+
+func deferOfflineRetry(job *offlineJob, failure error, now time.Time) {
+	job.Attempts = min(max(0, job.Attempts)+1, 10)
+	var publisher offlinePublisherError
+	var review offlineReviewError
+	switch {
+	case errors.As(failure, &review):
+		job.Review = review.Error()
+	case errors.As(failure, &publisher) && publisher.status >= 400 && publisher.status < 500 &&
+		publisher.status != http.StatusRequestTimeout && publisher.status != http.StatusTooManyRequests:
+		job.Review = publisher.Error()
+	case job.Attempts >= 8:
+		job.Review = "retry limit reached"
+	default:
+		delay := min(6*time.Hour, 5*time.Minute*time.Duration(1<<(job.Attempts-1)))
+		if publisher.status == http.StatusTooManyRequests || publisher.status == http.StatusServiceUnavailable {
+			delay = max(delay, offlineRetryAfter(publisher.retryAfter, now))
+		}
+		job.RunAfter = now.Add(delay).UTC()
+		job.Review = ""
+	}
+}
+
+func offlineRetryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
+		return time.Duration(min(max(0, seconds), 86400)) * time.Second
+	}
+	if at, err := http.ParseTime(value); err == nil {
+		return min(24*time.Hour, max(0, at.Sub(now)))
+	}
+	return 0
 }

@@ -8,12 +8,12 @@ import (
 )
 
 type radioLyricClock struct {
-	track, endpoint, anchorSource                  string
-	lostAnchor, recoveryAttempted                  bool
-	root, entry                                    int64
-	sample, calibrationChecked                     time.Time
-	position, elapsed, correction                  time.Duration
-	playing, anchored, calibrated, publisherAnchor bool
+	track, endpoint, anchorSource, calibrationSource string
+	lostAnchor, recoveryAttempted                    bool
+	root, entry                                      int64
+	sample, calibrationChecked                       time.Time
+	position, elapsed, correction                    time.Duration
+	playing, anchored, calibrated, publisherAnchor   bool
 }
 
 func radioLyricCorrection(station string) (time.Duration, bool) {
@@ -43,6 +43,10 @@ func (c *radioLyricClock) refreshCalibration(station string, now time.Time) {
 	if err != nil {
 		return
 	}
+	source := "uncalibrated"
+	if calibrated {
+		source = "station fallback"
+	}
 	if c.endpoint != "" {
 		if path, err := appConfigPath(radioEndpointOffsetsFile); err == nil {
 			endpoints, err := readOptionalJSON[map[string]int64](path)
@@ -50,6 +54,7 @@ func (c *radioLyricClock) refreshCalibration(station string, now time.Time) {
 				return
 			}
 			if ms, ok := endpoints[c.endpoint]; ok {
+				source = "endpoint override"
 				offset, calibrated = time.Duration(min(maxRadioLyricOffsetMS, max(-maxRadioLyricOffsetMS, ms)))*time.Millisecond, true
 			}
 		}
@@ -57,7 +62,7 @@ func (c *radioLyricClock) refreshCalibration(station string, now time.Time) {
 	if c.publisherAnchor && !calibrated {
 		c.anchored, c.publisherAnchor, c.anchorSource = false, false, ""
 	}
-	c.correction, c.calibrated = offset, calibrated
+	c.correction, c.calibrated, c.calibrationSource = offset, calibrated, source
 }
 func (m model) updateRadioLyricClock(snapshot playbackSnapshot, resolved playbackTrack, previous metadata.PlaybackItem, now time.Time) model {
 	clock := &m.RadioLyricsClock

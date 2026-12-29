@@ -130,6 +130,18 @@ func (v djNoteLibrary) filtered() []djNoteEntry {
 		}
 	}
 
+	if v.Edition == 6 {
+		items = nil
+		for _, entry := range (djNoteLibrary{Edition: 1}).filtered() {
+			items = append(items, entry)
+			for _, note := range additionalDJStories[entry.ID] {
+				featured := entry
+				featured.Note = note
+				items = append(items, featured)
+			}
+		}
+	}
+
 	for _, entry := range items {
 		if matchesDiscovery(v.Query, entry.label(), entry.Note.Text, entry.Note.Source, entry.ID) {
 			results = append(results, entry)
@@ -152,7 +164,7 @@ func (m model) updateDJNoteLibrary(key tea.KeyMsg) model {
 		return m
 	}
 	if key.String() == "tab" && !v.Detail && !v.ConfirmDelete {
-		v.Edition = (v.Edition + 1) % 6
+		v.Edition = (v.Edition + 1) % 7
 		v.Index = 0
 		v.Query = ""
 		return m
@@ -241,6 +253,8 @@ func (m model) renderDJNoteLibrary() string {
 		title = "FROM THE RECORDING SESSION"
 	case 5:
 		title = "MORE FROM THE RECORDING"
+	case 6:
+		title = "INSIDE THE ARRANGEMENT"
 	}
 	items := v.filtered()
 	footer := "/ search • enter details • e edit • d delete • tab edition/library • esc back"

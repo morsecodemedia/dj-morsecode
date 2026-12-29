@@ -22,6 +22,10 @@ import (
 )
 
 func reviewBatchStationEvidence(ids []string, input io.Reader, out io.Writer) error {
+	planPath := ""
+	if len(ids) >= 2 && ids[0] == "--plan" {
+		planPath, ids = ids[1], ids[2:]
+	}
 	if len(ids) == 0 || len(ids) > 20 {
 		return fmt.Errorf("choose 1–20 station IDs")
 	}
@@ -38,8 +42,7 @@ func reviewBatchStationEvidence(ids []string, input io.Reader, out io.Writer) er
 	}
 	sink := observation.OpenUserListeningSink()
 	scanner := bufio.NewScanner(input)
-	type edit struct{ Before, After radio.Station }
-	var edits []edit
+	var edits []radio.StationEdit
 	seen := make(map[string]bool)
 	for _, id := range ids {
 		if seen[id] {
@@ -82,10 +85,13 @@ func reviewBatchStationEvidence(ids []string, input io.Reader, out io.Writer) er
 			}
 		}
 		after := applyBatchEvidence(before, evidence, tags, moods, contexts, genres, scanner, out)
-		edits = append(edits, edit{before, after})
+		edits = append(edits, radio.StationEdit{Before: before, After: after})
 	}
 	if err := scanner.Err(); err != nil {
 		return err
+	}
+	if planPath != "" {
+		return writeCatalogEvidencePlan(planPath, stations, edits)
 	}
 	fmt.Fprintln(out, "Type yes to save the reviewed station fields.")
 	if !scanner.Scan() || !strings.EqualFold(strings.TrimSpace(scanner.Text()), "yes") {
@@ -94,12 +100,7 @@ func reviewBatchStationEvidence(ids []string, input io.Reader, out io.Writer) er
 	if err := saveRecovery("before station evidence review"); err != nil {
 		return err
 	}
-	for _, change := range edits {
-		if err := catalog.EditStation(change.Before, change.After); err != nil {
-			return err
-		}
-	}
-	return nil
+	return catalog.EditStations(edits)
 }
 
 func applyBatchEvidence(station radio.Station, evidence []stationEvidence, tags, moods, contexts, genres []string, input *bufio.Scanner, out io.Writer) radio.Station {

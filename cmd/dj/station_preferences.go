@@ -107,6 +107,17 @@ func weightedStation(candidates []radio.Station, weightFor func(radio.Station) i
 }
 
 func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (radio.Station, []string, bool) {
+	return m.chooseProgrammedStationWithTrace(intent, exclude, nil)
+}
+
+type stationSelectionTrace struct {
+	weights     map[string]int
+	constrained map[string]bool
+	cooling     []string
+	recency     int
+}
+
+func (m model) chooseProgrammedStationWithTrace(intent radio.Intent, exclude []string, trace *stationSelectionTrace) (radio.Station, []string, bool) {
 	recent := m.StationVariety.recent()
 	heard := make(map[string]bool)
 	if m.StationVariety.Bias == 2 {
@@ -140,9 +151,18 @@ func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (r
 			}
 			eligible := constrainedRotationCandidates(candidates, m.StationHistory.Tunes, constraints)
 			appliedConstraints = len(eligible) < len(candidates)
+			if trace != nil {
+				for _, candidate := range candidates {
+					trace.constrained[candidate.ID] = true
+				}
+			}
 			return weightedStation(eligible, func(station radio.Station) int {
 				weight, _ := preferences.weight(station)
 				bonus, _ := m.StationVariety.boost(station, preferences, heard)
+				if trace != nil {
+					trace.weights[station.ID] = weight + bonus
+					delete(trace.constrained, station.ID)
+				}
 				return weight + bonus
 			}, rand.IntN)
 		},
@@ -159,6 +179,9 @@ func (m model) chooseProgrammedStation(intent radio.Intent, exclude []string) (r
 	if !ok && len(cooling) > 0 {
 		options.ExcludeIDs = exclude
 		station, limit, ok = radio.ChooseWithRecency(intent.Criteria, m.StationHistory, options)
+	}
+	if trace != nil {
+		trace.cooling, trace.recency = cooling, limit
 	}
 	if !ok {
 		return radio.Station{}, nil, false

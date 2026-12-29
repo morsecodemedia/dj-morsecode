@@ -14,7 +14,7 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 	if err != nil {
 		return Transcript{}, err
 	}
-	result := Transcript{Timed: true}
+	result := Transcript{}
 	var start, end time.Duration
 	var hasTime bool
 	var speaker string
@@ -78,7 +78,7 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 		inParagraph = false
 		text := strings.Join(strings.Fields(paragraph.String()), " ")
 		paragraph.Reset()
-		cue := Cue{Start: start, Text: text, Speaker: speaker}
+		cue := Cue{Start: start, Text: text, Speaker: speaker, Untimed: !hasTime}
 		if hasTime && end > start {
 			cue.End = end
 		}
@@ -91,7 +91,7 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 			cue.Text = cue.Speaker + ": " + cue.Text
 		}
 		result.Cues = append(result.Cues, cue)
-		result.Timed = result.Timed && timed
+		result.Timed = result.Timed || timed
 	}
 	walk(doc)
 	if !result.Timed {

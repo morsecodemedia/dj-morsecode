@@ -105,6 +105,18 @@ var djStories = map[string]metadata.TrackNote{
 
 // These facts refer to the same confirmed recordings as their lead notes.
 var additionalDJStories = map[string][]metadata.TrackNote{
+	"d836830d-fb62-41b1-bc2a-fc899d1c99cc": {
+		{Text: "James Mercer switched from a Shure SM57 to a RØDE NT1 to capture more detail in the guitar on the album version.", Source: "James Mercer, Song Exploder", URL: "https://songexploder.net/transcripts/the-shins-transcript.pdf"},
+		{Text: "Mercer tucked a keyboard bass sound under the electric bass to fill notes he had trouble recreating from Dave Hernandez’s demo part.", Source: "James Mercer, Song Exploder", URL: "https://songexploder.net/transcripts/the-shins-transcript.pdf"},
+	},
+	"6d2a3c6b-bc24-46b2-bdac-2a39fae954a1": {
+		{Text: "The Tacoma guitar shop threw in a Rhythm Master drum machine with Ben Gibbard’s Fender Mustang. Its beat became the starting point for this track.", Source: "Ben Gibbard, Song Exploder", URL: "https://songexploder.net/transcripts/death-cab-for-cutie-transcript.pdf"},
+		{Text: "Jason McGerr added a double-time drum part against the machine beat, giving the album version more drive than the half-time demo.", Source: "Ben Gibbard, Song Exploder", URL: "https://songexploder.net/transcripts/death-cab-for-cutie-transcript.pdf"},
+	},
+	"576b93a0-74ab-4b53-bb19-aa3da3c783da": {
+		{Text: "Adam Granduciel committed to the guitar and synth from his demo with Robbie Bennett, and kept his own demo bass in the finished track.", Source: "Adam Granduciel, Song Exploder", URL: "https://songexploder.net/transcripts/the-war-on-drugs-transcript.pdf"},
+		{Text: "Lucius singers Jess Wolfe and Holly Laessig started by recording layers of sustained harmony, filling the role of a synth pad.", Source: "Adam Granduciel, Song Exploder", URL: "https://songexploder.net/transcripts/the-war-on-drugs-transcript.pdf"},
+	},
 	"7563cdc1-4fc1-4c94-a846-5029b81e9f37": {
 		{Text: "The band needed a new song to close its sets, so Dan Wilson wrote one around the end of a night at a bar.", Source: "Dan Wilson, Song Exploder", URL: "https://songexploder.net/transcripts/semisonic-transcript.pdf"},
 		{Text: "Wilson was expecting a child when he wrote it. Partway through, he realized the song could also be about being born.", Source: "Dan Wilson, Song Exploder", URL: "https://songexploder.net/transcripts/semisonic-transcript.pdf"},

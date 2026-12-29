@@ -13,6 +13,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
 	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
+	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
 const offlineMetadataLimit = 3 << 20
@@ -104,9 +105,14 @@ type transcriptCueChange struct {
 	Name     string
 	Old, New time.Duration
 	Removed  bool
+	Retime   bool
+	Bookmark mediaBookmark
 }
 
 func savedTranscriptCueChanges(item source.MediaItem, before, after podcast.Transcript) []transcriptCueChange {
+	if !before.Timed {
+		return nil
+	}
 	dir, err := mediaBookmarksDir(item)
 	if err != nil {
 		return nil
@@ -121,7 +127,10 @@ func savedTranscriptCueChanges(item source.MediaItem, before, after podcast.Tran
 		if oldCue == nil {
 			continue
 		}
-		newCue := nearestMatchingTranscriptCue(after.Cues, *oldCue)
+		var newCue *podcast.Cue
+		if after.Timed {
+			newCue = nearestMatchingTranscriptCue(after.Cues, *oldCue)
+		}
 		if newCue == nil {
 			changes = append(changes, transcriptCueChange{Name: mark.Name, Old: mark.Position, Removed: true})
 			continue
@@ -131,16 +140,28 @@ func savedTranscriptCueChanges(item source.MediaItem, before, after podcast.Tran
 			delta = -delta
 		}
 		if delta > 2*time.Second {
-			changes = append(changes, transcriptCueChange{Name: mark.Name, Old: mark.Position, New: newCue.Start})
+			changes = append(changes, transcriptCueChange{
+				Name: mark.Name, Old: mark.Position, New: newCue.Start, Bookmark: mark,
+				Retime: mark.Position == oldCue.Start && matchesTranscriptBookmarkLabel(mark.Name, oldCue.Text),
+			})
 		}
 	}
 	return changes
+}
+
+func matchesTranscriptBookmarkLabel(label, text string) bool {
+	inline := []rune(cleanStationName(text))
+	library := []rune(ui.PlainLine(text))
+	return label == string(inline[:min(100, len(inline))]) || label == string(library[:min(90, len(library))])
 }
 
 func nearestTranscriptCue(cues []podcast.Cue, at time.Duration) *podcast.Cue {
 	var best *podcast.Cue
 	var distance time.Duration
 	for i := range cues {
+		if cues[i].Untimed {
+			continue
+		}
 		d := cues[i].Start - at
 		if d < 0 {
 			d = -d
@@ -155,23 +176,22 @@ func nearestTranscriptCue(cues []podcast.Cue, at time.Duration) *podcast.Cue {
 	return best
 }
 
+func transcriptCueIdentity(cue podcast.Cue) string {
+	return strings.ToLower(strings.Join(strings.Fields(cue.Speaker), " ") + "\x00" + strings.Join(strings.Fields(cue.Text), " "))
+}
 func nearestMatchingTranscriptCue(cues []podcast.Cue, target podcast.Cue) *podcast.Cue {
-	text := strings.ToLower(strings.Join(strings.Fields(target.Text), " "))
-	var best *podcast.Cue
-	var distance time.Duration
+	key := transcriptCueIdentity(target)
+	var match *podcast.Cue
 	for i := range cues {
-		if strings.ToLower(strings.Join(strings.Fields(cues[i].Text), " ")) != text {
+		if cues[i].Untimed || transcriptCueIdentity(cues[i]) != key {
 			continue
 		}
-		d := cues[i].Start - target.Start
-		if d < 0 {
-			d = -d
+		if match != nil {
+			return nil
 		}
-		if best == nil || d < distance {
-			best, distance = &cues[i], d
-		}
+		match = &cues[i]
 	}
-	return best
+	return match
 }
 
 func writeOfflineEpisodeMetadata(path string, value offlineEpisodeMetadata) error {

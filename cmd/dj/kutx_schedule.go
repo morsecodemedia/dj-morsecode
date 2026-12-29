@@ -30,6 +30,7 @@ type broadcasterAdapter struct {
 var broadcasterAdapters = []broadcasterAdapter{
 	{kexpScheduleURL, isKEXPURL, readKEXPSchedule},
 	{kutxScheduleURL, isKUTXURL, readKUTXSchedule},
+	{wfmuScheduleURL, isWFMUURL, readWFMUSchedule},
 }
 
 func scheduleAdapter(address string) *broadcasterAdapter {

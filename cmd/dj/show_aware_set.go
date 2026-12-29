@@ -9,6 +9,10 @@ import (
 )
 
 func (m model) stageBroadcast(phase int, now time.Time) (radio.Station, string, time.Duration, bool) {
+	return m.stageBroadcastAt(phase, now, now)
+}
+
+func (m model) stageBroadcastAt(phase int, now, checkedAt time.Time) (radio.Station, string, time.Duration, bool) {
 	stage := m.DJSet.Custom[phase]
 	if stage.ShowStation == "" || slices.Contains(m.automaticExclusions(), stage.ShowStation) {
 		return radio.Station{}, "", 0, false
@@ -30,7 +34,7 @@ func (m model) stageBroadcast(phase int, now time.Time) (radio.Station, string, 
 			continue
 		}
 		cached, _ := readOptionalJSON[cachedRadioSchedule](path)
-		if cached.Checked.IsZero() || now.Sub(cached.Checked) > 12*time.Hour {
+		if cached.Checked.IsZero() || checkedAt.Sub(cached.Checked) > 12*time.Hour || cached.Checked.After(checkedAt) {
 			continue
 		}
 		schedule := applyScheduleExceptions(address, cached.Data, now)

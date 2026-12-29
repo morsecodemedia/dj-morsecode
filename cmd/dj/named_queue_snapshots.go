@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 type namedQueueSnapshot struct {
@@ -117,8 +119,12 @@ func manageNamedQueueSnapshots(args []string, in io.Reader, out io.Writer) error
 		}
 		return nil
 	}
+	diffOnly := len(args) == 2 && args[0] == "--diff"
+	if diffOnly {
+		args = args[1:]
+	}
 	if len(args) != 1 {
-		return fmt.Errorf("use dj queue-snapshots [SNAPSHOT]")
+		return fmt.Errorf("use dj queue-snapshots [--diff] [SNAPSHOT]")
 	}
 	i := slices.IndexFunc(snapshots, func(snapshot namedQueueSnapshot) bool { return snapshot.File == args[0] })
 	if i < 0 {
@@ -136,10 +142,72 @@ func manageNamedQueueSnapshots(args []string, in io.Reader, out io.Writer) error
 	if current < 0 {
 		return fmt.Errorf("the snapshot's original queue does not exist")
 	}
-	fmt.Fprintf(out, "Restore %q from %s (%d current items → %d saved items)\n", snapshot.QueueName, snapshot.CreatedAt.Format(time.RFC3339), len(queues[current].Items), len(snapshot.Items[0].Items))
+	fmt.Fprintf(out, "%q · snapshot %s · %d current items → %d saved items\n", snapshot.QueueName, snapshot.CreatedAt.Format(time.RFC3339), len(queues[current].Items), len(snapshot.Items[0].Items))
+	if err := writeQueueSnapshotDiff(out, queues[current].Items, snapshot.Items[0].Items); err != nil {
+		return err
+	}
+	if diffOnly {
+		return nil
+	}
+
 	approved, err := confirmTransfer(in, out)
 	if err != nil || !approved {
 		return err
 	}
 	return restoreNamedQueueSnapshot(dir, filepath.Join(dir, snapshot.File), queues[current])
+}
+
+func writeQueueSnapshotDiff(out io.Writer, current, saved []source.MediaItem) error {
+	type occurrence struct {
+		key    string
+		number int
+	}
+	index := func(items []source.MediaItem) ([]occurrence, map[occurrence]int) {
+		counts := make(map[string]int)
+		ids := make([]occurrence, 0, len(items))
+		positions := make(map[occurrence]int, len(items))
+		for i, item := range items {
+			key := progressKey(item)
+			counts[key]++
+			id := occurrence{key, counts[key]}
+			ids = append(ids, id)
+			positions[id] = i + 1
+		}
+		return ids, positions
+	}
+	oldIDs, oldPositions := index(current)
+	newIDs, newPositions := index(saved)
+	oldRanks := make(map[occurrence]int)
+	count := 0
+	added, removed, moved := 0, 0, 0
+	for i, id := range oldIDs {
+		if newPositions[id] != 0 {
+			count++
+			oldRanks[id] = count
+			continue
+		}
+		removed++
+		if _, err := fmt.Fprintf(out, "Remove position %d · %q\n", i+1, current[i].Title); err != nil {
+			return err
+		}
+	}
+	count = 0
+	for i, id := range newIDs {
+		if oldPositions[id] == 0 {
+			added++
+			if _, err := fmt.Fprintf(out, "Add at position %d · %q\n", i+1, saved[i].Title); err != nil {
+				return err
+			}
+			continue
+		}
+		count++
+		if oldRanks[id] != count {
+			moved++
+			if _, err := fmt.Fprintf(out, "Reorder %d → %d · %q\n", oldPositions[id], i+1, saved[i].Title); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := fmt.Fprintf(out, "%d added · %d removed · %d reordered\n", added, removed, moved)
+	return err
 }

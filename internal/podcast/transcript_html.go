@@ -1,6 +1,8 @@
 package podcast
 
 import (
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,7 +15,7 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 		return Transcript{}, err
 	}
 	result := Transcript{Timed: true}
-	var start time.Duration
+	var start, end time.Duration
 	var hasTime bool
 	var speaker string
 	var paragraph strings.Builder
@@ -42,7 +44,7 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 							break
 						}
 					}
-					start, hasTime = parseCueTime(value)
+					start, hasTime = parseHTMLMediaTime(value, false)
 				}
 				return
 			}
@@ -55,9 +57,15 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 		if block {
 			inParagraph = true
 			for _, attr := range node.Attr {
-				if attr.Key == "data-start" || attr.Key == "data-time" {
-					start, hasTime = parseCueTime(attr.Val)
-					break
+				switch attr.Key {
+				case "data-start", "data-time":
+					if at, ok := parseHTMLMediaTime(attr.Val, true); ok {
+						start, hasTime = at, true
+					}
+				case "data-end":
+					end, _ = parseHTMLMediaTime(attr.Val, true)
+				case "data-speaker":
+					speaker = strings.TrimSpace(attr.Val)
 				}
 			}
 		}
@@ -70,23 +78,62 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 		inParagraph = false
 		text := strings.Join(strings.Fields(paragraph.String()), " ")
 		paragraph.Reset()
+		cue := Cue{Start: start, Text: text, Speaker: speaker}
+		if hasTime && end > start {
+			cue.End = end
+		}
+		timed := hasTime
+		start, end, hasTime, speaker = 0, 0, false, ""
 		if text == "" {
 			return
 		}
-		if speaker != "" {
-			text = speaker + ": " + text
+		if cue.Speaker != "" {
+			cue.Text = cue.Speaker + ": " + cue.Text
 		}
-		result.Cues = append(result.Cues, Cue{Start: start, Text: text, Speaker: speaker})
-		result.Timed = result.Timed && hasTime
-		start, hasTime, speaker = 0, false, ""
+		result.Cues = append(result.Cues, cue)
+		result.Timed = result.Timed && timed
 	}
 	walk(doc)
 	if !result.Timed {
 		for i := range result.Cues {
-			result.Cues[i].Start = 0
+			result.Cues[i].Start, result.Cues[i].End = 0, 0
 		}
 	}
 	return result, nil
+}
+
+var htmlDurationPattern = regexp.MustCompile(`^PT(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+(?:\.[0-9]+)?)S)?$`)
+
+func parseHTMLMediaTime(value string, allowNumeric bool) (time.Duration, bool) {
+	value = strings.TrimSpace(value)
+	if at, ok := parseCueTime(value); ok {
+		return at, true
+	}
+	var seconds float64
+	if match := htmlDurationPattern.FindStringSubmatch(value); len(match) > 0 && value != "PT" {
+		for i, unit := range []float64{3600, 60, 1} {
+			if match[i+1] == "" {
+				continue
+			}
+			part, err := strconv.ParseFloat(match[i+1], 64)
+			if err != nil {
+				return 0, false
+			}
+			seconds += unit * part
+		}
+	} else if allowNumeric {
+		var err error
+		seconds, err = strconv.ParseFloat(value, 64)
+		if err != nil {
+			return 0, false
+		}
+	} else {
+		return 0, false
+	}
+	if !(seconds >= 0 && seconds < 1e8) {
+		return 0, false
+	}
+	return time.Duration(seconds * float64(time.Second)), true
 }
 
 func transcriptNodeText(node *html.Node) string {

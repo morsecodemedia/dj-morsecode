@@ -105,6 +105,16 @@ var djStories = map[string]metadata.TrackNote{
 
 // These facts refer to the same confirmed recordings as their lead notes.
 var additionalDJStories = map[string][]metadata.TrackNote{
+	"7563cdc1-4fc1-4c94-a846-5029b81e9f37": {
+		{Text: "The band needed a new song to close its sets, so Dan Wilson wrote one around the end of a night at a bar.", Source: "Dan Wilson, Song Exploder", URL: "https://songexploder.net/transcripts/semisonic-transcript.pdf"},
+		{Text: "Wilson was expecting a child when he wrote it. Partway through, he realized the song could also be about being born.", Source: "Dan Wilson, Song Exploder", URL: "https://songexploder.net/transcripts/semisonic-transcript.pdf"},
+	},
+	"c7f49e89-1368-4e97-8a59-9829b59e7bb5": {
+		{Text: "Paul Simon encouraged Nick Laird-Clowes to choose a title people could ask for in a record shop.", Source: "Nick Laird-Clowes, The Guardian", URL: "https://www.theguardian.com/culture/2024/apr/08/nick-drakes-dream-academy-life-in-a-northern-town-paul-simon"},
+		{Text: "David Gilmour helped build the wind sound by combining several separate tracks in the studio.", Source: "Nick Laird-Clowes, Mix", URL: "https://www.mixonline.com/recording/classic-tracks/classic-tracks-life-northern-town-dream-academy-367595"},
+		{Text: "Kate St John sang backing vocals with her flatmate June Lawrence. Benedict Hoffnung played timpani.", Source: "Kate St John, The Guardian", URL: "https://www.theguardian.com/culture/2024/apr/08/nick-drakes-dream-academy-life-in-a-northern-town-paul-simon"},
+	},
+
 	"66908b7f-050f-4e8d-82b0-a768a3d80c63": {
 		{Text: "Lindsey Buckingham added the acoustic guitar late to answer the phrasing of the verse vocal.", Source: "Lindsey Buckingham, Song Exploder", URL: "https://songexploder.net/transcripts/fleetwood-mac-transcript.pdf"},
 		{Text: "Christine McVie and Stevie Nicks joined Buckingham to work out a three-part backing harmony after he recorded the lead.", Source: "Lindsey Buckingham, Song Exploder", URL: "https://songexploder.net/transcripts/fleetwood-mac-transcript.pdf"},
@@ -113,6 +123,7 @@ var additionalDJStories = map[string][]metadata.TrackNote{
 	"15e883d4-a77c-4bc8-aa2b-42209946b42e": {
 		{Text: "Peggy Lee first heard Little Willie John’s recording because her bassist Max Bennett brought it to her.", Source: "Peggy Lee interview", URL: "https://www.peggylee.com/thirty-years-of-fever/"},
 		{Text: "Peggy Lee built the recording around bass, drums, and finger snaps. Jack Marshall conducted the session.", Source: "Peggy Lee interview", URL: "https://www.peggylee.com/thirty-years-of-fever/"},
+		{Text: "The 1958 recording came out as a single. Its first appearance on a long-playing album was the 1960 compilation All Aglow Again.", Source: "Peggy Lee official archive", URL: "https://www.peggylee.com/thirty-years-of-fever/"},
 	},
 	"d4e0a590-e461-499a-8f62-b595b6c65ada": {
 		{Text: "Peter Buck recalled that the shape of Out of Time only became clear to him as R.E.M. mixed it at Prince’s Paisley Park studio.", Source: "Peter Buck interview, Salon", URL: "https://www.salon.com/2016/12/17/peter-buck-chimes-looking-back-at-r-e-ms-out-of-time-and-losing-our-religion/"},

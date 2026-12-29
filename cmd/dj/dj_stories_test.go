@@ -144,3 +144,19 @@ func TestReviewDJNoteSavesAndLoadsTenthFact(t *testing.T) {
 		t.Fatalf("expected the review limit after ten notes, got %v", err)
 	}
 }
+
+func TestCompanionEditionIncludesDistinctSourcedRecordingFacts(t *testing.T) {
+	for title, minFacts := range map[string]int{"Closing Time": 3, "Life in a Northern Town": 4, "Fever": 4} {
+		entries := (djNoteLibrary{Edition: 5, Query: title}).filtered()
+		if len(entries) < minFacts {
+			t.Fatalf("%s: got %d facts", title, len(entries))
+		}
+		seen := make(map[string]bool)
+		for _, entry := range entries {
+			if seen[entry.Note.Text] || entry.Note.Text == "" || entry.Note.Source == "" || !strings.HasPrefix(entry.Note.URL, "https://") {
+				t.Fatalf("%s: invalid or duplicate fact %+v", title, entry)
+			}
+			seen[entry.Note.Text] = true
+		}
+	}
+}

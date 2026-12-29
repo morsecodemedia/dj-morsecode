@@ -115,18 +115,17 @@ func (v djNoteLibrary) filtered() []djNoteEntry {
 	}
 
 	if v.Edition == 5 {
-		for _, edition := range []int{1, 2, 3, 4} {
-			for _, entry := range (djNoteLibrary{Edition: edition}).filtered() {
-				companions := additionalDJStories[entry.ID]
-				if len(companions) == 0 {
-					continue
-				}
-				items = append(items, entry)
-				for _, note := range companions {
-					fact := entry
-					fact.Note = note
-					items = append(items, fact)
-				}
+		recordings := []struct{ id, artist, title string }{
+			{"7563cdc1-4fc1-4c94-a846-5029b81e9f37", "Semisonic", "Closing Time"},
+			{"c7f49e89-1368-4e97-8a59-9829b59e7bb5", "The Dream Academy", "Life in a Northern Town"},
+			{"15e883d4-a77c-4bc8-aa2b-42209946b42e", "Peggy Lee", "Fever"},
+			{"66908b7f-050f-4e8d-82b0-a768a3d80c63", "Fleetwood Mac", "Go Your Own Way"},
+			{"d4e0a590-e461-499a-8f62-b595b6c65ada", "R.E.M.", "Losing My Religion"},
+		}
+		items = nil
+		for _, recording := range recordings {
+			for _, note := range append([]metadata.TrackNote{djStories[recording.id]}, additionalDJStories[recording.id]...) {
+				items = append(items, djNoteEntry{recording.id, recording.artist, recording.title, note, false})
 			}
 		}
 	}

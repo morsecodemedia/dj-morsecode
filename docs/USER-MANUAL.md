@@ -391,7 +391,7 @@ dj radio-lyric-offset STATION_ID reset
 
 A positive offset shows cues earlier. A negative offset delays them. Use the station ID displayed in the catalog. A calibration of zero explicitly permits publisher timing for that station. Running sessions reload adjustments during playback. Enabling a publisher airtime anchor takes effect on a subsequent track lookup. Settings are stored privately in `radio-lyric-offsets.json`. The redacted diagnostic report includes clock status and the applied offset.
 
-Run `dj catalog-evidence-status` to list stale, undated, and conflicting station evidence. Pass station IDs to include their current evidence. `dj catalog-evidence` can review refreshed evidence and proposed tags, moods, contexts, or genre changes. Transcript excerpts use explicit cue ends from WebVTT, SRT, Podcast Namespace JSON, and supported media-time TTML when available. [Podcast Namespace formats](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md) · [TTML timing](https://www.w3.org/TR/ttml2/#timing-attribute-vocabulary)
+Run `dj catalog-evidence-status` to rank stations with conflicting, stale, or undated evidence. Pass station IDs to inspect each field and source, including current evidence. `dj catalog-evidence` can review refreshed evidence and proposed tags, moods, contexts, or genre changes. Transcript excerpts use explicit cue ends from WebVTT, SRT, Podcast Namespace JSON, supported media-time TTML, and publisher HTML with explicit cue ranges when available. [Podcast Namespace formats](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md) · [TTML timing](https://www.w3.org/TR/ttml2/#timing-attribute-vocabulary)
 
 
 ## Offline and automation commands
@@ -498,3 +498,9 @@ Schedule an already cached episode with `dj offline-schedule FEED_URL EPISODE_ID
 For Navidrome, add `--skip-unchanged` to reuse a saved baseline when the server reports the same completed scan. Use a full refresh when checking library changes that happened outside the scanner. Jellyfin and servers without a usable scan marker still read catalog pages. [Navidrome scan status](https://www.navidrome.org/docs/developers/subsonic-api/#response-fields)
 
 WebVTT and SRT links published under alternate MIME names are eligible. SRT cue labels such as `Mira: Check the studio clock.` are available to the speaker filter. [Podcast Namespace transcript formats](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/examples/transcripts/transcripts.md)
+
+SomaFM playlist timing is available for supported direct channel endpoints. For a calibrated endpoint, the app can use the latest matching playlist timestamp as an approximate anchor. It checks the channel and recording metadata and rejects stale or ambiguous playlist entries. [SomaFM playlists](https://somafm.com/playlist/)
+
+The **More from the Recording** edition includes companion facts for Semisonic, The Dream Academy, Peggy Lee, Fleetwood Mac, and R.E.M. Each fact keeps its source in the detail view.
+
+Publisher HTML can provide cue starts through duration values on `time` elements, and explicit starts, ends, and speaker labels through cue attributes. [HTML time element](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-time-element)

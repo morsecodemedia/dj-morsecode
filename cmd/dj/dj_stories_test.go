@@ -29,8 +29,8 @@ func TestDJStoryUsesAcceptedRecordingAndKeepsSourceInTrackContext(t *testing.T) 
 	msg.Status = metadata.MatchAccepted
 	next, _ = m.updateEnrichment(msg)
 	m = next.(model)
-	if m.DJNote != "" || len(m.TrackPopups.pending) != 1 {
-		t.Fatal("expected one scheduled story and no immediate popup")
+	if m.DJNote != "" || len(m.TrackPopups.pending) != 3 {
+		t.Fatal("expected three scheduled facts and no immediate popup")
 	}
 	story := m.TrackPopups.pending[0].Text
 	if !strings.Contains(story, "homesick") {
@@ -46,8 +46,8 @@ func TestDJStoryUsesAcceptedRecordingAndKeepsSourceInTrackContext(t *testing.T) 
 	}
 	next, _ = m.updateContext(context)
 	m = next.(model)
-	if m.DJNote != "" || len(m.TrackPopups.pending) != 2 {
-		t.Fatal("expected both sourced facts to be queued")
+	if m.DJNote != "" || len(m.TrackPopups.pending) != 4 {
+		t.Fatal("expected curated facts and the context fact to be queued")
 	}
 	m = m.clearTrackNote()
 	rows := strings.Join(m.trackDetailsRows(), "\n")

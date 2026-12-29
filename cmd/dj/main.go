@@ -79,6 +79,7 @@ type model struct {
 	QueueHandoffPending  bool
 	CompactSchedule      compactSchedule
 	ExtraRemoteLibraries remoteLibraries
+	StationRandom        func(int) int
 	RadioMetadataOrder   radioMetadataOrder
 	CatalogMaintenance   catalogMaintenanceView
 	CatalogConflicts     map[string][]string
@@ -150,6 +151,8 @@ type model struct {
 	LyricMatchReason             string
 	LyricsCancel                 context.CancelFunc
 	RadioLyricsProvisional       bool
+	RadioLyricDisplayRecorded    bool
+	PublisherRecordingVerified   bool
 	RadioLyricsLiveVersion       bool
 	RadioPublisherCancel         context.CancelFunc
 	RadioTrackGeneration         uint64
@@ -1147,6 +1150,10 @@ func main() {
 			}
 			writeCLIHelp(os.Stdout)
 			return
+		case "listening-recap":
+			err = writeListeningRecap(os.Args[2:], os.Stdout)
+		case "history-impact":
+			err = reportHistoryDeletionImpact(os.Args[2:], os.Stdin, os.Stdout)
 		case "history-import":
 			err = importFilteredHistory(os.Args[2:], os.Stdin, os.Stdout)
 		case "listening-context-export":
@@ -1159,6 +1166,13 @@ func main() {
 				stationImportUsage()
 			}
 			err = exportListeningTime(os.Args[2], strings.Join(os.Args[3:], " "), os.Stdout)
+		case "audiobook-replacement":
+			err = audiobookReplacement(os.Args[2:], os.Stdin, os.Stdout)
+		case "queue-snapshot-select":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = selectiveQueueRestore(os.Args[2], os.Stdin, os.Stdout)
 		case "queue-snapshots":
 			err = manageNamedQueueSnapshots(os.Args[2:], os.Stdin, os.Stdout)
 		case "moment-collection":
@@ -1207,6 +1221,11 @@ func main() {
 				stationImportUsage()
 			}
 			err = exportPlaybackIncidents(os.Stdout)
+		case "station-maintenance":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = reportStationMaintenance(os.Stdout, time.Now())
 		case "station-endpoint-risks":
 			if len(os.Args) != 2 {
 				stationImportUsage()
@@ -1222,11 +1241,35 @@ func main() {
 				stationImportUsage()
 			}
 			err = stationSelectionDryRun(os.Args[2], os.Args[3:], os.Stdout)
+		case "station-calendar-import":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = importStationCalendar(os.Args[2], os.Args[3], os.Stdin, os.Stdout)
+
+		case "followed-show-changes":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = reportFollowedScheduleChanges(os.Stdout, time.Now())
 		case "schedule-rehearsal":
 			if len(os.Args) != 2 {
 				stationImportUsage()
 			}
 			err = rehearseScheduleWeek(os.Stdout, time.Now().Local())
+		case "set-simulate":
+			if len(os.Args) != 4 && len(os.Args) != 5 {
+				stationImportUsage()
+			}
+			at := time.Now()
+			if len(os.Args) == 5 {
+				at, err = time.Parse(time.RFC3339, os.Args[4])
+				if err != nil {
+					break
+				}
+			}
+			err = simulateSavedSet(os.Args[2], os.Args[3], os.Stdout, at)
+
 		case "set-rehearsal":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1269,6 +1312,23 @@ func main() {
 				stationImportUsage()
 			}
 			err = scheduleOfflineEpisode(os.Args[2], os.Args[3], os.Args[4], os.Stdout)
+		case "offline-pack":
+			args := os.Args[2:]
+			var input io.Reader
+			if len(args) > 0 && args[0] == "--apply" {
+				input = os.Stdin
+				args = args[1:]
+			}
+			err = planOfflinePack(args, input, os.Stdout, time.Now())
+		case "offline-repair":
+			if len(os.Args) < 3 || len(os.Args) > 4 {
+				stationImportUsage()
+			}
+			action := ""
+			if len(os.Args) == 4 {
+				action = os.Args[3]
+			}
+			err = repairOfflineEpisode(os.Args[2], action, os.Stdin, os.Stdout)
 		case "offline-run":
 			err = runScheduledOfflineJobs(os.Args[2:], os.Stdout)
 		case "offline-resume":
@@ -1301,6 +1361,21 @@ func main() {
 				stationImportUsage()
 			}
 			err = exportOfflineTranscript(os.Args[2], os.Args[3], os.Stdout)
+		case "transcript-plan":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = planTranscriptReview(os.Args[2], os.Args[3], os.Stdout)
+		case "transcript-plan-apply":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = applyTranscriptReviewPlan(os.Args[2], os.Stdin, os.Stdout)
+		case "transcript-collect":
+			if len(os.Args) < 4 {
+				stationImportUsage()
+			}
+			err = showTranscriptCollection(os.Args[2], os.Args[3:], os.Stdin, os.Stdout)
 		case "transcript-search":
 			err = searchOfflineTranscripts(os.Args[2:], os.Stdout)
 		case "transcript-review":
@@ -1323,6 +1398,10 @@ func main() {
 			}
 			err = clearLyricMisses(os.Args[2], os.Args[3], os.Stdout)
 		case "lyric-coverage":
+			if len(os.Args) > 2 && os.Args[2] == "compare" {
+				err = compareLyricCoverage(os.Args[3:], os.Stdout)
+				break
+			}
 			if len(os.Args) > 3 {
 				stationImportUsage()
 			}
@@ -1370,6 +1449,11 @@ func main() {
 			err = exportListeningPack(os.Args[2], os.Args[3])
 		case "catalog-evidence-status":
 			err = reportCatalogEvidence(os.Args[2:], os.Stdout)
+		case "catalog-evidence-rereview":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = rereviewCatalogEvidencePlan(os.Args[2], os.Args[3], os.Stdout)
 		case "catalog-evidence-apply":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1612,7 +1696,9 @@ Radio and catalog
   dj review-media-url URL [--trust-origin ORIGIN]
   dj catalog-evidence [--plan FILE] STATION_ID...
   dj catalog-evidence-apply FILE
+  dj catalog-evidence-rereview ORIGINAL NEW_FILE
   dj station-endpoint-risks
+  dj station-maintenance
   dj catalog-evidence-status [STATION_ID...]
   dj directory-coverage FIELD QUERY
   dj catalog-export FILE
@@ -1625,6 +1711,9 @@ Programming and listening
   dj schedule-audit [--json]
   dj calendar-export FILE
   dj endpoint-trends STATION_ID
+  dj audiobook-replacement list
+  dj audiobook-replacement OLD_ID NEW_ID [--apply]
+  dj queue-snapshot-select SNAPSHOT
   dj queue-snapshots [--diff] [SNAPSHOT]
   dj playback-incidents
   dj credential-sources
@@ -1635,25 +1724,34 @@ Programming and listening
   dj podcast-episode-speed FEED_URL EPISODE_ID SPEED|reset
   dj podcast-feed-move OLD_FEED_URL NEW_FEED_URL
   dj set-rehearsal NAME
+  dj set-simulate NAME SEED [RFC3339_START]
   dj station-dry-run VIBE [EXCLUDED_STATION_ID...]
   dj schedule-rehearsal
+  dj followed-show-changes
+  dj station-calendar-import STATION_ID FILE
   dj library-reindex ROOT [--apply]
   dj remote-library-refresh jellyfin|navidrome [LIBRARY_ID] [--apply] [--skip-unchanged]
   dj offline-verify
   dj offline-jobs
   dj offline-resume JOB_ID
   dj offline-schedule FEED_URL EPISODE_ID RFC3339_TIME
+  dj offline-pack [--apply] FEED_URL EPISODE_ID...
+  dj offline-repair ID [verify|metadata|redownload]
   dj offline-run [--preview] [LIMIT]
   dj offline-job-discard JOB_ID
   dj listening-time-export FILE [FILTER...]
   dj listening-context-export FILE [FILTER...]
+  dj listening-recap FROM TO [PLAYLIST]
+  dj history-impact FROM TO all|station|media|track [--apply]
   dj history-import JOURNAL FROM TO station,media,track
   dj radio-lyric-offset [STATION_ID MILLISECONDS|reset]
   dj lyric-shift [MUSICBRAINZ_RECORDING_ID MILLISECONDS|reset]
   dj lyric-retry ARTIST TITLE
   dj lyric-record MUSICBRAINZ_RECORDING_ID LRCLIB_ID|reset
   dj lyric-coverage [STATION_ID]
-  dj radio-lyric-calibrate arm STATION_ID
+  dj lyric-coverage compare FROM TO FROM TO [STATION_ID]
+  dj radio-lyric-calibrate arm STATION_ID [--multi]
+  dj radio-lyric-calibrate review|apply
   dj radio-lyric-calibrate mark CUE_MILLISECONDS
   dj radio-lyric-calibrate list STATION_ID
   dj radio-lyric-calibrate compare STATION_ID FIRST SECOND
@@ -1668,6 +1766,9 @@ Podcasts
   dj transcript-export EPISODE FILE
   dj transcript-refresh EPISODE
   dj transcript-review EPISODE [--apply]
+  dj transcript-plan EPISODE FILE
+  dj transcript-plan-apply FILE
+  dj transcript-collect NAME QUERY...
   dj transcript-search [show:NAME] [speaker:NAME] PHRASE
   dj opml-import FILE
   dj opml-export FILE

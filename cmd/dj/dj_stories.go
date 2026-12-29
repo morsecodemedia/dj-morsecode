@@ -105,6 +105,18 @@ var djStories = map[string]metadata.TrackNote{
 
 // These facts refer to the same confirmed recordings as their lead notes.
 var additionalDJStories = map[string][]metadata.TrackNote{
+	"259f2ce9-e3a6-47f1-9c55-199d74d63661": {
+		{Text: "Peter Buck started this song on a dulcimer while experimenting with instruments beyond electric guitar.", Source: "Mike Mills, Song Exploder", URL: "https://songexploder.net/transcripts/rem-transcript.pdf"},
+		{Text: "Mike Mills designed the organ part as a conversation between his right and left hands.", Source: "Mike Mills, Song Exploder", URL: "https://songexploder.net/transcripts/rem-transcript.pdf"},
+	},
+	"37c3ca42-5737-4f68-8679-6940983733bb": {
+		{Text: "Producer Jacknife Lee altered Brandon Flowers’s own voice to create the feminine-sounding vocal at the start.", Source: "Brandon Flowers, Song Exploder", URL: "https://songexploder.net/transcripts/the-killers-transcript.pdf"},
+		{Text: "Ronnie Vannucci overdubbed extra toms to give the ending enough weight to match the growing group vocals.", Source: "Ronnie Vannucci, Song Exploder", URL: "https://songexploder.net/transcripts/the-killers-transcript.pdf"},
+	},
+	"f0b167f5-1456-4d8f-8216-532e30617c37": {
+		{Text: "The album sessions for this song took place at Shangri-La in Malibu with Jacob Bugden and producer Rick Rubin.", Source: "Song Exploder", URL: "https://songexploder.net/beabadoobee"},
+		{Text: "Trumpeter CJ Camerieri recorded harmonies against his own muted trumpet take.", Source: "Beabadoobee, Song Exploder", URL: "https://songexploder.net/wp-content/uploads/2024/09/Song-Exploder-Beabadoobee-Transcript.pdf"},
+	},
 	"d836830d-fb62-41b1-bc2a-fc899d1c99cc": {
 		{Text: "James Mercer switched from a Shure SM57 to a RØDE NT1 to capture more detail in the guitar on the album version.", Source: "James Mercer, Song Exploder", URL: "https://songexploder.net/transcripts/the-shins-transcript.pdf"},
 		{Text: "Mercer tucked a keyboard bass sound under the electric bass to fill notes he had trouble recreating from Dave Hernandez’s demo part.", Source: "James Mercer, Song Exploder", URL: "https://songexploder.net/transcripts/the-shins-transcript.pdf"},

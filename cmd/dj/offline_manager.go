@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -52,7 +53,7 @@ func offlineDiskUsage(dir string) (int64, error) {
 	return total, nil
 }
 
-func installEpisodeDownload(temp, path string, size int64, item source.MediaItem) error {
+func installEpisodeDownload(temp, path string, size int64, item source.MediaItem, replacement ...os.FileInfo) error {
 	integrity, err := inspectOfflineFile(temp)
 	if err != nil {
 		return err
@@ -62,7 +63,13 @@ func installEpisodeDownload(temp, path string, size int64, item source.MediaItem
 	}
 	dir := filepath.Dir(path)
 	return withFileLock(filepath.Join(dir, ".budget-lock"), func() error {
-		if _, existing := localPodcastEpisode(item); existing > 0 {
+		existingInfo, statErr := os.Lstat(path)
+		if len(replacement) > 0 {
+			expected := replacement[0]
+			if expected == nil && !os.IsNotExist(statErr) || expected != nil && (statErr != nil || !os.SameFile(expected, existingInfo) || !expected.ModTime().Equal(existingInfo.ModTime()) || expected.Size() != existingInfo.Size()) {
+				return errStateChanged
+			}
+		} else if _, existing := localPodcastEpisode(item); existing > 0 {
 			return nil
 		}
 		usage, err := offlineDiskUsage(dir)
@@ -75,6 +82,23 @@ func installEpisodeDownload(temp, path string, size int64, item source.MediaItem
 		if usage+size > podcastBudget() {
 			return fmt.Errorf("offline storage budget reached; review downloads to free space")
 		}
+		if len(replacement) > 0 && replacement[0] != nil {
+			old, err := os.ReadFile(path + offlineIntegritySuffix)
+			if err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			if err := saveStateJSON(path+offlineIntegritySuffix, integrity); err != nil {
+				return err
+			}
+			if err := os.Rename(temp, path); err != nil {
+				if old != nil {
+					return errors.Join(err, restoreRecoveryBytes(path+offlineIntegritySuffix, old))
+				}
+				return errors.Join(err, os.Remove(path+offlineIntegritySuffix))
+			}
+			return nil
+		}
+
 		if err := saveStateJSON(path+".json", item); err != nil {
 			return err
 		}

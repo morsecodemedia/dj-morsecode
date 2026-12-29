@@ -373,6 +373,9 @@ func rehearseRecoverySnapshot(snapshot recoverySnapshot, out io.Writer) error {
 			return fmt.Errorf("rehearsed file %q differs", name)
 		}
 	}
-	_, err = fmt.Fprintf(out, "Recovery rehearsal verified %d files in an isolated temporary directory.\n", len(names))
+	if err := reopenRecoveryFiles(root, rehearsed, out); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "Recovery rehearsal verified %d files in an isolated temporary directory and reopened their records.\n", len(names))
 	return err
 }

@@ -24,7 +24,7 @@ func strongDownloadETag(value string) bool {
 		!strings.ContainsAny(value[1:len(value)-1], "\r\n\"")
 }
 
-func downloadPodcastFile(ctx context.Context, item source.MediaItem, path string, progress *downloadProgress) error {
+func downloadPodcastFile(ctx context.Context, item source.MediaItem, path string, progress *downloadProgress, replacement ...os.FileInfo) error {
 	address, err := remote.URL(item.Ref.URI, nil)
 	if err != nil {
 		return err
@@ -131,7 +131,7 @@ func downloadPodcastFile(ctx context.Context, item source.MediaItem, path string
 		}
 		return errors.New("download interrupted; the publisher did not provide a reusable validator")
 	}
-	if err := installEpisodeDownload(partial, path, n, item); err != nil {
+	if err := installEpisodeDownload(partial, path, n, item, replacement...); err != nil {
 		return err
 	}
 	keep = false

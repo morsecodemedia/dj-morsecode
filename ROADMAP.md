@@ -64,6 +64,13 @@ Manual and platform work remains open:
 - Added a DJ Note research shortlist and the three-recording Inside the Arrangement edition.
 - Added mixed HTML transcript timing, offline phrase and field search, transcript refresh and bookmark retime review, offline job preview and retry classification, queue snapshot differences, and isolated recovery rehearsal.
 
+### Radio calibration and listening tools
+
+- Added lyric timing explanations, multi-mark endpoint calibration, date-range coverage comparison, publisher recording-ID verification, and cue seeking for local lyric preview.
+- Added local station calendar import, followed-show schedule changes, seeded DJ Set simulation, field-level catalog plan re-review, and endpoint maintenance ranking.
+- Added the Instruments and Overdubs DJ Notes edition, durable transcript review plans, and transcript passage collections.
+- Added offline pack planning, per-episode repair, reviewed audiobook part replacement, selective queue snapshot restoration, date-range listening recaps, history deletion impact previews, and reader validation during recovery rehearsal.
+
 ## Current Foundation
 
 DJ MorseCode currently provides:

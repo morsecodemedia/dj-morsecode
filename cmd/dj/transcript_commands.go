@@ -155,6 +155,11 @@ func reviewOfflineTranscript(selector string, in io.Reader, out io.Writer, revie
 	if err != nil {
 		return fmt.Errorf("refresh publisher transcript: %s", safeDiagnostic(err.Error()))
 	}
+	return applyReviewedTranscript(item, path, prior, transcript, version, in, out, review)
+}
+
+func applyReviewedTranscript(item source.MediaItem, path string, prior offlineEpisodeMetadata, transcript podcast.Transcript, version int, in io.Reader, out io.Writer, review bool) error {
+
 	var confirm func() (bool, error)
 	if in != nil {
 		scanner := bufio.NewScanner(in)

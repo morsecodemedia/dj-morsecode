@@ -186,6 +186,9 @@ func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) 
 		position,
 	)
 
+	if snapshot.Valid && !snapshot.Paused && !snapshot.IsIdle {
+		m = m.observeTimedLyricDisplay(now)
+	}
 	m.OnAir = !m.OnAir
 	if snapshot.IsRadio && m.RadioLyricsClock.lostAnchor && !m.RadioLyricsClock.recoveryAttempted && m.RadioLyricsClock.calibrated && m.RadioLyricsClock.playing {
 		next, cmd := m.lookupRadioPublisherLyrics()

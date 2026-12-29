@@ -19,6 +19,10 @@ func (m model) startTrack(
 	m.RadioTrackGeneration++
 	m.RecordingLyricOffset = 0
 	m.RadioLyricsLiveVersion = false
+	m.RadioLyricDisplayRecorded = false
+	m.PublisherRecordingVerified = false
+	m.LyricMatchReason = ""
+	m.LyricProviderRecordID = 0
 	m.LocalLyric = localLyricImport{}
 	m.PersonalTrackNote = metadata.TrackNote{}
 	if !m.PersonalNoteEditor.Library {

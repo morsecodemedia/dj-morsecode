@@ -18,6 +18,10 @@ func (m model) updateEnrichment(
 		return m, nil
 	}
 
+	if m.PublisherRecordingVerified && !msg.PublisherVerified || msg.PublisherVerified && msg.Status != metadata.MatchAccepted {
+		return m, nil
+	}
+	m.PublisherRecordingVerified = msg.PublisherVerified
 	m.EnrichmentStatus = msg.Status
 	if msg.Status != metadata.MatchAccepted {
 		return m, nil

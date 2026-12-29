@@ -60,8 +60,11 @@ func reviewBatchStationEvidence(ids []string, input io.Reader, out io.Writer) er
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			schedule, err := fetchStationSchedule(ctx, address)
 			cancel()
-			if err == nil {
+			if err == nil && schedule.CachedAt.IsZero() {
 				for _, p := range schedule.Programs[:min(8, len(schedule.Programs))] {
+					if p.Cancelled {
+						continue
+					}
 					evidence = append(evidence, stationEvidence{"Publisher schedule", p.Title + " " + p.Description})
 				}
 			}

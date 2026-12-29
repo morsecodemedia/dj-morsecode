@@ -43,3 +43,21 @@ func TestLyricCalibrationExplicitZeroIsDifferentFromReset(t *testing.T) {
 		t.Fatal("calibration remained enabled")
 	}
 }
+
+func TestCatalogEvidencePriorityRanksConflictsAndAge(t *testing.T) {
+	cutoff := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	stations := []radio.Station{
+		{ID: "undated", Tags: []string{"Jazz"}, ClassificationEvidence: map[string][]radio.FieldEvidence{"tags": {{Value: "Jazz"}}}},
+		{ID: "current", Tags: []string{"Jazz"}, ClassificationEvidence: map[string][]radio.FieldEvidence{"tags": {{Value: "jazz", VerifiedOn: "2026-10-01"}}}},
+		{ID: "conflict", Genre: "Jazz", ClassificationEvidence: map[string][]radio.FieldEvidence{"genre": {{Value: "Rock", VerifiedOn: "2026-11-01"}}}},
+		{ID: "stale", Tags: []string{"Jazz"}, ClassificationEvidence: map[string][]radio.FieldEvidence{"tags": {{Value: "Jazz", VerifiedOn: "2026-04-01"}}}},
+	}
+	var out bytes.Buffer
+	if err := writeCatalogEvidencePriority(stations, cutoff, &out); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Split(out.String(), "\n")
+	if len(got) != 5 || !strings.HasPrefix(got[0], "conflict") || !strings.HasPrefix(got[1], "stale") || !strings.HasPrefix(got[2], "undated") {
+		t.Fatal(out.String())
+	}
+}

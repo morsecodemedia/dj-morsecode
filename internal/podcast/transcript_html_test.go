@@ -34,3 +34,27 @@ func TestHTMLTranscriptTimesAndSpeakers(t *testing.T) {
 		t.Fatalf("unexpected untimed transcript: %+v, %v", untimed, err)
 	}
 }
+
+func TestHTMLTranscriptPublisherDurationsAndSpeakerAttributes(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "synthetic-publisher-duration.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := parseTranscript(string(data), "text/html")
+	if err != nil || !got.Timed || len(got.Cues) != 2 {
+		t.Fatalf("cues=%+v, %v", got, err)
+	}
+	want := []Cue{
+		{Start: 12500 * time.Millisecond, End: 17250 * time.Millisecond, Speaker: "Presenter", Text: "Presenter: Set the studio clock."},
+		{Start: 18500 * time.Millisecond, End: 20 * time.Second, Speaker: "Mira", Text: "Mira: The clock is ready."},
+	}
+	for i, cue := range got.Cues {
+		if cue != want[i] {
+			t.Fatalf("cue %d = %+v", i, cue)
+		}
+	}
+	untimed, err := parseTranscript(`<p><time datetime="2026-12-29">Publication date</time>Read the transcript.</p>`, "text/html")
+	if err != nil || untimed.Timed {
+		t.Fatalf("calendar date used as a media time: %+v %v", untimed, err)
+	}
+}

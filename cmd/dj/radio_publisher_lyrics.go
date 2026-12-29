@@ -87,6 +87,8 @@ func (m model) lookupRadioPublisherLyrics() (model, tea.Cmd) {
 	address, scope, read := kexpRecentPlays, "kexp-playlist", readPublisherRadioPlay
 	if isRadioParadiseMainEndpoint(m.StationEndpoint) {
 		address, scope, read = radioParadiseNowPlaying, "radioparadise-now-playing", readRadioParadisePlay
+	} else if soma := somaPlaylistURL(m.StationEndpoint); soma != "" {
+		address, scope, read = soma, "somafm-playlist", readSomaRadioPlay
 	} else if !isKEXPURL(station.Homepage) {
 		return m, nil
 	}
@@ -120,7 +122,7 @@ func (m model) receiveRadioPublisherLyrics(result radioPublisherLyricsMsg, now t
 	// Publisher airtime is wall time. Opt in to its use by calibrating
 	// transport delay, and only anchor against a recent active sample.
 	if !clock.anchored && clock.track == m.LastTrack && clock.playing && clock.calibrated &&
-		!clock.sample.IsZero() && now.Sub(clock.sample) <= 2*TickRate {
+		!clock.sample.IsZero() && !clock.sample.After(now) && now.Sub(clock.sample) <= 2*TickRate {
 		airdate := result.play.Airdate
 		if airdate.IsZero() && !result.play.EndsAt.IsZero() && m.PlaybackItem.Duration > 0 {
 			airdate = result.play.EndsAt.Add(-m.PlaybackItem.Duration)

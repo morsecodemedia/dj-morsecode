@@ -87,6 +87,11 @@ DJ MorseCode currently provides:
 - LRCLIB lyric discovery with local caching
 - plain and synchronized lyric content
 
+## Publisher and discovery follow-up
+
+- Added calibrated SomaFM playlist timing for supported direct streams, plus replay fixtures that measure drift and reject ambiguous airing metadata.
+- Ranked catalog evidence review by conflicts and age, added companion DJ Notes for three confirmed recordings, and expanded HTML transcript timing and speaker metadata support.
+
 ## Listening History
 
 Listening history records confirmed station tunes and explicitly played source media across application sessions while preserving revisits chronologically. Radio tracks enter history after 30 seconds of verified audible playback in one airing.

@@ -60,14 +60,18 @@ func micCaptureArgs(device string) ([]string, error) {
 }
 
 func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
-	if len(args) != 2 {
-		return fmt.Errorf("use dj broadcast-live DESTINATION.json MICROPHONE")
+	if len(args) < 2 {
+		return fmt.Errorf("use dj broadcast-live DESTINATION.json MICROPHONE [--rundown FILE.json [--cue-device MPV_DEVICE]]")
 	}
 	destination, address, err := readBroadcastDestination(args[0])
 	if err != nil {
 		return err
 	}
 	captureArgs, err := micCaptureArgs(args[1])
+	if err != nil {
+		return err
+	}
+	program, err := newLiveProgram(ctx, args[2:])
 	if err != nil {
 		return err
 	}
@@ -79,6 +83,7 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 	if err != nil {
 		return fmt.Errorf("install ffmpeg with a microphone input and libopus")
 	}
+	program.ffmpeg = ffmpeg
 	input := bufio.NewScanner(in)
 	fmt.Fprintf(out, "Connect the muted microphone to %s%s? Enter yes to continue.\n", address.Host, address.EscapedPath())
 	if !input.Scan() {
@@ -90,6 +95,8 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 	return withBroadcastMount(address, func() error {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
+		defer program.mixer.replaceBed(nil)
+		defer program.endCue()
 		source, err := openBroadcastSource(ctx, address, destination.Username, password, -1)
 		if err != nil {
 			return err
@@ -125,7 +132,9 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 			accepted <- nil
 		}
 		result := make(chan error, 1)
-		go func() { result <- streamLiveMic(ctx, ffmpeg, captureArgs, mic, deadlineBroadcastWriter{source.conn}) }()
+		go func() {
+			result <- streamLiveMic(ctx, ffmpeg, captureArgs, mic, program.mixer, deadlineBroadcastWriter{source.conn})
+		}()
 		started := time.Now()
 		onAir := false
 		for {
@@ -138,6 +147,9 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 				}
 				onAir = true
 				fmt.Fprintln(out, "Source accepted. Mic muted. Commands: unmute, mute, gain 0–200, status, stop.")
+				if len(program.segments) > 0 {
+					fmt.Fprintln(out, "Program commands: rundown, cue NUMBER, take [NUMBER], cue-stop, bed-stop, music 0–100, duck 0–100.")
+				}
 			case command, open := <-commands:
 				if !open || strings.TrimSpace(command) == "stop" {
 					cancel()
@@ -145,7 +157,24 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 					fmt.Fprintln(out, "Live source stopped.")
 					return nil
 				}
-				applyLiveMicCommand(mic, command, onAir, time.Since(started), out)
+				if !program.command(ctx, command, onAir, out) {
+					applyLiveMicCommand(mic, command, onAir, time.Since(started), out)
+					if strings.TrimSpace(command) == "status" && len(program.segments) > 0 {
+						program.status(out)
+					}
+				}
+			case err := <-program.cueDone:
+				program.stopCue, program.cueDone = nil, nil
+				if err != nil {
+					fmt.Fprintln(out, err)
+				} else {
+					fmt.Fprintln(out, "Private cue finished.")
+				}
+			case err := <-program.bedDone:
+				program.bedDone = nil
+				if err != nil {
+					fmt.Fprintln(out, err)
+				}
 			case err := <-result:
 				if ctx.Err() != nil {
 					return nil
@@ -181,10 +210,7 @@ func applyLiveMicCommand(mic *liveMicControls, command string, onAir bool, elaps
 		}
 		fmt.Fprintln(out, "Choose a gain from 0 to 200.")
 	case len(fields) == 1 && fields[0] == "status":
-		level := "silent"
-		if peak := mic.peak.Load(); peak > 0 {
-			level = fmt.Sprintf("%.1f dBFS", 20*math.Log10(float64(peak)/32768))
-		}
+		level := livePeakLabel(mic.peak.Load())
 		fmt.Fprintf(out, "Source accepted: %t · mic muted: %t · gain %d%% · peak %s · elapsed %s\n",
 			onAir, mic.muted.Load(), mic.gain.Load(), level, elapsed.Round(time.Second))
 	default:
@@ -192,7 +218,14 @@ func applyLiveMicCommand(mic *liveMicControls, command string, onAir bool, elaps
 	}
 }
 
-func streamLiveMic(ctx context.Context, ffmpeg string, captureArgs []string, mic *liveMicControls, output io.Writer) error {
+func livePeakLabel(peak int64) string {
+	if peak > 0 {
+		return fmt.Sprintf("%.1f dBFS", 20*math.Log10(float64(peak)/32768))
+	}
+	return "silent"
+}
+
+func streamLiveMic(ctx context.Context, ffmpeg string, captureArgs []string, mic *liveMicControls, mixer *liveProgramMixer, output io.Writer) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	capture := exec.CommandContext(ctx, ffmpeg, captureArgs...)
@@ -225,7 +258,7 @@ func streamLiveMic(ctx context.Context, ffmpeg string, captureArgs []string, mic
 		cancel()
 	}()
 	// 20 ms of PCM at a time gives mute and gain short response times.
-	pcmErr := pumpLivePCM(pcm, sink, mic)
+	pcmErr := pumpLivePCM(pcm, sink, mic, mixer)
 	_ = sink.Close()
 	if !errors.Is(pcmErr, io.EOF) {
 		cancel()
@@ -237,13 +270,16 @@ func streamLiveMic(ctx context.Context, ffmpeg string, captureArgs []string, mic
 	return fmt.Errorf("microphone stopped producing audio")
 }
 
-func pumpLivePCM(in io.Reader, out io.Writer, mic *liveMicControls) error {
-	buf := make([]byte, 3840)
+func pumpLivePCM(in io.Reader, out io.Writer, mic *liveMicControls, mixer *liveProgramMixer) error {
+	buf := make([]byte, livePCMBlockBytes)
 	for {
 		n, err := io.ReadFull(in, buf)
 		n -= n % 4
 		if n > 0 {
 			mic.apply(buf[:n])
+			if mixer != nil {
+				mixer.mix(buf[:n], mic.peak.Load())
+			}
 			if _, writeErr := out.Write(buf[:n]); writeErr != nil {
 				return writeErr
 			}

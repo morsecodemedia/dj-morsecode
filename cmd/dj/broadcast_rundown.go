@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -46,18 +45,7 @@ func writeBroadcastRundown(rundown broadcastRundown, root string, out io.Writer)
 		var issue string
 		switch item.Kind {
 		case "audio", "voice", "station-id":
-			switch {
-			case !item.ApprovedForBroadcast:
-				issue = "needs broadcast approval"
-			case !filepath.IsLocal(item.File) || strings.Contains(item.File, ":"):
-				issue = "requires a relative local media path"
-			default:
-				file := filepath.Join(root, item.File)
-				info, err := os.Stat(file)
-				if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-					issue = "local media is missing or unreadable"
-				}
-			}
+			issue = broadcastAudioIssue(item, root)
 		case "live":
 			if item.File != "" {
 				issue = "live segment requires a live input"

@@ -17,7 +17,7 @@ func TestLiveMicDefaultsToMutedAndClampsGain(t *testing.T) {
 	mic.muted.Store(true)
 	var output bytes.Buffer
 	loud := []byte{0xff, 0x7f, 0x00, 0x80}
-	if err := pumpLivePCM(bytes.NewReader(loud), &output, mic); !errors.Is(err, io.EOF) {
+	if err := pumpLivePCM(bytes.NewReader(loud), &output, mic, nil); !errors.Is(err, io.EOF) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(output.Bytes(), []byte{0, 0, 0, 0}) {
@@ -34,7 +34,7 @@ func TestLiveMicDefaultsToMutedAndClampsGain(t *testing.T) {
 	quiet := make([]byte, 4)
 	binary.LittleEndian.PutUint16(quiet, 1000)
 	binary.LittleEndian.PutUint16(quiet[2:], 0x8000)
-	if err := pumpLivePCM(bytes.NewReader(quiet), &output, mic); !errors.Is(err, io.EOF) {
+	if err := pumpLivePCM(bytes.NewReader(quiet), &output, mic, nil); !errors.Is(err, io.EOF) {
 		t.Fatal(err)
 	}
 	if binary.LittleEndian.Uint16(output.Bytes()) != 2000 || binary.LittleEndian.Uint16(output.Bytes()[2:]) != 0x8000 {
@@ -55,7 +55,7 @@ func TestLiveMicPipelineEncodesSyntheticPCM(t *testing.T) {
 	err = streamLiveMic(ctx, ffmpeg, []string{
 		"-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
 		"-t", "0.3", "-f", "s16le", "pipe:1",
-	}, mic, &output)
+	}, mic, nil, &output)
 	if err == nil || !bytes.HasPrefix(output.Bytes(), []byte("OggS")) ||
 		!bytes.Contains(output.Bytes(), []byte("OpusHead")) {
 		t.Fatalf("expected a completed synthetic mic stream, got %d bytes, %v", output.Len(), err)

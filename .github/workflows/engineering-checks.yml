@@ -22,6 +22,19 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+  diagnostic-redaction:
+    name: diagnostic redaction
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: go test ./cmd/dj -run '^TestShareableDiagnosticsRedactProviderAndPathSentinels$' -count=1
+
   playback:
     name: mpv smoke
     if: github.event_name != 'schedule'
@@ -37,7 +50,7 @@ jobs:
       - run: CGO_ENABLED=0 go test -c -o /tmp/dj-mpv-smoke ./cmd/dj
       - run: |
           docker run --rm -v /tmp/dj-mpv-smoke:/fixture:ro debian:trixie-slim \
-            sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends mpv && DJ_TEST_LIVE_MPV=1 /fixture -test.run=TestLiveMPV -test.timeout=45s'
+            sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends mpv && DJ_TEST_LIVE_MPV=1 /fixture -test.run=TestLiveMPV -test.timeout=60s'
   race:
     name: go test race
     if: github.event_name != 'pull_request'

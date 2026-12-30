@@ -281,22 +281,66 @@ func searchOfflineTranscripts(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	_, feeds, err := openEpisodeCache()
+	if err != nil {
+		return err
+	}
+	seenItems := make(map[string]bool)
+	for _, item := range items {
+		seenItems[progressKey(item)] = true
+	}
+	for _, feed := range feeds {
+		for _, item := range feed.Episodes {
+			key := progressKey(item)
+			if !seenItems[key] && len(readLocalTranscript(item).Cues) > 0 {
+				items = append(items, item)
+				seenItems[key] = true
+			}
+		}
+	}
+	slices.SortStableFunc(items, func(a, b source.MediaItem) int { return strings.Compare(a.Title, b.Title) })
 	count := 0
 	for _, item := range items {
-		t := readOfflineEpisodeMetadata(item).Transcript
-		for _, cue := range t.Cues {
-			if !matchesOfflineTranscriptTerms(args, item, cue) {
-				continue
+		type hit struct {
+			cue   podcast.Cue
+			timed bool
+			label string
+		}
+		var hits []hit
+		for _, edition := range []struct {
+			label string
+			data  podcast.Transcript
+		}{
+			{"publisher", readOfflineEpisodeMetadata(item).Transcript}, {"local", readLocalTranscript(item)},
+		} {
+			for _, cue := range edition.data.Cues {
+				if !matchesOfflineTranscriptTerms(args, item, cue) {
+					continue
+				}
+				timed := edition.data.Timed && !cue.Untimed
+				match := slices.IndexFunc(hits, func(other hit) bool {
+					return other.label != edition.label &&
+						transcriptCueText(other.cue) == transcriptCueText(cue) && other.timed == timed &&
+						(!timed || (other.cue.Start-cue.Start).Abs() <= 250*time.Millisecond && (other.cue.End-cue.End).Abs() <= 250*time.Millisecond)
+				})
+				if match >= 0 {
+					hits[match].label = "publisher + local"
+					continue
+				}
+				hits = append(hits, hit{cue, timed, edition.label})
 			}
+		}
+		for _, hit := range hits {
+			cue := hit.cue
 			at := "untimed"
-			if t.Timed && !cue.Untimed {
+			if hit.timed {
 				at = cue.Start.String()
 			}
 			body := []rune(ui.PlainLine(cue.Text))
 			if len(body) > 200 {
 				body = append(body[:200], '…')
 			}
-			if _, err := fmt.Fprintf(out, "%s · %s — %s · %s · %s\n  %s\n", mediaBookmarkItemKey(item), ui.PlainLine(item.Artist), ui.PlainLine(item.Title), at, ui.PlainLine(cue.Speaker), string(body)); err != nil {
+			if _, err := fmt.Fprintf(out, "%s · %s — %s · %s · %s · %s\n  %s\n", mediaBookmarkItemKey(item), ui.PlainLine(item.Artist), ui.PlainLine(item.Title), hit.label, at, ui.PlainLine(cue.Speaker), string(body)); err != nil {
 				return err
 			}
 			count++
@@ -306,6 +350,7 @@ func searchOfflineTranscripts(args []string, out io.Writer) error {
 			}
 		}
 	}
+
 	if count == 0 {
 		_, err = fmt.Fprintln(out, "No matches in downloaded transcripts.")
 	}

@@ -1,10 +1,15 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/observation"
@@ -83,6 +88,96 @@ func reviewDJEdition(file string, in io.Reader, out io.Writer) error {
 		if string(current) != string(before) {
 			return errStateChanged
 		}
-		return saveStateJSON(path, draft)
+		return recordDJEdition(path, current, draft)
+	})
+}
+
+type djEditionRevision struct {
+	At      time.Time
+	Edition reviewedDJEdition
+}
+
+func recordDJEdition(path string, current []byte, next reviewedDJEdition) error {
+	before := reviewedDJEdition{}
+	if len(current) > 0 && json.Unmarshal(current, &before) != nil {
+		return fmt.Errorf("saved edition is unreadable")
+	}
+	if reflect.DeepEqual(before, next) {
+		return nil
+	}
+	revisions, err := readOptionalJSON[[]djEditionRevision](path + ".history")
+	if err != nil {
+		return err
+	}
+	if before.Name != "" {
+		revisions = append(revisions, djEditionRevision{time.Now().UTC(), before})
+	}
+	if err := saveStateJSON(path+".history", revisions[max(0, len(revisions)-20):]); err != nil {
+		return err
+	}
+	return saveStateJSON(path, next)
+}
+
+func reviewDJEditionRevision(args []string, in io.Reader, out io.Writer) error {
+	if len(args) > 2 || len(args) == 2 && args[1] != "--restore" {
+		return fmt.Errorf("use dj dj-note-edition-history [REVISION [--restore]]")
+	}
+	path, err := appConfigPath(reviewedEditionFile)
+	if err != nil {
+		return err
+	}
+	revisions, err := readOptionalJSON[[]djEditionRevision](path + ".history")
+	if err != nil {
+		return err
+	}
+	if len(args) == 0 {
+		for i := len(revisions) - 1; i >= 0; i-- {
+			fmt.Fprintf(out, "%d · %s · %q · %d recordings\n", len(revisions)-i, revisions[i].At.Format(time.RFC3339), revisions[i].Edition.Name, len(revisions[i].Edition.Recordings))
+		}
+		return nil
+	}
+	n, err := strconv.Atoi(args[0])
+	if err != nil || n < 1 || n > len(revisions) {
+		return fmt.Errorf("choose a listed edition revision")
+	}
+	next := revisions[len(revisions)-n].Edition
+	current, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var before reviewedDJEdition
+	if err := json.Unmarshal(current, &before); err != nil {
+		return err
+	}
+	for id, notes := range before.Recordings {
+		for _, note := range notes {
+			if !slices.Contains(next.Recordings[id], note) {
+				fmt.Fprintf(out, "Remove %s · %q · %q\n", id, note.Text, note.URL)
+			}
+		}
+	}
+	for id, notes := range next.Recordings {
+		for _, note := range notes {
+			if !slices.Contains(before.Recordings[id], note) {
+				fmt.Fprintf(out, "Restore %s · %q · %q\n", id, note.Text, note.URL)
+			}
+		}
+	}
+	if len(args) == 1 {
+		return nil
+	}
+	ok, err := confirmTransfer(in, out)
+	if err != nil || !ok {
+		return err
+	}
+	return withStateLock(path, func() error {
+		latest, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if string(current) != string(latest) {
+			return errStateChanged
+		}
+		return recordDJEdition(path, latest, next)
 	})
 }

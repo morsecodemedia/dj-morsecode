@@ -18,8 +18,9 @@ import (
 )
 
 type stationCollection struct {
-	Name string
-	IDs  []string
+	Name     string
+	IDs      []string
+	Evidence map[string][]string `json:",omitempty"`
 }
 
 func (c stationCollection) key() string {

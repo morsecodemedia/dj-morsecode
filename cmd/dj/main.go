@@ -144,6 +144,7 @@ type model struct {
 	OnAir                        bool
 	CurrentCue                   int
 	RadioLyricsClock             radioLyricClock
+	RadioLyricTrace              *radioLyricTrace
 	RadioCalibrationChecked      time.Time
 	RecordingLyricOffset         time.Duration
 	LyricsRequest                uint64
@@ -1166,6 +1167,26 @@ func main() {
 				stationImportUsage()
 			}
 			err = exportListeningTime(os.Args[2], strings.Join(os.Args[3:], " "), os.Stdout)
+		case "audiobook-migration-plan":
+			if len(os.Args) != 5 {
+				stationImportUsage()
+			}
+			err = saveAudiobookBookPlan(os.Args[2], os.Args[3], os.Args[4], os.Stdout)
+		case "audiobook-migration-apply":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = applyAudiobookBookPlan(os.Args[2], os.Stdin, os.Stdout)
+		case "queue-repair":
+			apply := len(os.Args) == 4 && os.Args[3] == "--apply"
+			if len(os.Args) != 3 && !apply {
+				stationImportUsage()
+			}
+			var input io.Reader
+			if apply {
+				input = os.Stdin
+			}
+			err = repairNamedQueue(os.Args[2], input, os.Stdout)
 		case "audiobook-rehearse":
 			if len(os.Args) != 4 {
 				stationImportUsage()
@@ -1207,6 +1228,8 @@ func main() {
 				}
 				_, err = reportQualifiedRecordings(listens, time.Now(), 30*24*time.Hour, os.Stdout)
 			}
+		case "podcast-episode-aliases":
+			err = inspectEpisodeAliases(os.Args[2:], os.Stdin, os.Stdout)
 		case "podcast-episode-identities":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1339,6 +1362,13 @@ func main() {
 				stationImportUsage()
 			}
 			err = resumeOfflinePack(os.Args[1] == "offline-pack-resume", os.Stdout, time.Now())
+		case "offline-pack-stage":
+			if len(os.Args) < 5 {
+				stationImportUsage()
+			}
+			err = planOrStageOfflinePack(os.Args[2], os.Args[3:], os.Stdin, os.Stdout, time.Now())
+		case "offline-packs":
+			err = manageStagedOfflinePacks(os.Args[2:], os.Stdin, os.Stdout, time.Now())
 		case "offline-pack":
 			args := os.Args[2:]
 			var input io.Reader
@@ -1408,6 +1438,11 @@ func main() {
 				stationImportUsage()
 			}
 			err = showTranscriptCollection(os.Args[2], os.Args[3:], os.Stdin, os.Stdout)
+		case "transcript-compare":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = compareTranscriptEditions(os.Args[2], os.Stdout)
 		case "transcript-search":
 			err = searchOfflineTranscripts(os.Args[2:], os.Stdout)
 		case "transcript-review":
@@ -1429,12 +1464,45 @@ func main() {
 				stationImportUsage()
 			}
 			err = clearLyricMisses(os.Args[2], os.Args[3], os.Stdout)
+		case "station-backup-metadata":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = checkBackupMetadata(os.Args[2], os.Stdout)
+		case "saved-station-changes":
+			record := len(os.Args) == 3 && os.Args[2] == "--baseline"
+			if len(os.Args) != 2 && !record {
+				stationImportUsage()
+			}
+			err = savedStationChanges(record, os.Stdout)
+		case "schedule-once":
+			err = reviewDJScheduleOnce(os.Args[2:], os.Stdin, os.Stdout, time.Now())
 		case "radio-publisher-check":
 			err = checkRadioPublisher(os.Args[2:], os.Stdout)
+		case "lyric-calibration-export", "lyric-calibration-import":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			var input io.Reader
+			if os.Args[1] == "lyric-calibration-import" {
+				input = os.Stdin
+			}
+			err = transferCalibration(os.Args[2], input, os.Stdout)
+		case "lrc-repair":
+			err = reviewLRCLine(os.Args[2:], os.Stdin, os.Stdout)
 		case "lrc-audit":
 			err = auditLyricFolders(os.Args[2:], os.Stdout)
 		case "lyric-coverage-prune":
 			err = manageLyricCoveragePrivacy(os.Args[2:], os.Stdin, os.Stdout)
+		case "listening-editions-export", "listening-editions-import":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			var input io.Reader
+			if os.Args[1] == "listening-editions-import" {
+				input = os.Stdin
+			}
+			err = transferListeningEditions(os.Args[2], input, os.Stdout)
 		case "state-check":
 			strict := len(os.Args) == 3 && os.Args[2] == "--strict"
 			if len(os.Args) != 2 && !strict {
@@ -1554,10 +1622,20 @@ func main() {
 			}
 			err = doctor(os.Stdout, structured)
 		case "station-discovery-digest":
+			if len(os.Args) == 4 && os.Args[2] == "--show" {
+				err = showStationDiscoveryEvidence(os.Args[3], os.Stdout)
+				break
+			}
+			if len(os.Args) == 4 && os.Args[2] == "--save" {
+				err = reviewStationDigest(os.Args[3], os.Stdin, os.Stdout, time.Now())
+				break
+			}
 			if len(os.Args) != 2 {
 				stationImportUsage()
 			}
 			err = stationDiscoveryDigest(os.Stdout, time.Now())
+		case "dj-note-edition-history":
+			err = reviewDJEditionRevision(os.Args[2:], os.Stdin, os.Stdout)
 		case "dj-note-edition-review":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1769,6 +1847,9 @@ Programming and listening
   dj calendar-export FILE
   dj endpoint-trends STATION_ID
   dj audiobook-rehearse OLD_PART_ID NEW_PART_ID
+  dj audiobook-migration-plan OLD_PART_ID NEW_PART_ID FILE
+  dj audiobook-migration-apply FILE
+  dj queue-repair NAME [--apply]
   dj audiobook-replacement list
   dj audiobook-replacement OLD_ID NEW_ID [--apply]
   dj queue-snapshot-select SNAPSHOT
@@ -1783,6 +1864,7 @@ Programming and listening
   dj podcast-episode-speed FEED_URL EPISODE_ID SPEED|reset
   dj podcast-feed-move OLD_FEED_URL NEW_FEED_URL
   dj podcast-episode-identities FEED_URL
+  dj podcast-episode-aliases FEED_URL [--undo NEW_GUID]
   dj set-rehearsal NAME
   dj set-simulate NAME SEED [RFC3339_START]
   dj station-dry-run VIBE [EXCLUDED_STATION_ID...]
@@ -1797,6 +1879,8 @@ Programming and listening
   dj offline-jobs
   dj offline-resume JOB_ID
   dj offline-schedule FEED_URL EPISODE_ID RFC3339_TIME
+  dj offline-pack-stage NAME FEED_URL EPISODE_ID...
+  dj offline-packs [pause|resume|run NAME | move NAME POSITION]
   dj offline-pack-pending
   dj offline-pack-resume
   dj offline-pack [--apply] FEED_URL EPISODE_ID...
@@ -1814,7 +1898,12 @@ Programming and listening
   dj lyric-record MUSICBRAINZ_RECORDING_ID LRCLIB_ID|reset
   dj radio-publisher-check STATION_ID ARTIST TITLE
   dj lrc-audit [FOLDER...]
+  dj lrc-repair INPUT LINE REPLACEMENT [OUTPUT]
+  dj lyric-calibration-export FILE
+  dj lyric-calibration-import FILE
   dj state-check [--strict]
+  dj listening-editions-export FILE
+  dj listening-editions-import FILE
   dj lyric-coverage-prune FROM TO [STATION_ID] [--apply]
   dj lyric-coverage-prune keep DAYS [--apply]
   dj lyric-coverage [STATION_ID]
@@ -1831,7 +1920,11 @@ Programming and listening
   dj dj-note-candidates [--research]
   dj dj-note-review RECORDING_ID
   dj dj-note-edition-review FILE
-  dj station-discovery-digest
+  dj dj-note-edition-history [REVISION [--restore]]
+  dj station-discovery-digest [--save NAME | --show NAME]
+  dj station-backup-metadata STATION_ID
+  dj saved-station-changes [--baseline]
+  dj schedule-once SET skip|RFC3339 [REPLACEMENT_SET]
 
 Podcasts
   dj offline-audit [--json]
@@ -1843,6 +1936,7 @@ Podcasts
   dj transcript-plan EPISODE FILE
   dj transcript-plan-apply FILE
   dj transcript-collect NAME QUERY...
+  dj transcript-compare EPISODE
   dj transcript-search [show:NAME] [speaker:NAME] PHRASE
   dj opml-import FILE
   dj opml-export FILE
@@ -2003,7 +2097,13 @@ func runDJ(catalogStatus string) error {
 	if feedbackErr != nil {
 		catalogStatus = appendPlaybackStatus(catalogStatus, feedbackErr.Error())
 	}
+	lyricTrace, traceErr := openRadioLyricTrace(os.Getenv("DJ_MORSECODE_LYRIC_TRACE"))
+	if traceErr != nil {
+		return fmt.Errorf("could not create lyric trace file: %w", traceErr)
+	}
+	defer lyricTrace.close()
 	p := tea.NewProgram(model{
+		RadioLyricTrace:      lyricTrace,
 		ArtistProfiles:       artistProfiles,
 		ReducedStations:      reduced,
 		MediaQueuePath:       queuePath,

@@ -106,3 +106,59 @@ func findLocalTranscriptEpisode(selector string) (source.MediaItem, error) {
 	}
 	return chosen, nil
 }
+
+func transcriptCueText(cue podcast.Cue) string {
+	body := strings.TrimPrefix(cue.Text, cue.Speaker+": ")
+	return strings.ToLower(strings.Join(strings.Fields(body), " "))
+}
+
+func compareTranscriptEditions(selector string, out io.Writer) error {
+	item, err := findLocalTranscriptEpisode(selector)
+	if err != nil {
+		return err
+	}
+	publisher := readOfflineEpisodeMetadata(item).Transcript
+	local := readLocalTranscript(item)
+	if len(publisher.Cues) == 0 || len(local.Cues) == 0 {
+		return fmt.Errorf("both local and cached publisher transcripts are needed")
+	}
+	reportTranscriptComparison(out, publisher, local)
+	index := make(map[string][]podcast.Cue)
+	for _, cue := range local.Cues {
+		key := transcriptCueText(cue)
+		index[key] = append(index[key], cue)
+	}
+	publisherText := make(map[string]bool)
+	for _, cue := range publisher.Cues {
+		publisherText[transcriptCueText(cue)] = true
+	}
+	shown := 0
+	for _, cue := range publisher.Cues {
+		if len(index[transcriptCueText(cue)]) == 0 && shown < 20 {
+			fmt.Fprintf(out, "Publisher only · %s · %q\n", cue.Start, cue.Text)
+			shown++
+		}
+	}
+	shown = 0
+	for _, cue := range local.Cues {
+		if !publisherText[transcriptCueText(cue)] && shown < 20 {
+			fmt.Fprintf(out, "Local only · %s · %q\n", cue.Start, cue.Text)
+			shown++
+		}
+	}
+
+	for _, cue := range publisher.Cues {
+		matches := index[transcriptCueText(cue)]
+		if len(matches) != 1 {
+			continue
+		}
+		next := matches[0]
+		if cue.Start != next.Start || cue.End != next.End || cue.Speaker != next.Speaker || publisher.Timed && !cue.Untimed != (local.Timed && !next.Untimed) {
+			fmt.Fprintf(out, "Publisher %s–%s %q → local %s–%s %q · %q\n", cue.Start, cue.End, cue.Speaker, next.Start, next.End, next.Speaker, cue.Text)
+		}
+	}
+	for _, change := range savedTranscriptCueChanges(item, publisher, local) {
+		fmt.Fprintf(out, "Review saved moment %q at %s\n", change.Name, change.Old)
+	}
+	return nil
+}

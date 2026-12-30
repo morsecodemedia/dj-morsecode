@@ -78,6 +78,13 @@ Manual and platform work remains open:
 - Added local transcript editions, sequential passage playback, resumable offline packs, reviewed episode identities, audiobook migration rehearsal, and queue import preflight.
 - Added lyric coverage retention and pruning, cross-feature state consistency checks, synthetic playback soak tests, and an isolated release upgrade rehearsal.
 
+### Radio observability and listening portability
+
+- Added an end-to-end ICY playback fixture, opt-in redacted lyric timing traces, publisher rejection reasons, reviewed LRC repairs, and endpoint calibration transfer.
+- Added backup metadata checks, saved-station catalog comparisons, one-off set scheduling, discovery collections, and DJ Notes edition history.
+- Added multi-edition transcript search and comparison, within-excerpt checkpoints, named offline packs, episode identity undo, and reviewed book-wide migrations.
+- Added named queue repair, portable local editions, and CI checks for diagnostic redaction and archive upgrades.
+
 ## Current Foundation
 
 DJ MorseCode currently provides:

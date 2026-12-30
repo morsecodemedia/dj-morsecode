@@ -55,15 +55,19 @@ func exportPlaybackIncidents(out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	known := []incidentPhase{incidentStationRequest, incidentMediaRequest, incidentConfirm, incidentTimeout,
-		incidentFallback, incidentRecovery, incidentRecovered, incidentFailed}
 	result := make([]playbackIncident, 0, playbackIncidentLimit)
 	for _, event := range events[max(0, len(events)-playbackIncidentLimit):] {
-		if slices.Contains(known, event.Phase) {
+		if knownIncidentPhase(event.Phase) {
 			result = append(result, event)
 		}
 	}
 	return json.NewEncoder(out).Encode(result)
+}
+
+func knownIncidentPhase(phase incidentPhase) bool {
+	known := []incidentPhase{incidentStationRequest, incidentMediaRequest, incidentConfirm, incidentTimeout,
+		incidentFallback, incidentRecovery, incidentRecovered, incidentFailed}
+	return slices.Contains(known, phase)
 }
 
 func (m model) playbackIncidentRows() []string {
@@ -73,6 +77,9 @@ func (m model) playbackIncidentRows() []string {
 	rows := []string{"Playback incident timeline"}
 	origin := m.PlaybackIncidents[0].At
 	for _, event := range m.PlaybackIncidents {
+		if !knownIncidentPhase(event.Phase) {
+			continue
+		}
 		row := fmt.Sprintf("+%s  %s", max(0, event.At.Sub(origin)).Round(time.Millisecond), event.Phase)
 		if event.Elapsed > 0 {
 			row += fmt.Sprintf(" (%s elapsed)", event.Elapsed)

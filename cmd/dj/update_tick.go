@@ -21,6 +21,16 @@ func (m model) samplePlayback() tea.Cmd {
 }
 
 func (m model) updatePlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) {
+	next, cmd := m.applyPlaybackSample(msg)
+	if m.RadioLyricTrace != nil {
+		if after, ok := next.(model); ok {
+			m.RadioLyricTrace.transition(m, after, time.Now())
+		}
+	}
+	return next, cmd
+}
+
+func (m model) applyPlaybackSample(msg playbackSampleMsg) (tea.Model, tea.Cmd) {
 	if msg.Generation != m.PlaybackGeneration {
 		return m, tick()
 	}

@@ -75,19 +75,22 @@ func readAzuraPublisherPlay(ctx context.Context, client *http.Client, address st
 	current := response.NowPlaying
 	start := time.Unix(current.PlayedAt, 0)
 	age := now.Sub(start)
-	if current.Duration <= 0 || current.Duration > 12*60 || age < 0 || age >= time.Duration(current.Duration)*time.Second {
-		return publisherRadioPlay{}, false
+	if current.Duration <= 0 || current.Duration > 12*60 || item.Duration > 0 && (item.Duration-time.Duration(current.Duration)*time.Second).Abs() > 5*time.Second {
+		return publisherRadioPlay{Rejection: "duration mismatch"}, false
+	}
+	if age < 0 || age >= time.Duration(current.Duration)*time.Second {
+		return publisherRadioPlay{Rejection: "stale or future airing"}, false
 	}
 	same := func(s song) bool {
 		return item.SameTrackIdentity(metadata.PlaybackItem{Type: metadata.PlaybackTrack, Artist: s.Artist, Title: s.Title})
 	}
 	if !same(current.Song) {
-		return publisherRadioPlay{}, false
+		return publisherRadioPlay{Rejection: "different recording"}, false
 	}
 	for _, prior := range response.SongHistory {
 		priorTime := time.Unix(prior.PlayedAt, 0)
 		if priorTime.After(start) || priorTime.Before(start) && now.Sub(priorTime) < 12*time.Minute && same(prior.Song) {
-			return publisherRadioPlay{}, false
+			return publisherRadioPlay{Rejection: "repeated or out-of-order airing"}, false
 		}
 	}
 	return publisherRadioPlay{Artist: current.Song.Artist, Song: current.Song.Title, Album: current.Song.Album, Airdate: start, Publisher: "AzuraCast now playing"}, true

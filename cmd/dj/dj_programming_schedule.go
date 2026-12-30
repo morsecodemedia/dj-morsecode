@@ -15,6 +15,8 @@ type djScheduleRule struct {
 	At           string
 	Set, Profile string
 	AutoStart    bool
+	Once         time.Time   `json:",omitzero"`
+	Skipped      []time.Time `json:",omitempty"`
 }
 
 type djScheduleView struct {
@@ -25,11 +27,14 @@ type djScheduleView struct {
 }
 
 func nextDJOccurrence(rule djScheduleRule, now time.Time) (time.Time, bool) {
+	if !rule.Once.IsZero() {
+		return rule.Once.In(now.Location()), !rule.Once.Before(now)
+	}
 	clock, err := time.Parse("15:04", rule.At)
 	if err != nil || len(rule.Days) == 0 || (rule.Set == "") == (rule.Profile == "") {
 		return time.Time{}, false
 	}
-	for offset := 0; offset <= 7; offset++ {
+	for offset := 0; offset <= 14; offset++ {
 		day := now.AddDate(0, 0, offset)
 		allowed := slices.ContainsFunc(rule.Days, func(name string) bool {
 			weekday, valid := scheduleWeekday(name)
@@ -40,7 +45,7 @@ func nextDJOccurrence(rule djScheduleRule, now time.Time) (time.Time, bool) {
 		}
 		next := time.Date(day.Year(), day.Month(), day.Day(), clock.Hour(), clock.Minute(), 0, 0, now.Location())
 		// Skip a local clock time that did not exist on the DST transition.
-		if next.Format("15:04") == rule.At && !next.Before(now) {
+		if next.Format("15:04") == rule.At && !next.Before(now) && !slices.ContainsFunc(rule.Skipped, func(at time.Time) bool { return at.Equal(next) }) {
 			return next, true
 		}
 	}

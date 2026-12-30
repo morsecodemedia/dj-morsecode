@@ -15,9 +15,9 @@ func manageEndpointCalibration(args []string, in io.Reader, out io.Writer) error
 		return fmt.Errorf("provide a station ID")
 	}
 	action, id := args[0], args[1]
-	valid := action == "list" && len(args) == 2 || action == "compare" && len(args) == 4 || (action == "history" || action == "reset") && len(args) == 3 || action == "undo" && len(args) == 4 || (action == "preview" || action == "set") && len(args) == 4
+	valid := action == "list" && len(args) == 2 || action == "compare" && len(args) == 4 || (action == "history" || action == "drift" || action == "reset") && len(args) == 3 || action == "undo" && len(args) == 4 || (action == "preview" || action == "set") && len(args) == 4
 	if !valid {
-		return fmt.Errorf("use list STATION_ID, preview/set STATION_ID ENDPOINT MILLISECONDS, compare STATION_ID FIRST SECOND, or reset STATION_ID ENDPOINT")
+		return fmt.Errorf("use list STATION_ID, preview/set STATION_ID ENDPOINT MILLISECONDS, compare STATION_ID FIRST SECOND, or history/drift/reset STATION_ID ENDPOINT")
 	}
 	catalog, err := radio.OpenUserCatalog()
 	if err != nil {
@@ -93,6 +93,13 @@ func reviewEndpointCalibration(station radio.Station, args []string, in io.Reade
 		return fmt.Errorf("choose an endpoint number from list %s", station.ID)
 	}
 	key := radioEndpointKey(station.ID, addresses[index-1])
+	if args[0] == "drift" {
+		current := correctionAt(offsets, key)
+		if !current.Present && calibrated {
+			current = endpointCorrection{Milliseconds: fallback.Milliseconds(), Present: true}
+		}
+		return reportCalibrationDrift(key, current, out)
+	}
 	if args[0] == "history" || args[0] == "undo" {
 		return reviewCalibrationHistory(args[0], config, key, correctionAt(offsets, key), args, in, out)
 	}

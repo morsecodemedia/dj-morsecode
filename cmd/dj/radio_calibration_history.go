@@ -37,7 +37,7 @@ func changeEndpointCorrection(config, key string, before, after endpointCorrecti
 		if correctionAt(offsets, key) != before {
 			return errStateChanged
 		}
-		if before == after {
+		if before == after && marks < 3 {
 			return nil
 		}
 		path, err := appConfigPath(radioCalibrationHistoryFile)
@@ -61,13 +61,18 @@ func changeEndpointCorrection(config, key string, before, after endpointCorrecti
 				delete(offsets, key)
 			}
 		}
-		set(after)
-		if err := saveStateJSON(config, offsets); err != nil {
-			return err
+		if before != after {
+			set(after)
+			if err := saveStateJSON(config, offsets); err != nil {
+				return err
+			}
 		}
 		edits := append(history[key], endpointCalibrationEdit{time.Now().UTC(), before, after, marks, spread})
 		history[key] = edits[max(0, len(edits)-50):]
 		if err := saveStateJSON(path, history); err != nil {
+			if before == after {
+				return err
+			}
 			set(before)
 			return errors.Join(err, saveStateJSON(config, offsets))
 		}

@@ -94,7 +94,11 @@ func (m model) updateLyrics(
 	}
 	m.LyricProviderRecordID, m.LyricMatchReason = msg.ProviderRecordID, msg.MatchReason
 	if m.ObservationHistory != nil && !m.ObservationHistory.Paused {
-		_ = recordLyricCoverage(m.CurrentStationID, msg, time.Now())
+		now := time.Now()
+		_ = recordLyricCoverage(m.CurrentStationID, msg, now)
+		if m.CurrentStationID != "" {
+			_ = recordLyricTriage(m.Song.Artist, m.Song.Title, m.Song.Album, msg, now)
+		}
 	}
 
 	if m.LyricsCancel != nil {

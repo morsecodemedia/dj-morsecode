@@ -115,6 +115,10 @@ func parseImportedCalendar(raw string) ([]importedCalendarEvent, error) {
 }
 
 func importedCalendarSchedule(raw string, now time.Time) (stationSchedule, error) {
+	return importedCalendarScheduleRange(raw, now, now.AddDate(0, 0, 8))
+}
+
+func importedCalendarScheduleRange(raw string, startAt, endAt time.Time) (stationSchedule, error) {
 	events, err := parseImportedCalendar(raw)
 	if err != nil {
 		return stationSchedule{}, err
@@ -131,7 +135,7 @@ func importedCalendarSchedule(raw string, now time.Time) (stationSchedule, error
 		}
 	}
 	add := func(e importedCalendarEvent, start, end time.Time) {
-		if !end.After(now) || !start.Before(now.AddDate(0, 0, 8)) {
+		if !end.After(startAt) || !start.Before(endAt) {
 			return
 		}
 		result.Programs = append(result.Programs, radioProgram{Title: e.title, ShowID: e.uid, Start: start, End: end, Cancelled: e.cancelled})
@@ -198,11 +202,11 @@ func importedCalendarSchedule(raw string, now time.Time) (stationSchedule, error
 		var seen int
 		startDay := 0
 		if count == 0 {
-			startDay = max(0, int(now.Sub(first).Hours()/24)-8)
+			startDay = max(0, int(startAt.Sub(first).Hours()/24)-8)
 		}
 		for i := startDay; i <= 36525; i++ {
 			day := first.AddDate(0, 0, i)
-			if day.After(now.AddDate(0, 0, 9)) {
+			if day.After(endAt.AddDate(0, 0, 1)) {
 				break
 			}
 			if (i+weekdayOffset)/7%interval != 0 || !slices.Contains(days, day.Weekday()) {

@@ -86,7 +86,7 @@ func (m model) captureRadioCalibration(now time.Time) model {
 func runRadioCalibration(args []string, in io.Reader, out io.Writer, now time.Time) error {
 	if len(args) > 0 {
 		switch args[0] {
-		case "list", "compare", "preview", "set", "reset", "history", "undo":
+		case "list", "compare", "preview", "set", "reset", "history", "drift", "undo":
 			return manageEndpointCalibration(args, in, out)
 		}
 	}

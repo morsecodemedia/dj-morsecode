@@ -49,18 +49,19 @@ func TestLiveMPVICYTitleTransitions(t *testing.T) {
 	var phase, backupRequests atomic.Int32
 	defer phase.Store(10)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		const interval = 1024
+		interval := 1024
 		w.Header().Set("Content-Type", "audio/wav")
-		w.Header().Set("icy-metaint", fmt.Sprint(interval))
 		w.Header().Set("icy-name", "Synthetic fixture")
 		titles := []string{"Alpha", "Beta", "Alpha", "Gamma"}
 		first := int32(0)
 		if r.URL.Path == "/backup" {
 			backupRequests.Add(1)
-			titles = []string{"Delta", "Epsilon"}
+			titles = []string{"Delta", "Épsilon"}
+			interval = 2048
 			first = 4
 		}
 
+		w.Header().Set("icy-metaint", fmt.Sprint(interval))
 		block := make([]byte, interval)
 		copy(block, smokeWAV()[:44])
 		binary.LittleEndian.PutUint32(block[4:], 0xffffffff)
@@ -76,6 +77,10 @@ func TestLiveMPVICYTitleTransitions(t *testing.T) {
 				meta := make([]byte, 1+16*((len(tag)+15)/16))
 				meta[0] = byte((len(meta) - 1) / 16)
 				copy(meta[1:], tag)
+				// An empty ICY packet must not remove the current title.
+				if packet%3 == 1 {
+					meta = []byte{0}
+				}
 				if _, err := w.Write(meta); err != nil {
 					return
 				}
@@ -87,7 +92,7 @@ func TestLiveMPVICYTitleTransitions(t *testing.T) {
 				select {
 				case <-r.Context().Done():
 					return
-				case <-time.After(77 * time.Millisecond):
+				case <-time.After(time.Duration(interval) * time.Second / 16000):
 				}
 			}
 		}
@@ -111,15 +116,15 @@ func TestLiveMPVICYTitleTransitions(t *testing.T) {
 		}
 		stage := phase.Load()
 		switch {
-		case stage == 0 && title == "Alpha", stage == 1 && title == "Beta", stage == 3 && title == "Gamma", stage == 4 && title == "Delta", stage == 5 && title == "Epsilon":
+		case stage == 0 && title == "Alpha", stage == 1 && title == "Beta", stage == 3 && title == "Gamma", stage == 4 && title == "Delta", stage == 5 && title == "Épsilon":
 			phase.CompareAndSwap(stage, stage+1)
 		}
 
-		if title == "Epsilon" {
+		if title == "Épsilon" {
 			break
 		}
 	}
-	want := []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon"}
+	want := []string{"Alpha", "Beta", "Gamma", "Delta", "Épsilon"}
 	if !slices.Equal(titles, want) || m.StationEndpoint != station.BackupURLs[0] || !m.RadioLyricsClock.anchored {
 		t.Fatalf("transitions %v (want %v), status=%q, anchor=%t; phase=%d requests=%d pending=%d last=%+v", titles, want, m.PlaybackStatus, m.RadioLyricsClock.anchored, phase.Load(), backupRequests.Load(), m.PendingEntryID, last)
 	}

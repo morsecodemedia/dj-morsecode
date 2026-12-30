@@ -23,6 +23,14 @@ func reviewStationDigest(name string, in io.Reader, out io.Writer, now time.Time
 	if err != nil {
 		return err
 	}
+	path, err := appConfigPath(stationTrialFile)
+	if err != nil {
+		return err
+	}
+	trials, err := readOptionalJSON[map[string]string](path)
+	if err != nil {
+		return err
+	}
 	heard := make(map[string]bool)
 	for _, event := range m.ObservationHistory.StationOutcomes() {
 		if event.Kind == observation.StationTuneConfirmed {
@@ -44,18 +52,26 @@ func reviewStationDigest(name string, in io.Reader, out io.Writer, now time.Time
 	var rows []row
 	excluded := m.automaticExclusions()
 	for _, s := range radio.Stations {
-		if heard[s.ID] || slices.Contains(excluded, s.ID) || slices.ContainsFunc(s.Aliases, func(id string) bool { return heard[id] }) {
+		if stationTrialOutcome(s, trials) != "" || heard[s.ID] || slices.Contains(excluded, s.ID) || slices.ContainsFunc(s.Aliases, func(id string) bool { return heard[id] }) {
 			continue
 		}
 		r := row{id: s.ID, name: s.Name}
 		for _, other := range radio.Stations {
+			if stationTrialOutcome(other, trials) == "dismiss" {
+				continue
+			}
 			plays := tastes[other.ID]
 			for _, alias := range other.Aliases {
 				plays += tastes[alias]
 			}
+			kept := stationTrialOutcome(other, trials) == "keep"
+			if kept {
+				plays += 2
+			}
 			if plays == 0 {
 				continue
 			}
+			prior := r.score
 			if s.Genre != "" && strings.EqualFold(s.Genre, other.Genre) {
 				r.score += 2 * plays
 				r.reasons = append(r.reasons, "genre "+s.Genre)
@@ -65,6 +81,9 @@ func reviewStationDigest(name string, in io.Reader, out io.Writer, now time.Time
 					r.score += plays
 					r.reasons = append(r.reasons, "tag "+tag)
 				}
+			}
+			if kept && r.score > prior {
+				r.reasons = append(r.reasons, "related to kept station "+other.Name)
 			}
 		}
 		slices.Sort(r.reasons)
@@ -104,7 +123,7 @@ func reviewStationDigest(name string, in io.Reader, out io.Writer, now time.Time
 		return writeStateJSON(filepath.Join(dir, collection.key()+".json"), collection, false)
 	}
 	if len(rows) == 0 {
-		_, err = fmt.Fprintln(out, "No unheard related stations from the last 30 days of qualified listens.")
+		_, err = fmt.Fprintln(out, "No unheard stations related to recent qualified listens or kept discovery picks.")
 	}
 	return err
 }
@@ -118,12 +137,32 @@ func showStationDiscoveryEvidence(name string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	path, err := appConfigPath(stationTrialFile)
+	if err != nil {
+		return err
+	}
+	trials, err := readOptionalJSON[map[string]string](path)
+	if err != nil {
+		return err
+	}
+	catalog, err := radio.OpenUserCatalog()
+	if err != nil {
+		return err
+	}
+	stations := catalog.Stations()
 	for _, collection := range collections {
 		if !strings.EqualFold(collection.Name, name) {
 			continue
 		}
 		for _, id := range collection.IDs {
-			fmt.Fprintf(out, "%s · %s\n", id, strings.Join(collection.Evidence[id], ", "))
+			var status string
+			if i := trialStationIndex(stations, id); i >= 0 {
+				status = stationTrialOutcome(stations[i], trials)
+			}
+			if status != "" {
+				status = " · " + status
+			}
+			fmt.Fprintf(out, "%s · %s%s\n", id, strings.Join(collection.Evidence[id], ", "), status)
 		}
 		return nil
 	}

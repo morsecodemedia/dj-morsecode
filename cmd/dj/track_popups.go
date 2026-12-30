@@ -85,7 +85,10 @@ func leastRecentlyShownDJNote(notes []metadata.TrackNote, recording string) int 
 	if err != nil {
 		return rand.IntN(len(notes))
 	}
-	entries := loadDJNoteRecency(path)
+	return selectDJNoteByRecency(notes, recording, loadDJNoteRecency(path), rand.IntN)
+}
+
+func selectDJNoteByRecency(notes []metadata.TrackNote, recording string, entries []djNoteRecency, choose func(int) int) int {
 	oldest := time.Time{}
 	var choices []int
 	for i, note := range notes {
@@ -102,7 +105,7 @@ func leastRecentlyShownDJNote(notes []metadata.TrackNote, recording string) int 
 			choices = append(choices, i)
 		}
 	}
-	return choices[rand.IntN(len(choices))]
+	return choices[choose(len(choices))]
 }
 
 func markDJNoteShown(recording, text string, now time.Time) {

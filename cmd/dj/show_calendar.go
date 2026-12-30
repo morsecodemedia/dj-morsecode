@@ -137,6 +137,32 @@ func (m model) updateShowCalendar(key string) (tea.Model, tea.Cmd) {
 		view.Index = min(view.Index+1, max(0, len(view.Entries)-1))
 	case "r":
 		return m.refreshShowCalendar(time.Now(), false)
+	case "P":
+		if !m.PlaySchedule.Enabled {
+			m = m.startPlaySchedule(time.Now())
+		} else {
+			m.PlaySchedule.Paused = !m.PlaySchedule.Paused
+			if m.PlaySchedule.Paused {
+				m.ShowCalendar.Status = "Play Schedule paused."
+			} else {
+				m.ShowCalendar.Status = "Play Schedule resumed."
+			}
+		}
+	case "S":
+		if current := m.PlaySchedule.Current; m.PlaySchedule.Enabled && current >= 0 {
+			if m.PlaySchedule.Skipped == nil {
+				m.PlaySchedule.Skipped = make(map[int]bool)
+			}
+			m.PlaySchedule.Skipped[current] = true
+			m = m.finishBlindStation()
+			m.ShowCalendar.Status = "Skipped this Play Schedule slot."
+		}
+	case "X":
+		if m.PlaySchedule.Enabled {
+			m = m.finishBlindStation()
+			m.PlaySchedule = playScheduleState{}
+			m.ShowCalendar.Status = "Play Schedule stopped."
+		}
 	case "enter":
 		if len(view.Entries) == 0 {
 			return m, nil
@@ -158,7 +184,7 @@ func (m model) updateShowCalendar(key string) (tea.Model, tea.Cmd) {
 
 func (m model) renderShowCalendar() string {
 	view := m.ShowCalendar
-	const footer = "↑↓ airing • ↵ tune • r refresh • esc"
+	const footer = "↑↓ airing • ↵ tune • r refresh • P play/pause • S skip slot • X stop schedule • esc"
 	var rows []string
 	if view.Status != "" {
 		rows = append(rows, view.Status)

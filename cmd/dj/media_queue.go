@@ -238,7 +238,9 @@ func (m model) playOwnedQueue() model {
 		if started {
 			m.PlayingFromQueue = true
 			interlude.Ready = false
-			m.RadioInterlude = interlude
+			if interlude.StationID != "" {
+				m = m.storeRadioInterlude(interlude)
+			}
 			if skipped > 0 {
 				m.PlaybackStatus = fmt.Sprintf("Skipped %d unavailable queue entries. %s", skipped, m.PlaybackStatus)
 			}

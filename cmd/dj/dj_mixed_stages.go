@@ -144,7 +144,7 @@ func (m model) playNextMixedStageItem(now time.Time) (model, bool) {
 	for len(m.MixedStage.Remaining) > 0 {
 		item := m.MixedStage.Remaining[0]
 		m.MixedStage.Remaining = m.MixedStage.Remaining[1:]
-		next, started := m.loadSourceMediaForSet(item, false, true)
+		next, started := m.loadSourceMediaForSet(item, false, true, false)
 		if started {
 			next.MixedStage.Current = item
 			next.MixedStage.Position = 0
@@ -167,7 +167,7 @@ func (m model) resumeMixedStage(set djSet, saved djSetProgress, now time.Time) (
 		return m.startMixedStage(now)
 	}
 	if saved.Mixed.Current.Valid() {
-		next, started := m.loadSourceMediaForSet(saved.Mixed.Current, false, true)
+		next, started := m.loadSourceMediaForSet(saved.Mixed.Current, false, true, false)
 		if started {
 			next.PendingMediaOffset = saved.Mixed.Position
 			return next.saveDJSetProgress(now, true), true

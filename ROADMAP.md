@@ -23,14 +23,14 @@ Start with live-radio lyric verification and timing, then use the findings to gu
 - [ ] **Proposed · Add more publisher schedule adapters.** Prioritize stations with reliable first-party listings and unmet guide coverage. Record schedule freshness and test cancellations, time zone changes, and daylight-saving boundaries.
 - [ ] **Proposed · Add show-level discovery.** Browse upcoming programs across stations by topic, presenter, language, or time. Indicate which matches come from incomplete or stale listings.
 - [ ] **Proposed · Finish managing one-off schedule changes.** Extend same-start conflict reporting to overlapping set durations and cover cases where the terminal slept or playback was already active at the scheduled start.
-- [ ] **Proposed · Restore suspended programming across restarts.** Offer an explicit return to the interrupted live station, followed show, or DJ Set after finishing a media interlude in a later session.
+- [ ] **Proposed · Restore suspended programming across restarts.** Add show-aware return from the persisted radio interlude when the interrupted program has moved or ended.
 - [ ] **Proposed · Match actual set playback against its plan.** Compare a rehearsal with the resulting recap and explain deviations caused by endpoint failures, unavailable queues, schedule changes, or deliberate listener actions.
 
 ## Host and broadcast your own show
 
 Build a separate broadcast workflow that reuses DJ Sets, queues, and scheduling for show production. Support unattended scheduled shows, live shows, and scheduled shows with live segments.
 
-- [ ] **Proposed · Set up a broadcast destination.** Start with a local rehearsal output and a configurable Icecast-compatible server. Test the connection and audio format before going on air. Store credentials privately and require confirmation before sending a live feed to a new destination.
+- [ ] **Proposed · Set up a broadcast destination.** Extend prerecorded Icecast sending with a connection and format preflight and secure credential-store integration. Verify interoperability with a real self-hosted mount.
 - [ ] **Proposed · Build a show rundown.** Turn the local rundown preview into reusable show templates with editable segment order and verified media durations.
 - [ ] **Proposed · Review broadcast sources.** Apply the rundown preview’s local-media approval checks at playback and enforce them for live and automated output. Exclude listening streams and subscription sources from broadcast inputs.
 - [ ] **Proposed · Pre-schedule unattended broadcasts.** Assign a rundown to a one-off or recurring slot with an explicit time zone. Run scheduled shows without an open terminal, detect overlapping bookings and missed starts, and persist playback state so a restart cannot launch the same airing twice.
@@ -51,8 +51,8 @@ Extend the existing followed-show calendar so listeners can see external program
 - [ ] **Proposed · Manage your broadcast schedule from the calendar.** Extend one-off broadcast drafts to recurring and active schedules, add rundown editing, open rehearsal and live controls, and show scheduled, on-air, and completed states.
 - [ ] **Proposed · Handle schedule changes across sources.** Keep stable event identities across refreshes, account for time zones and daylight-saving changes, and surface moves and cancellations. Allow personal overrides without changing the original publisher listing.
 - [ ] **Proposed · Set reminders and review conflicts.** Choose reminder lead times per series or event, respect quiet hours, and show conflicts between listening plans and hosting commitments. Notify the listener when a followed event they saved moves or is canceled.
-- [ ] **Proposed · Play Schedule.** Extend current-terminal playback from the followed-show calendar to a reviewed lineup across the unified agenda. Select which stations and sets to include and offer explicit YouTube Live handoffs at the scheduled time.
-- [ ] **Proposed · Configure schedule playback transitions.** Set what happens when two items overlap, a source goes offline, a show moves, or the app restarts mid-event. Show the next switch and its reason, resume only when the listener has enabled it, and avoid replaying a slot that already ended.
+- [ ] **Proposed · Play Schedule.** Bring the reviewed lineup into the unified agenda and offer explicit YouTube Live handoffs at the scheduled time.
+- [ ] **Proposed · Configure schedule playback transitions.** Reconcile schedule changes against an active lineup, including moved or canceled shows, and explain the next handoff when an event changes.
 - [ ] **Proposed · DJ MorseCode Blind Blocks.** Add agenda editing, previews, and source selections for one-off and recurring Blind Blocks. Extend the local-library and station mix to eligible remote libraries.
 - [ ] **Proposed · Export selected shows to other calendars.** Add individual series selection and verified public tune links to the source- and date-filtered iCalendar export. Preserve event identities when publisher listings move.
 

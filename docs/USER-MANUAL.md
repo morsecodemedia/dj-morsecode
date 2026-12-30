@@ -796,3 +796,21 @@ To add radio discovery between scheduled airings, put `schedule-blind-blocks.jso
 Run `dj dj-note-popup-preview RECORDING_ID LENGTH_SECONDS [SEED]` to preview pacing and the ten-popup limit using locally available reviewed, personal, and curated notes. The preview consults recency and flags repeated or long facts without updating playback history.
 
 Run `dj dj-note-citation-audit RECORDING_ID` to check the reachability of citations for a recording. The report checks HTTPS response headers, flags missing and redirected sources for review, and never edits a citation or uses its query string. Reachability alone does not verify the claim.
+
+### Review a lineup or recover it after restart
+
+Press **L** in the followed-show calendar to preview today's listening lineup. Use **Space** to include or exclude a slot and **Enter** to start the reviewed selection. The calendar shows the next planned switch. Press **P** to start directly or to pause the current schedule.
+
+Optional settings live in `play-schedule.json` beside `schedule-blind-blocks.json`. Set `Overlap` to `earliest` to keep the earlier scheduled airing during an overlap or `latest` to give the newer start priority. Set `Unavailable` to `continue` to skip an unreachable scheduled station and consider another slot or a Blind Block. The default `wait` leaves the slot in place until the next scheduled change. Set `OfferResume` to `true` to retain the day's selections. After restart, refresh the calendar and press **R** to review the still-matching slots. Moved and expired events are excluded until explicitly selected again. Neither launching DJ MorseCode nor opening the calendar starts that saved lineup.
+
+A radio interlude now survives a restart. Continue the media queue to finish the interlude. When the queue ends, **Resume radio** offers the saved station, intent, or DJ Set from Home.
+
+### Send a prerecorded rundown to an Icecast source mount
+
+Put the complete source mount URL and optional source username in a local JSON file such as `destination.json`. If the username is omitted, it defaults to `source`.
+
+```json
+{"URL": "https://radio.example.org/evening.ogg", "Username": "source"}
+```
+
+Use `dj broadcast-destination DESTINATION.json` to preview the configuration. To send a fully prerecorded rundown, provide the source password through the `DJ_MORSECODE_BROADCAST_PASSWORD` environment variable and run `dj broadcast-send DESTINATION.json RUNDOWN.json`. Review the destination prompt before continuing. The command renders approved local sources with FFmpeg and sends an Ogg Opus stream to the configured mount. HTTPS is required outside loopback. The password is passed in the source request only. Use Ctrl+C to stop the send. [Icecast setup](https://www.icecast.org/docs/icecast-trunk/basic_setup/) · [FFmpeg Icecast protocol](https://ffmpeg.org/ffmpeg-protocols.html#Icecast)

@@ -21,6 +21,7 @@ type showAiring struct {
 }
 
 type showCalendar struct {
+	Lineup      *scheduleLineupReview
 	Open        bool
 	Index       int
 	Entries     []showAiring
@@ -128,6 +129,9 @@ func (m model) receiveShowCalendar(msg showCalendarResult) model {
 
 func (m model) updateShowCalendar(key string) (tea.Model, tea.Cmd) {
 	view := &m.ShowCalendar
+	if view.Lineup != nil {
+		return m.updateScheduleLineup(key, time.Now())
+	}
 	switch key {
 	case "esc":
 		view.Open = false
@@ -137,6 +141,12 @@ func (m model) updateShowCalendar(key string) (tea.Model, tea.Cmd) {
 		view.Index = min(view.Index+1, max(0, len(view.Entries)-1))
 	case "r":
 		return m.refreshShowCalendar(time.Now(), false)
+	case "L":
+		m = m.openScheduleLineup(time.Now())
+	case "R":
+		if !m.PlaySchedule.Enabled {
+			m = m.reopenScheduleFromCheckpoint(time.Now())
+		}
 	case "P":
 		if !m.PlaySchedule.Enabled {
 			m = m.startPlaySchedule(time.Now())
@@ -150,16 +160,15 @@ func (m model) updateShowCalendar(key string) (tea.Model, tea.Cmd) {
 		}
 	case "S":
 		if current := m.PlaySchedule.Current; m.PlaySchedule.Enabled && current >= 0 {
-			if m.PlaySchedule.Skipped == nil {
-				m.PlaySchedule.Skipped = make(map[int]bool)
-			}
-			m.PlaySchedule.Skipped[current] = true
+			m = m.skipPlayScheduleSlot(current)
 			m = m.finishBlindStation()
 			m.ShowCalendar.Status = "Skipped this Play Schedule slot."
 		}
 	case "X":
 		if m.PlaySchedule.Enabled {
 			m = m.finishBlindStation()
+			m.PlaySchedule.Enabled = false
+			m = m.updateScheduleResume()
 			m.PlaySchedule = playScheduleState{}
 			m.ShowCalendar.Status = "Play Schedule stopped."
 		}
@@ -184,10 +193,22 @@ func (m model) updateShowCalendar(key string) (tea.Model, tea.Cmd) {
 
 func (m model) renderShowCalendar() string {
 	view := m.ShowCalendar
-	const footer = "↑↓ airing • ↵ tune • r refresh • P play/pause • S skip slot • X stop schedule • esc"
+	if view.Lineup != nil {
+		return m.renderScheduleLineup()
+	}
+	const footer = "↑↓ airing • ↵ tune • r refresh • L lineup • R resume lineup • P play/pause • S skip slot • X stop schedule • esc"
 	var rows []string
 	if view.Status != "" {
 		rows = append(rows, view.Status)
+	}
+	if m.PlaySchedule.Enabled && !m.PlaySchedule.Paused {
+		if at, index, ok := nextScheduleSwitch(m.PlaySchedule, time.Now()); ok {
+			label := "No following slot"
+			if index >= 0 {
+				label = scheduleSlotLabel(m.PlaySchedule.Slots[index])
+			}
+			rows = append(rows, fmt.Sprintf("Next switch %s · %s", at.Local().Format("15:04"), label))
+		}
 	}
 	if len(view.Entries) == 0 {
 		rows = append(rows, "No upcoming airings for followed shows.")

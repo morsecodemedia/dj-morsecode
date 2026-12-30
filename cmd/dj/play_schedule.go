@@ -31,6 +31,7 @@ type scheduledListen struct {
 }
 
 type playScheduleState struct {
+	Policy          scheduleTransitionPolicy
 	BlindMedia      int64
 	BlindMusic      []source.MediaItem
 	RecentMedia     []source.ItemRef
@@ -43,7 +44,11 @@ type playScheduleState struct {
 	Slots           []scheduledListen
 }
 
-func (m model) startPlaySchedule(now time.Time) model {
+func (m model) preparePlaySchedule(now time.Time) (playScheduleState, error) {
+	policy, err := readScheduleTransitionPolicy()
+	if err != nil {
+		return playScheduleState{}, err
+	}
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	until := midnight.AddDate(0, 0, 1)
 	var slots []scheduledListen
@@ -55,19 +60,16 @@ func (m model) startPlaySchedule(now time.Time) model {
 	}
 	rules, err := readDJSchedule()
 	if err != nil {
-		m.ShowCalendar.Status = "Could not read the DJ schedule."
-		return m
+		return playScheduleState{}, fmt.Errorf("could not read the DJ schedule: %w", err)
 	}
 	if len(rules) > 0 {
 		dir, err := djSetFolder()
 		if err != nil {
-			m.ShowCalendar.Status = "Could not locate the DJ Set folder."
-			return m
+			return playScheduleState{}, fmt.Errorf("could not locate the DJ Set folder: %w", err)
 		}
 		sets, err := readSavedDJSets(dir)
 		if err != nil {
-			m.ShowCalendar.Status = "Could not read saved DJ Sets."
-			return m
+			return playScheduleState{}, fmt.Errorf("could not read saved DJ Sets: %w", err)
 		}
 		for _, rule := range rules {
 			at, ok := nextDJOccurrence(rule, midnight)
@@ -79,28 +81,24 @@ func (m model) startPlaySchedule(now time.Time) model {
 	}
 	path, err := appConfigPath("schedule-blind-blocks.json")
 	if err != nil {
-		m.ShowCalendar.Status = "Could not locate Blind Block settings."
-		return m
+		return playScheduleState{}, fmt.Errorf("could not locate Blind Block settings: %w", err)
 	}
 	blocks, err := readOptionalJSON[[]scheduleBlindBlock](path)
 	if err != nil || len(blocks) > 100 {
-		m.ShowCalendar.Status = "Could not read schedule-blind-blocks.json."
-		return m
+		return playScheduleState{}, fmt.Errorf("could not read schedule-blind-blocks.json or more than 100 blocks were configured")
 	}
 	for i := range blocks {
 		block := &blocks[i]
 		start, end, active, err := blindBlockWindow(*block, midnight)
 		if err != nil {
-			m.ShowCalendar.Status = fmt.Sprintf("Invalid Blind Block %d. Check times, weekdays, and rotation settings.", i+1)
-			return m
+			return playScheduleState{}, fmt.Errorf("invalid Blind Block %d: %w", i+1, err)
 		}
 		if active && start.Before(until) && end.After(now) {
 			slots = append(slots, scheduledListen{Start: start, End: end, Title: "Blind Block", Blind: block})
 		}
 	}
 	if len(slots) == 0 {
-		m.ShowCalendar.Status = "No supported airings, saved sets, or Blind Blocks remain today."
-		return m
+		return playScheduleState{}, fmt.Errorf("no supported airings, saved sets, or Blind Blocks remain today")
 	}
 	slices.SortStableFunc(slots, func(a, b scheduledListen) int {
 		return cmp.Or(a.Start.Compare(b.Start), cmp.Compare(a.Title, b.Title))
@@ -113,9 +111,7 @@ func (m model) startPlaySchedule(now time.Time) model {
 			}
 		}
 	}
-	m.PlaySchedule = playScheduleState{Enabled: true, Slots: slots, Current: -1, Until: until, BlindMusic: music}
-	m.ShowCalendar.Status = fmt.Sprintf("Play Schedule active for %d slots today.", len(slots))
-	return m
+	return playScheduleState{Policy: policy, Slots: slots, Current: -1, Until: until, BlindMusic: music}, nil
 }
 
 func blindBlockWindow(block scheduleBlindBlock, day time.Time) (time.Time, time.Time, bool, error) {
@@ -149,7 +145,7 @@ func blindBlockWindow(block scheduleBlindBlock, day time.Time) (time.Time, time.
 	return start, end, selected && start.Format("15:04") == block.From && end.Format("15:04") == block.Until, nil
 }
 
-func activeScheduleSlot(slots []scheduledListen, skipped map[int]bool, current int, now time.Time) int {
+func selectScheduleSlot(slots []scheduledListen, skipped map[int]bool, current int, now time.Time, policy scheduleTransitionPolicy) int {
 	best := -1
 	for i, s := range slots {
 		if skipped[i] || now.Before(s.Start) || !now.Before(s.End) || s.Set != nil && i != current && now.Sub(s.Start) >= time.Minute {
@@ -157,7 +153,7 @@ func activeScheduleSlot(slots []scheduledListen, skipped map[int]bool, current i
 		}
 		if best < 0 ||
 			(slots[best].Blind != nil && s.Blind == nil) ||
-			(slots[best].Blind == nil) == (s.Blind == nil) && s.Start.After(slots[best].Start) {
+			(slots[best].Blind == nil) == (s.Blind == nil) && policy.preferStart(s.Start, slots[best].Start) {
 			best = i
 		}
 	}
@@ -171,11 +167,13 @@ func (m model) tickPlaySchedule(now time.Time) model {
 	}
 	if !now.Before(state.Until) {
 		m = m.finishBlindStation()
+		m.PlaySchedule.Enabled = false
+		m = m.updateScheduleResume()
 		m.PlaySchedule = playScheduleState{}
 		m.ShowCalendar.Status = "Today's Play Schedule ended."
 		return m
 	}
-	picked := activeScheduleSlot(state.Slots, state.Skipped, state.Current, now)
+	picked := selectScheduleSlot(state.Slots, state.Skipped, state.Current, now, state.Policy)
 	if picked < 0 {
 		state.Current = -1
 		return m.finishBlindStation()
@@ -183,6 +181,11 @@ func (m model) tickPlaySchedule(now time.Time) model {
 	slot := state.Slots[picked]
 	if picked == state.Current {
 		if slot.Blind == nil {
+			if state.Policy.Unavailable == "continue" && slot.StationID != "" &&
+				m.PendingStationID != slot.StationID && m.CurrentStationID != slot.StationID &&
+				slices.Contains(m.FailedStationIDs, slot.StationID) {
+				return m.skipPlayScheduleSlot(picked)
+			}
 			return m
 		}
 		rotationDue := slot.Blind.RotateMinutes > 0 && now.Sub(state.LastPick) >= time.Duration(slot.Blind.RotateMinutes)*time.Minute
@@ -243,10 +246,15 @@ func (m model) tickPlaySchedule(now time.Time) model {
 		next, started := m.loadStation(*station)
 		if started && slot.Blind != nil {
 			next.PlaySchedule.BlindStation, next.PlaySchedule.BlindMedia = station.ID, 0
+		} else if !started && slot.Blind == nil && state.Policy.Unavailable == "continue" {
+			next = next.skipPlayScheduleSlot(picked)
 		}
 		return next
 	}
 	m.PlaybackStatus = "The scheduled station is unavailable."
+	if state.Policy.Unavailable == "continue" {
+		return m.skipPlayScheduleSlot(picked)
+	}
 	return m
 }
 

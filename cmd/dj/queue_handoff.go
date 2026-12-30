@@ -131,6 +131,9 @@ func (m model) resumeQueueOwner(owner queueOwner) model {
 	if started {
 		next.PlayingFromQueue = true
 		next.PendingMediaOffset = max(0, owner.Position)
+		if saved, err := readRadioInterlude(m.MediaQueuePath); err == nil && saved.Interlude.StationID != "" {
+			next.RadioInterlude, next.RadioInterludeRevision = saved.Interlude, saved.Revision
+		}
 		next.MediaQueueOpen = false
 	}
 	return next

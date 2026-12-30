@@ -30,7 +30,7 @@ func TestPlaySchedulePrefersShowAndReturnsToBlindBlock(t *testing.T) {
 		{90 * time.Minute, 1, 0, nil},
 		{2 * time.Hour, 0, -1, nil},
 	} {
-		if got := activeScheduleSlot(slots, step.skipped, step.current, start.Add(step.offset)); got != step.want {
+		if got := selectScheduleSlot(slots, step.skipped, step.current, start.Add(step.offset), scheduleTransitionPolicy{}); got != step.want {
 			t.Fatalf("at %s: got %d, want %d", step.offset, got, step.want)
 		}
 	}
@@ -84,5 +84,64 @@ func TestFollowedCalendarPlayScheduleControls(t *testing.T) {
 	next, _ = m.updateShowCalendar("X")
 	if next.(model).PlaySchedule.Enabled {
 		t.Fatal("stop control did not clear automation")
+	}
+}
+
+func TestScheduleLineupCanExcludeUpcomingSlots(t *testing.T) {
+	setStationImportConfig(t)
+	now := time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)
+	m := model{ShowCalendar: showCalendar{
+		Open: true,
+		Entries: []showAiring{
+			{Show: followedRadioShow{StationID: "first"}, Program: radioProgram{Title: "First", Start: now.Add(time.Hour), End: now.Add(3 * time.Hour)}},
+			{Show: followedRadioShow{StationID: "second"}, Program: radioProgram{Title: "Second", Start: now.Add(2 * time.Hour), End: now.Add(4 * time.Hour)}},
+		},
+	}}
+	m = m.openScheduleLineup(now)
+	if m.ShowCalendar.Lineup == nil {
+		t.Fatal("schedule lineup did not open")
+	}
+	next, _ := m.updateScheduleLineup(" ", now)
+	next, _ = next.(model).updateScheduleLineup("enter", now)
+	m = next.(model)
+	if !m.PlaySchedule.Enabled || !m.PlaySchedule.Skipped[0] || m.PlaySchedule.Skipped[1] || m.ShowCalendar.Lineup != nil {
+		t.Fatalf("unexpected selected schedule: %+v", m.PlaySchedule)
+	}
+	if at, i, ok := nextScheduleSwitch(m.PlaySchedule, now); !ok || i != 1 || !at.Equal(now.Add(2*time.Hour)) {
+		t.Fatalf("next switch did not respect selection: %v, %d, %t", at, i, ok)
+	}
+}
+
+func TestScheduleResumeUsesOnlyStillMatchingSelectedSlots(t *testing.T) {
+	setStationImportConfig(t)
+	now := time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)
+	path, err := appConfigPath("play-schedule.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveStateJSON(path, scheduleTransitionPolicy{OfferResume: true, Overlap: "earliest"}); err != nil {
+		t.Fatal(err)
+	}
+	first := showAiring{Show: followedRadioShow{StationID: "first"}, Program: radioProgram{Title: "First", Start: now.Add(time.Hour), End: now.Add(3 * time.Hour)}}
+	second := showAiring{Show: followedRadioShow{StationID: "second"}, Program: radioProgram{Title: "Second", Start: now.Add(2 * time.Hour), End: now.Add(4 * time.Hour)}}
+	m := model{ShowCalendar: showCalendar{Entries: []showAiring{first, second}}}
+	m = m.startPlaySchedule(now)
+	if !m.PlaySchedule.Enabled {
+		t.Fatal(m.ShowCalendar.Status)
+	}
+	third := second
+	third.Show.StationID, third.Program.Title = "third", "Newly added"
+	second.Program.Start = second.Program.Start.Add(15 * time.Minute)
+	resumed := (model{ShowCalendar: showCalendar{Entries: []showAiring{first, second, third}}}).reopenScheduleFromCheckpoint(now)
+	review := resumed.ShowCalendar.Lineup
+	if resumed.PlaySchedule.Enabled || review == nil || !review.Plan.Skipped[1] || !review.Plan.Skipped[2] || review.Plan.Skipped[0] {
+		t.Fatalf("unexpected resumed lineup: %+v", review)
+	}
+	plan := m.PlaySchedule
+	if got := selectScheduleSlot(plan.Slots, nil, -1, now.Add(150*time.Minute), plan.Policy); got != 0 {
+		t.Fatalf("earliest overlap policy selected slot %d", got)
+	}
+	if got := selectScheduleSlot(plan.Slots, nil, -1, now.Add(150*time.Minute), scheduleTransitionPolicy{}); got != 1 {
+		t.Fatalf("latest overlap policy selected slot %d", got)
 	}
 }

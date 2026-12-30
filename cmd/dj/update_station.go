@@ -15,7 +15,6 @@ import (
 )
 
 func (m model) loadStation(station radio.Station) (model, bool) {
-	m = m.clearRadioInterlude()
 	m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
 	requested := time.Now()
 	m = m.notePlaybackIncident(requested, incidentStationRequest, time.Time{})
@@ -32,7 +31,7 @@ func (m model) loadStation(station radio.Station) (model, bool) {
 		return next.notePlaybackIncident(time.Now(), incidentFailed, time.Time{}), false
 	}
 
-	m = next.clearLoadedPlayback()
+	m = next.clearLoadedPlayback().clearRadioInterlude()
 	m.PendingEntryID = next.PendingEntryID
 	m.PendingStationID = station.ID
 	m.StationEndpoint = next.StationEndpoint
@@ -65,14 +64,14 @@ func (m model) mediaPlaybackAddress(item source.MediaItem) (string, error) {
 }
 
 func (m model) loadSourceMedia(item source.MediaItem) (model, bool) {
-	return m.loadSourceMediaForQueue(item, false)
+	return m.loadSourceMediaForSet(item, false, false, false)
 }
 
 func (m model) loadSourceMediaForQueue(item source.MediaItem, suspendSet bool) (model, bool) {
-	return m.loadSourceMediaForSet(item, suspendSet, false)
+	return m.loadSourceMediaForSet(item, suspendSet, false, true)
 }
 
-func (m model) loadSourceMediaForSet(item source.MediaItem, suspendSet, keepSet bool) (model, bool) {
+func (m model) loadSourceMediaForSet(item source.MediaItem, suspendSet, keepSet, keepInterlude bool) (model, bool) {
 	address, err := m.mediaPlaybackAddress(item)
 	if err != nil {
 		m.PlaybackStatus = safeDiagnostic(err.Error())
@@ -109,7 +108,10 @@ func (m model) loadSourceMediaForSet(item source.MediaItem, suspendSet, keepSet 
 		return m.notePlaybackIncident(time.Now(), incidentFailed, requested), false
 	}
 
-	m = m.clearLoadedPlayback().clearRadioInterlude()
+	m = m.clearLoadedPlayback()
+	if !keepInterlude {
+		m = m.clearRadioInterlude()
+	}
 	m.PendingEntryID = id
 	m.PendingMedia = item
 	m.SpokenItemPreference = preferenceForMedia(item)

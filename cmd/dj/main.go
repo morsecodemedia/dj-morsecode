@@ -262,6 +262,7 @@ type model struct {
 	QueuePreflight               queuePreflight
 	SmartQueues                  smartQueueView
 	RadioInterlude               radioInterlude
+	RadioInterludeRevision       string
 	MediaQueuePath               string
 	MediaQueue                   []source.MediaItem
 	SkippedMedia                 []skippedMedia
@@ -1501,6 +1502,17 @@ func main() {
 			err = manageAgendaYouTube(os.Args[2:], os.Stdin, os.Stdout)
 		case "broadcast-plan":
 			err = saveBroadcastPlan(os.Args[2:], os.Stdin, os.Stdout)
+		case "broadcast-destination", "broadcast-send":
+			expected := 3
+			if os.Args[1] == "broadcast-send" {
+				expected++
+			}
+			if len(os.Args) != expected {
+				stationImportUsage()
+			}
+			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+			err = publishPrerecordedBroadcast(ctx, os.Args[2:], os.Stdin, os.Stdout)
+			cancel()
 		case "broadcast-rehearse":
 			if len(os.Args) != 4 {
 				stationImportUsage()
@@ -1995,6 +2007,8 @@ Programming and listening
   dj broadcast-plan NAME RFC3339 RUNDOWN.json
   dj broadcast-rundown FILE.json
   dj broadcast-rehearse RUNDOWN.json OUTPUT.wav
+  dj broadcast-destination DESTINATION.json
+  dj broadcast-send DESTINATION.json RUNDOWN.json
   dj schedule-overrides list
   dj schedule-overrides undo skip|once NAME RFC3339
   dj schedule-once SET skip|RFC3339 [REPLACEMENT_SET]
@@ -2175,57 +2189,63 @@ func runDJ(catalogStatus string) error {
 		return fmt.Errorf("could not create lyric trace file: %w", traceErr)
 	}
 	defer lyricTrace.close()
+	interlude, interludeErr := readRadioInterlude(queuePath)
+	if interludeErr != nil {
+		catalogStatus = appendPlaybackStatus(catalogStatus, "Could not recover saved radio return.")
+	}
 	p := tea.NewProgram(model{
-		RadioLyricTrace:      lyricTrace,
-		ArtistProfiles:       artistProfiles,
-		ReducedStations:      reduced,
-		MediaQueuePath:       queuePath,
-		MediaProgressPath:    progressPath,
-		PodcastPath:          podcastPath,
-		PodcastRelay:         podcastRelay,
-		RadioRelay:           radioRelay,
-		DirectRadioRelay:     directRadio,
-		EpisodeStatusPath:    episodePath,
-		EpisodeCachePath:     episodeCachePath,
-		EpisodeCache:         episodeCache,
-		SpokenSpeedPath:      speedPath,
-		SpokenSpeed:          speed,
-		EpisodeRecords:       episodeRecords,
-		PodcastSubscriptions: podcasts,
-		MediaPositions:       positions,
-		Navidrome:            remoteLibrary,
-		Jellyfin:             jellyfinLibrary,
-		ExtraRemoteLibraries: extraLibraries,
-		AppleMusic:           appleCatalog,
-		MediaQueue:           queue.Upcoming,
-		QueueOwnerID:         observationSink.SessionID,
-		SkippedMedia:         queue.Skipped,
-		MusicRoots:           roots,
-		StationVariety:       variety,
-		MusicDirectory:       configuredMusicDirectory(),
-		PinnedIntents:        pinned,
-		StreamPreference:     streamPreference,
-		ProviderConfigErrors: map[string]bool{"Jellyfin": jellyfinErr != nil, "Navidrome": remoteErr != nil, "Apple Music": appleErr != nil, "Podcast RSS": podcastErr != nil},
-		Discoverer:           discoverer,
-		SessionPath:          sessionPath,
-		HomeLayout:           homeLayout,
-		AudioLeveling:        leveling,
-		SavedSession:         savedSession,
-		DJSetProgressPath:    djSetProgressPath,
-		SavedDJSetProgress:   djSetProgress,
-		Player:               playback,
-		EnrichmentService:    enrichmentService,
-		ContextService:       contextService,
-		ObservationService:   observationService,
-		ObservationHistory:   observationSink,
-		ListeningProjection:  &listeningProjection{},
-		LyricsVisible:        false,
-		Favorites:            favorites,
-		FavoritesError:       favoritesErr,
-		HiddenStations:       hidden,
-		HiddenStationsError:  hiddenErr,
-		PlaybackStatus:       catalogStatus,
-		CustomShortcuts:      shortcuts,
+		RadioInterlude:         interlude.Interlude,
+		RadioInterludeRevision: interlude.Revision,
+		RadioLyricTrace:        lyricTrace,
+		ArtistProfiles:         artistProfiles,
+		ReducedStations:        reduced,
+		MediaQueuePath:         queuePath,
+		MediaProgressPath:      progressPath,
+		PodcastPath:            podcastPath,
+		PodcastRelay:           podcastRelay,
+		RadioRelay:             radioRelay,
+		DirectRadioRelay:       directRadio,
+		EpisodeStatusPath:      episodePath,
+		EpisodeCachePath:       episodeCachePath,
+		EpisodeCache:           episodeCache,
+		SpokenSpeedPath:        speedPath,
+		SpokenSpeed:            speed,
+		EpisodeRecords:         episodeRecords,
+		PodcastSubscriptions:   podcasts,
+		MediaPositions:         positions,
+		Navidrome:              remoteLibrary,
+		Jellyfin:               jellyfinLibrary,
+		ExtraRemoteLibraries:   extraLibraries,
+		AppleMusic:             appleCatalog,
+		MediaQueue:             queue.Upcoming,
+		QueueOwnerID:           observationSink.SessionID,
+		SkippedMedia:           queue.Skipped,
+		MusicRoots:             roots,
+		StationVariety:         variety,
+		MusicDirectory:         configuredMusicDirectory(),
+		PinnedIntents:          pinned,
+		StreamPreference:       streamPreference,
+		ProviderConfigErrors:   map[string]bool{"Jellyfin": jellyfinErr != nil, "Navidrome": remoteErr != nil, "Apple Music": appleErr != nil, "Podcast RSS": podcastErr != nil},
+		Discoverer:             discoverer,
+		SessionPath:            sessionPath,
+		HomeLayout:             homeLayout,
+		AudioLeveling:          leveling,
+		SavedSession:           savedSession,
+		DJSetProgressPath:      djSetProgressPath,
+		SavedDJSetProgress:     djSetProgress,
+		Player:                 playback,
+		EnrichmentService:      enrichmentService,
+		ContextService:         contextService,
+		ObservationService:     observationService,
+		ObservationHistory:     observationSink,
+		ListeningProjection:    &listeningProjection{},
+		LyricsVisible:          false,
+		Favorites:              favorites,
+		FavoritesError:         favoritesErr,
+		HiddenStations:         hidden,
+		HiddenStationsError:    hiddenErr,
+		PlaybackStatus:         catalogStatus,
+		CustomShortcuts:        shortcuts,
 	})
 
 	final, err := p.Run()

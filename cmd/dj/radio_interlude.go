@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/rand"
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
@@ -16,6 +19,7 @@ type radioInterlude struct {
 func (m model) finishRadioInterlude() model {
 	if m.RadioInterlude.StationID != "" {
 		m.RadioInterlude.Ready = true
+		m = m.storeRadioInterlude(m.RadioInterlude)
 		if m.PlaybackStatus == "" {
 			m.PlaybackStatus = "Queue finished. Resume radio from Home."
 		}
@@ -42,7 +46,7 @@ func (m model) resumeRadioInterlude() model {
 	station, ok := radio.Find(interlude.StationID)
 	if !ok {
 		m.PlaybackStatus = "The previous station is unavailable."
-		m.RadioInterlude = radioInterlude{}
+		m = m.clearRadioInterlude()
 		return m
 	}
 	next, _ := m.loadStation(*station)
@@ -50,6 +54,61 @@ func (m model) resumeRadioInterlude() model {
 }
 
 func (m model) clearRadioInterlude() model {
-	m.RadioInterlude = radioInterlude{}
+	if m.RadioInterlude.StationID == "" {
+		return m
+	}
+	return m.storeRadioInterlude(radioInterlude{})
+}
+
+type savedRadioInterlude struct {
+	Interlude radioInterlude
+	Revision  string
+}
+
+func readRadioInterlude(queuePath string) (savedRadioInterlude, error) {
+	if queuePath == "" {
+		return savedRadioInterlude{}, nil
+	}
+	state, err := readOptionalJSON[savedRadioInterlude](queuePath + ".interlude.json")
+	if err != nil {
+		return savedRadioInterlude{}, err
+	}
+	if state.Revision == "" || state.Interlude.StationID == "" {
+		return savedRadioInterlude{}, nil
+	}
+	return state, nil
+}
+
+func (m model) storeRadioInterlude(next radioInterlude) model {
+	m.RadioInterlude = next
+	if m.MediaQueuePath == "" {
+		return m
+	}
+	path := m.MediaQueuePath + ".interlude.json"
+	err := withStateLock(path, func() error {
+		current, err := readRadioInterlude(m.MediaQueuePath)
+		if err != nil {
+			return err
+		}
+		if current.Revision != m.RadioInterludeRevision {
+			return errStateChanged
+		}
+		if next.StationID == "" {
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			m.RadioInterludeRevision = ""
+			return nil
+		}
+		revision := rand.Text()
+		if err := saveStateJSON(path, savedRadioInterlude{Interlude: next, Revision: revision}); err != nil {
+			return err
+		}
+		m.RadioInterludeRevision = revision
+		return nil
+	})
+	if err != nil {
+		m.PlaybackStatus = appendPlaybackStatus(m.PlaybackStatus, fmt.Sprintf("Save radio return: %v", err))
+	}
 	return m
 }

@@ -19,7 +19,10 @@ func rehearseBroadcast(ctx context.Context, planPath, output string, out io.Writ
 	if err != nil {
 		return err
 	}
-	root := filepath.Dir(planPath)
+	return renderBroadcastRundown(ctx, rundown, filepath.Dir(planPath), output, out)
+}
+
+func renderBroadcastRundown(ctx context.Context, rundown broadcastRundown, root, output string, out io.Writer) error {
 	if err := writeBroadcastRundown(rundown, root, out); err != nil {
 		return err
 	}
@@ -95,6 +98,7 @@ func renderRehearsalPCM(ctx context.Context, ffmpeg, path string, seconds int, d
 		"-format_whitelist", "wav,mp3,flac,aac,mov,ogg,matroska,webm,aiff",
 		"-i", file, "-map", "0:a:0", "-af", "apad",
 		"-t", fmt.Sprint(seconds), "-ar", fmt.Sprint(rehearsalSampleRate), "-ac", "2", "-f", "s16le", "pipe:1")
+	cmd.Env = broadcastEncoderEnvironment()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

@@ -47,6 +47,15 @@ func (m model) diagnosticReport() string {
 		report += fmt.Sprintf("Radio lyric source %s; timing anchor %s; match %s\n",
 			m.LyricsState.String(), m.RadioLyricsClock.anchorSource, m.radioLyricMatchStatus())
 		report += "Radio lyric timing " + m.radioLyricTimingStatus(time.Now()) + "\n"
+		if m.RadioLyricsClock.publisherCompared {
+			gap := m.RadioLyricsClock.publisherGap
+			report += fmt.Sprintf("Radio lyric anchor gap %s · observed boundary retained", gap.Round(time.Millisecond))
+			if gap > 2*time.Second {
+				report += " · timing disagreement"
+			}
+			report += "\n"
+		}
+
 		report += "Lyric calibration source " + m.RadioLyricsClock.calibrationSource + "\n"
 		if m.LyricMatchReason != "" {
 			report += "Radio lyric lookup " + m.LyricMatchReason + "\n"

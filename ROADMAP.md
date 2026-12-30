@@ -71,6 +71,13 @@ Manual and platform work remains open:
 - Added the Instruments and Overdubs DJ Notes edition, durable transcript review plans, and transcript passage collections.
 - Added offline pack planning, per-episode repair, reviewed audiobook part replacement, selective queue snapshot restoration, date-range listening recaps, history deletion impact previews, and reader validation during recovery rehearsal.
 
+### Playback continuity and recovery
+
+- Verified radio lyrics across mpv failover and added calibration history and undo, publisher adapter checks, timing anchor comparison, and local LRC audit.
+- Added station reconciliation impact previews, paired DJ Set simulations, calendar replacement and retirement, station discovery digests, and reviewed DJ Note editions.
+- Added local transcript editions, sequential passage playback, resumable offline packs, reviewed episode identities, audiobook migration rehearsal, and queue import preflight.
+- Added lyric coverage retention and pruning, cross-feature state consistency checks, synthetic playback soak tests, and an isolated release upgrade rehearsal.
+
 ## Current Foundation
 
 DJ MorseCode currently provides:

@@ -24,6 +24,7 @@ type transcriptView struct {
 	RootID       int64
 	Cancel       context.CancelFunc
 	Data         podcast.Transcript
+	Local        podcast.Transcript
 	Status       string
 	Searching    bool
 	Draft, Query string
@@ -56,6 +57,12 @@ func (m model) openTranscript() (tea.Model, tea.Cmd) {
 		}
 	}
 	m.Transcript.Versions = len(podcast.TranscriptVersions(m.Transcript.Item))
+	m.Transcript.Local = readLocalTranscript(m.Transcript.Item)
+	if len(m.Transcript.Local.Cues) > 0 {
+		m.Transcript.Versions++
+		return m.loadTranscriptVersion(m.Transcript.Versions - 1)
+	}
+
 	if offline := readOfflineEpisodeMetadata(m.Transcript.Item); len(offline.Transcript.Cues) > 0 {
 		m.Transcript.Data, m.Transcript.Version, m.Transcript.Follow = offline.Transcript, offline.TranscriptVersion, offline.Transcript.Timed
 		m.Transcript.Status = "Downloaded publisher transcript."
@@ -73,6 +80,21 @@ func (m model) loadTranscriptVersion(start int) (tea.Model, tea.Cmd) {
 	if view.Cancel != nil {
 		view.Cancel()
 	}
+	if len(view.Local.Cues) > 0 && start == view.Versions-1 {
+		view.Request++
+		view.Cancel = nil
+		view.Data, view.Version, view.Status, view.Speaker = view.Local, start, "Local transcript edition.", ""
+		view.Offset, view.Match, view.Follow = 0, 0, view.Local.Timed
+		return m, nil
+	}
+	if offline := readOfflineEpisodeMetadata(view.Item); len(offline.Transcript.Cues) > 0 && offline.TranscriptVersion == start {
+		view.Request++
+		view.Cancel = nil
+		view.Data, view.Version, view.Status, view.Speaker = offline.Transcript, start, "Downloaded publisher transcript.", ""
+		view.Offset, view.Match, view.Follow = 0, 0, offline.Transcript.Timed
+		return m, nil
+	}
+
 	view.Request++
 	request, root, item := view.Request, view.RootID, view.Item
 	ctx, cancel := context.WithTimeout(context.Background(), 16*time.Second)

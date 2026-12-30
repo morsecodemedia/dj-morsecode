@@ -3,14 +3,18 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
+	"github.com/morsecodemedia/dj-morsecode/internal/music"
 	"github.com/morsecodemedia/dj-morsecode/internal/player"
 	"github.com/morsecodemedia/dj-morsecode/internal/player/mpv"
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 )
 
 func TestLiveMPVRadioLyricSync(t *testing.T) {
@@ -116,4 +120,63 @@ func TestLiveMPVRadioLyricSync(t *testing.T) {
 	if m.RadioLyricsClock.anchored {
 		t.Fatal("new stream inherited prior anchor")
 	}
+	// Exercise the application's recovery logic as the primary HTTP stream ends.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/wav")
+		if r.URL.Path == "/primary" {
+			_, _ = w.Write(smokeWAV())
+			return
+		}
+		_, _ = w.Write(audio)
+	}))
+	defer server.Close()
+	primary, backup := server.URL+"/primary", server.URL+"/backup"
+	m, _ = (model{Player: client}).loadStation(radio.Station{ID: "fixture", StreamURL: primary, BackupURLs: []string{backup}})
+	if m.PendingEntryID == 0 {
+		t.Fatal("primary failed to load")
+	}
+	onPrimary := waitSample(func(s playbackSnapshot) bool { return s.RootID == m.PendingEntryID && !s.IsIdle })
+	m, _ = m.reconcilePlayback(onPrimary, time.Now())
+	if m.StationEndpoint != primary || m.CurrentStationID == "" {
+		t.Fatal("primary was not confirmed")
+	}
+	m.LastTrack = "primary-track"
+	m.RadioTrackGeneration++
+	m.PlaybackItem = a
+	m.Song = music.Song{Timeline: []music.Cue{{Text: "Old synthetic cue"}}}
+	m.RadioLyricsClock = radioLyricClock{track: m.LastTrack, root: onPrimary.RootID, entry: onPrimary.EntryID, anchored: true, playing: true}
+	generation := m.RadioTrackGeneration
+	drop := waitSample(func(s playbackSnapshot) bool { return s.IsIdle })
+	droppedAt := time.Now()
+	m, _ = m.reconcilePlayback(drop, droppedAt)
+	m, _ = m.reconcilePlayback(drop, droppedAt.Add(stationDropGracePeriod+time.Millisecond))
+	if m.StationEndpoint != backup || len(m.Song.Timeline) != 0 {
+		t.Fatalf("failed to clear primary cues and start backup: %q", m.PlaybackStatus)
+	}
+	onBackup := waitSample(func(s playbackSnapshot) bool { return s.RootID == m.PendingEntryID && !s.IsIdle })
+	m, _ = m.reconcilePlayback(onBackup, time.Now())
+	m.LastTrack, m.PlaybackItem = "backup-track", a
+	m.RadioTrackGeneration++
+	m = m.updateRadioLyricClock(onBackup, playbackTrack{TrackID: m.LastTrack, Observed: true}, metadata.PlaybackItem{}, time.Now())
+	reply := radioPublisherLyricsMsg{generation: generation, track: "primary-track", station: "fixture", ok: true, play: publisherRadioPlay{LivePerformance: true, Airdate: droppedAt}}
+	stale, _ := m.receiveRadioPublisherLyrics(reply, time.Now())
+	m = stale.(model)
+	if m.RadioLyricsLiveVersion || m.RadioLyricsClock.anchored {
+		t.Fatal("stale primary response contaminated the backup")
+	}
+	newBoundary := waitSample(func(s playbackSnapshot) bool {
+		return s.RootID == onBackup.RootID && s.Position >= onBackup.Position+100*time.Millisecond
+	})
+	m.LastTrack, m.PlaybackItem = "fresh-track", b
+	m = m.updateRadioLyricClock(newBoundary, playbackTrack{TrackID: m.LastTrack, Observed: true}, a, time.Now())
+	m.Song = music.Song{Timeline: []music.Cue{{Time: 100 * time.Millisecond, Text: "Fresh synthetic cue"}}}
+	reliable := waitSample(func(s playbackSnapshot) bool {
+		return s.RootID == onBackup.RootID && s.Position >= newBoundary.Position+100*time.Millisecond
+	})
+	m.RadioLyricsClock.samplePlayback(reliable, time.Now())
+	if len(m.playbackLyricsSong().Timeline) != 1 || m.playbackPosition() < 100*time.Millisecond {
+		t.Fatal("backup did not regain reliable timing")
+	}
+	t.Logf("failover to reliable cue: %s", time.Since(droppedAt).Round(time.Millisecond))
+
 }

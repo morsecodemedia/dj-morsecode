@@ -15,7 +15,8 @@ func refreshSubscribedPodcast(ctx context.Context, sub podcastSubscription, cach
 		if cached.FetchedFrom != "" && cached.FetchedFrom != sub.URL {
 			cached = podcast.Feed{}
 		}
-		return podcast.RefreshFeed(ctx, sub.URL, cached)
+		feed, err := podcast.RefreshFeed(ctx, sub.URL, cached)
+		return applyEpisodeAliases(feed), err
 	}
 	// Keep cache validators scoped to the current publisher endpoint.
 	if cached.FetchedFrom == sub.PublisherURL {
@@ -27,7 +28,7 @@ func refreshSubscribedPodcast(ctx context.Context, sub podcastSubscription, cach
 	if err != nil {
 		return podcast.Feed{}, err
 	}
-	return preservePodcastFeedIdentity(feed, sub.URL), nil
+	return applyEpisodeAliases(preservePodcastFeedIdentity(feed, sub.URL)), nil
 }
 
 func preservePodcastFeedIdentity(feed podcast.Feed, identity string) podcast.Feed {

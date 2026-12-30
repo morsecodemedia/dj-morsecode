@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"net/url"
 	"regexp"
@@ -290,4 +291,17 @@ func parseCueTime(value string) (time.Duration, bool) {
 		return 0, false
 	}
 	return time.Duration(total * float64(time.Second)), true
+}
+
+func ParseLocalTranscript(data, extension string) (Transcript, error) {
+	switch extension {
+	case ".txt":
+		return parseTranscript(data, "text/plain")
+	case ".srt":
+		return parseTranscript(data, "application/x-subrip")
+	case ".vtt":
+		return parseTranscript(data, "text/vtt")
+	default:
+		return Transcript{}, fmt.Errorf("choose a local .txt, .srt, or .vtt file")
+	}
 }

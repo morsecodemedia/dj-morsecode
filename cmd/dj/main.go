@@ -1166,6 +1166,11 @@ func main() {
 				stationImportUsage()
 			}
 			err = exportListeningTime(os.Args[2], strings.Join(os.Args[3:], " "), os.Stdout)
+		case "audiobook-rehearse":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = rehearseAudiobookMigration(os.Args[2], os.Args[3], os.Stdout)
 		case "audiobook-replacement":
 			err = audiobookReplacement(os.Args[2:], os.Stdin, os.Stdout)
 		case "queue-snapshot-select":
@@ -1175,6 +1180,11 @@ func main() {
 			err = selectiveQueueRestore(os.Args[2], os.Stdin, os.Stdout)
 		case "queue-snapshots":
 			err = manageNamedQueueSnapshots(os.Args[2:], os.Stdin, os.Stdout)
+		case "moment-collection-play":
+			if len(os.Args) < 3 || len(os.Args) > 4 || len(os.Args) == 4 && os.Args[3] != "--restart" {
+				stationImportUsage()
+			}
+			err = playMomentCollection(os.Args[2], len(os.Args) == 4, os.Stdout)
 		case "moment-collection":
 			err = manageSavedMomentCollections(os.Args[2:], os.Stdout)
 		case "publisher-import":
@@ -1197,6 +1207,11 @@ func main() {
 				}
 				_, err = reportQualifiedRecordings(listens, time.Now(), 30*24*time.Hour, os.Stdout)
 			}
+		case "podcast-episode-identities":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = reviewPodcastEpisodeIDs(os.Args[2], os.Stdin, os.Stdout)
 		case "podcast-feed-move":
 			if len(os.Args) != 4 {
 				stationImportUsage()
@@ -1241,6 +1256,13 @@ func main() {
 				stationImportUsage()
 			}
 			err = stationSelectionDryRun(os.Args[2], os.Args[3:], os.Stdout)
+		case "station-calendar-retire":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = retireStationCalendar(os.Args[2], os.Stdin, os.Stdout)
+		case "set-compare":
+			err = compareSavedSets(os.Args[2:], os.Stdout)
 		case "station-calendar-import":
 			if len(os.Args) != 4 {
 				stationImportUsage()
@@ -1312,6 +1334,11 @@ func main() {
 				stationImportUsage()
 			}
 			err = scheduleOfflineEpisode(os.Args[2], os.Args[3], os.Args[4], os.Stdout)
+		case "offline-pack-pending", "offline-pack-resume":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = resumeOfflinePack(os.Args[1] == "offline-pack-resume", os.Stdout, time.Now())
 		case "offline-pack":
 			args := os.Args[2:]
 			var input io.Reader
@@ -1361,6 +1388,11 @@ func main() {
 				stationImportUsage()
 			}
 			err = exportOfflineTranscript(os.Args[2], os.Args[3], os.Stdout)
+		case "transcript-import":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = importLocalTranscript(os.Args[2], os.Args[3], os.Stdin, os.Stdout)
 		case "transcript-plan":
 			if len(os.Args) != 4 {
 				stationImportUsage()
@@ -1397,6 +1429,18 @@ func main() {
 				stationImportUsage()
 			}
 			err = clearLyricMisses(os.Args[2], os.Args[3], os.Stdout)
+		case "radio-publisher-check":
+			err = checkRadioPublisher(os.Args[2:], os.Stdout)
+		case "lrc-audit":
+			err = auditLyricFolders(os.Args[2:], os.Stdout)
+		case "lyric-coverage-prune":
+			err = manageLyricCoveragePrivacy(os.Args[2:], os.Stdin, os.Stdout)
+		case "state-check":
+			strict := len(os.Args) == 3 && os.Args[2] == "--strict"
+			if len(os.Args) != 2 && !strict {
+				stationImportUsage()
+			}
+			err = reportStateConsistency(os.Stdout, strict)
 		case "lyric-coverage":
 			if len(os.Args) > 2 && os.Args[2] == "compare" {
 				err = compareLyricCoverage(os.Args[3:], os.Stdout)
@@ -1509,6 +1553,16 @@ func main() {
 				stationImportUsage()
 			}
 			err = doctor(os.Stdout, structured)
+		case "station-discovery-digest":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = stationDiscoveryDigest(os.Stdout, time.Now())
+		case "dj-note-edition-review":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = reviewDJEdition(os.Args[2], os.Stdin, os.Stdout)
 		case "dj-note-review":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1615,6 +1669,8 @@ func main() {
 				stationImportUsage()
 			}
 			err = findStation(directory, args[0], args[1], os.Stdin, os.Stdout)
+		case "queue-import-review":
+			err = queueImportPreflight(os.Args[2:], os.Stdin, os.Stdout)
 		case "queue-import-m3u8", "queue-export-m3u8":
 			if len(os.Args) != 4 {
 				stationImportUsage()
@@ -1683,6 +1739,7 @@ Recovery and portability
   dj pack-export SET FILE
   dj collection-export NAME FILE
   dj collection-import FILE
+  dj queue-import-review FILE NAME [SUBSTITUTIONS.json] [--apply]
   dj queue-import-m3u8 FILE NAME
   dj queue-export-m3u8 NAME FILE
 
@@ -1711,6 +1768,7 @@ Programming and listening
   dj schedule-audit [--json]
   dj calendar-export FILE
   dj endpoint-trends STATION_ID
+  dj audiobook-rehearse OLD_PART_ID NEW_PART_ID
   dj audiobook-replacement list
   dj audiobook-replacement OLD_ID NEW_ID [--apply]
   dj queue-snapshot-select SNAPSHOT
@@ -1720,21 +1778,27 @@ Programming and listening
   dj station-recordings STATION_ID
   dj station-provenance STATION_ID
   dj publisher-import HOMEPAGE
+  dj moment-collection-play NAME [--restart]
   dj moment-collection list|moments|show NAME|save NAME MOMENT_ID...
   dj podcast-episode-speed FEED_URL EPISODE_ID SPEED|reset
   dj podcast-feed-move OLD_FEED_URL NEW_FEED_URL
+  dj podcast-episode-identities FEED_URL
   dj set-rehearsal NAME
   dj set-simulate NAME SEED [RFC3339_START]
   dj station-dry-run VIBE [EXCLUDED_STATION_ID...]
   dj schedule-rehearsal
   dj followed-show-changes
   dj station-calendar-import STATION_ID FILE
+  dj station-calendar-retire STATION_ID
+  dj set-compare FIRST SECOND SEED RFC3339_START
   dj library-reindex ROOT [--apply]
   dj remote-library-refresh jellyfin|navidrome [LIBRARY_ID] [--apply] [--skip-unchanged]
   dj offline-verify
   dj offline-jobs
   dj offline-resume JOB_ID
   dj offline-schedule FEED_URL EPISODE_ID RFC3339_TIME
+  dj offline-pack-pending
+  dj offline-pack-resume
   dj offline-pack [--apply] FEED_URL EPISODE_ID...
   dj offline-repair ID [verify|metadata|redownload]
   dj offline-run [--preview] [LIMIT]
@@ -1748,6 +1812,11 @@ Programming and listening
   dj lyric-shift [MUSICBRAINZ_RECORDING_ID MILLISECONDS|reset]
   dj lyric-retry ARTIST TITLE
   dj lyric-record MUSICBRAINZ_RECORDING_ID LRCLIB_ID|reset
+  dj radio-publisher-check STATION_ID ARTIST TITLE
+  dj lrc-audit [FOLDER...]
+  dj state-check [--strict]
+  dj lyric-coverage-prune FROM TO [STATION_ID] [--apply]
+  dj lyric-coverage-prune keep DAYS [--apply]
   dj lyric-coverage [STATION_ID]
   dj lyric-coverage compare FROM TO FROM TO [STATION_ID]
   dj radio-lyric-calibrate arm STATION_ID [--multi]
@@ -1757,8 +1826,12 @@ Programming and listening
   dj radio-lyric-calibrate compare STATION_ID FIRST SECOND
   dj radio-lyric-calibrate preview|set STATION_ID ENDPOINT MILLISECONDS
   dj radio-lyric-calibrate reset STATION_ID ENDPOINT
+  dj radio-lyric-calibrate history STATION_ID ENDPOINT
+  dj radio-lyric-calibrate undo STATION_ID ENDPOINT CHANGE
   dj dj-note-candidates [--research]
   dj dj-note-review RECORDING_ID
+  dj dj-note-edition-review FILE
+  dj station-discovery-digest
 
 Podcasts
   dj offline-audit [--json]
@@ -1766,6 +1839,7 @@ Podcasts
   dj transcript-export EPISODE FILE
   dj transcript-refresh EPISODE
   dj transcript-review EPISODE [--apply]
+  dj transcript-import EPISODE FILE
   dj transcript-plan EPISODE FILE
   dj transcript-plan-apply FILE
   dj transcript-collect NAME QUERY...

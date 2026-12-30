@@ -57,12 +57,16 @@ def verify_archive_inventory(archive):
         raise RuntimeError("Invalid CycloneDX dependency inventory")
 
 
-def smoke(archive, work):
-    verify_archive_inventory(archive)
+def smoke(archive, work, shared=None, require_inventory=True, check_state=False, launch_only=False):
+    if require_inventory:
+        verify_archive_inventory(archive)
     with tarfile.open(archive, "r:gz") as package:
         package.extractall(work, filter="data")
     root, = work.glob("dj-morsecode-*")
-    for path in ("README.md", "LICENSE", "docs/USER-MANUAL.md", "dependencies.cdx.json"):
+    required = ("README.md", "LICENSE") if launch_only else ("README.md", "LICENSE", "docs/USER-MANUAL.md")
+    if require_inventory:
+        required += ("dependencies.cdx.json",)
+    for path in required:
         if not (root / path).is_file():
             raise RuntimeError(f"Archive is missing {path}")
     install = work / "bin"
@@ -72,24 +76,31 @@ def smoke(archive, work):
     player_config = work / "mpv"
     player_config.mkdir()
     (player_config / "mpv.conf").write_text("ao=null\n")
-    library = work / "library"
-    library.mkdir()
+    state = work if shared is None else shared
+    library = state / "library"
+    library.mkdir(exist_ok=True)
     with wave.open(str(library / "release-silence.wav"), "wb") as fixture:
         fixture.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
         fixture.writeframes(bytes(8000 * 2 * 8))
     env = {name: value for name, value in os.environ.items() if not name.startswith("DJ_MORSECODE_")}
-    home = work / "home"
-    home.mkdir()
+    home = state / "home"
+    home.mkdir(exist_ok=True)
     env.update(
         TERM="xterm-256color",
         HOME=str(home),
         DJ_MORSECODE_MUSIC_DIR=str(library),
         MPV_HOME=str(player_config),
         PATH=str(install) + os.pathsep + env.get("PATH", ""),
-        XDG_CONFIG_HOME=str(work / "config"),
-        XDG_CACHE_HOME=str(work / "cache"),
+        XDG_CONFIG_HOME=str(state / "config"),
+        XDG_CACHE_HOME=str(state / "cache"),
     )
-    subprocess.run(["dj", "doctor"], env=env, check=True, timeout=20)
+    if not launch_only:
+        subprocess.run(["dj", "doctor"], env=env, check=True, timeout=20)
+    if check_state:
+        subprocess.run(["dj", "state-check", "--strict"], env=env, check=True, timeout=20)
+    journal_dir = home / "Library" / "Application Support" if sys.platform == "darwin" else state / "config"
+    journal = journal_dir / "dj-morsecode" / "listening-history.jsonl"
+    journal_offset = journal.stat().st_size if journal.exists() else 0
     pid, master = pty.fork()
     if pid == 0:
         os.chdir(work)
@@ -98,31 +109,33 @@ def smoke(archive, work):
     reaped = False
     try:
         wait_for_screen(master, b"DJ MORSECODE", time.monotonic() + 15)
-        os.write(master, b"t")
-        wait_for_screen(master, b"l local music", time.monotonic() + 5)
-        os.write(master, b"l")
-        wait_for_screen(master, b"release-silence", time.monotonic() + 10)
-        os.write(master, b"\r")
-        journal_dir = home / "Library" / "Application Support" if sys.platform == "darwin" else work / "config"
-        journal = journal_dir / "dj-morsecode" / "listening-history.jsonl"
-        deadline = time.monotonic() + 12
-        while time.monotonic() < deadline:
-            if journal.exists():
-                for line in journal.read_text().splitlines():
-                    if "release-silence" not in line:
+        if not launch_only:
+            os.write(master, b"t")
+            wait_for_screen(master, b"l local music", time.monotonic() + 5)
+            os.write(master, b"l")
+            wait_for_screen(master, b"release-silence", time.monotonic() + 10)
+            os.write(master, b"\r")
+            deadline = time.monotonic() + 12
+            while time.monotonic() < deadline:
+                if journal.exists():
+                    with journal.open("rb") as history:
+                        history.seek(journal_offset)
+                        lines = history.read().splitlines()
+                    for line in lines:
+                        if b"release-silence" not in line:
+                            continue
+                        try:
+                            if "media" in json.loads(line):
+                                break
+                        except json.JSONDecodeError:
+                            continue
+                    else:
+                        time.sleep(0.1)
                         continue
-                    try:
-                        if "media" in json.loads(line):
-                            break
-                    except json.JSONDecodeError:
-                        continue
-                else:
-                    time.sleep(0.1)
-                    continue
-                break
-            time.sleep(0.1)
-        else:
-            raise RuntimeError("Packaged app did not confirm local fixture playback")
+                    break
+                time.sleep(0.1)
+            else:
+                raise RuntimeError("Packaged app did not confirm local fixture playback")
         os.write(master, b"q")
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:

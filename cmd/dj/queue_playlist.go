@@ -48,6 +48,10 @@ func playlistLocalItem(m model, path string) source.MediaItem {
 }
 
 func importQueuePlaylist(path, name string, in io.Reader, out io.Writer) error {
+	return reviewQueuePlaylist(path, name, in, out, nil)
+}
+
+func reviewQueuePlaylist(path, name string, in io.Reader, out io.Writer, replacements map[string]string) error {
 	name = strings.TrimSpace(name)
 	if !validQueueName(name) {
 		return fmt.Errorf("choose a valid queue name")
@@ -72,6 +76,7 @@ func importQueuePlaylist(path, name string, in io.Reader, out io.Writer) error {
 	m := model{MusicDirectory: configuredMusicDirectory(), MusicRoots: roots}
 	q := namedQueue{Name: name}
 	scanner := bufio.NewScanner(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
+	seen := make(map[string]bool)
 	for scanner.Scan() {
 		row := strings.TrimSpace(scanner.Text())
 		if strings.HasPrefix(row, "#EXT-X-") {
@@ -90,9 +95,26 @@ func importQueuePlaylist(path, name string, in io.Reader, out io.Writer) error {
 		}
 		item := playlistLocalItem(m, local)
 		if !item.Valid() {
-			fmt.Fprintln(out, "Skip missing or unsupported file "+ui.PlainLine(filepath.Base(local)))
-			continue
+			if mapped := replacements[row]; mapped != "" {
+				mappedPath := mapped
+				if !filepath.IsAbs(mappedPath) {
+					mappedPath = filepath.Join(filepath.Dir(path), filepath.FromSlash(mappedPath))
+				}
+				item = playlistLocalItem(m, mappedPath)
+				if item.Valid() {
+					fmt.Fprintf(out, "Substitute %q → %q\n", filepath.Base(local), item.Ref.Name)
+				}
+			}
+			if !item.Valid() {
+				fmt.Fprintln(out, "Skip missing or unsupported file "+ui.PlainLine(filepath.Base(local)))
+				continue
+			}
 		}
+		key := progressKey(item)
+		if seen[key] {
+			fmt.Fprintln(out, "Repeated entry "+ui.PlainLine(item.Ref.Name))
+		}
+		seen[key] = true
 		fmt.Fprintln(out, "Add "+ui.PlainLine(item.Ref.Name))
 		q.Items = append(q.Items, item)
 	}
@@ -101,6 +123,10 @@ func importQueuePlaylist(path, name string, in io.Reader, out io.Writer) error {
 	}
 	if len(q.Items) == 0 {
 		return fmt.Errorf("no playable local items to import")
+	}
+	if in == nil {
+		_, err = fmt.Fprintf(out, "%d playable queue entries after review.\n", len(q.Items))
+		return err
 	}
 	fmt.Fprintf(out, "Save %d items as %q?\n", len(q.Items), q.Name)
 	ok, err := confirmTransfer(in, out)
@@ -176,4 +202,27 @@ func exportLocalPlaylist(items []source.MediaItem, path string, out io.Writer) e
 	}
 	_, err = fmt.Fprintf(out, "Exported %d tracks, skipped %d unavailable or unsupported entries.\n", count, len(items)-count)
 	return err
+}
+
+func queueImportPreflight(args []string, in io.Reader, out io.Writer) error {
+	if len(args) < 2 || len(args) > 4 {
+		return fmt.Errorf("use dj queue-import-review FILE NAME [SUBSTITUTIONS.json] [--apply]")
+	}
+	var apply io.Reader
+	if args[len(args)-1] == "--apply" {
+		apply = in
+		args = args[:len(args)-1]
+	}
+	if len(args) != 2 && len(args) != 3 {
+		return fmt.Errorf("provide a playlist and queue name")
+	}
+	var mapping map[string]string
+	if len(args) == 3 {
+		var err error
+		mapping, err = readOfflineAuditFile[map[string]string](args[2], 256<<10)
+		if err != nil {
+			return err
+		}
+	}
+	return reviewQueuePlaylist(args[0], args[1], apply, out, mapping)
 }

@@ -1,0 +1,320 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
+)
+
+type scheduleBlindBlock struct {
+	MusicPercent                int
+	MusicLibraries              []string
+	Start, End                  time.Time
+	Weekdays                    []string
+	From, Until                 string
+	Genre, Mood, Collection     string
+	RotateMinutes, RepeatWindow int
+	MinEnergy, MaxEnergy        int
+}
+
+type scheduledListen struct {
+	Start, End       time.Time
+	Title, StationID string
+	Set              *savedDJSet
+	Blind            *scheduleBlindBlock
+}
+
+type playScheduleState struct {
+	BlindMedia      int64
+	BlindMusic      []source.MediaItem
+	RecentMedia     []source.ItemRef
+	BlindStation    string
+	Skipped         map[int]bool
+	Enabled, Paused bool
+	Until           time.Time
+	Current         int
+	LastPick        time.Time
+	Slots           []scheduledListen
+}
+
+func (m model) startPlaySchedule(now time.Time) model {
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	until := midnight.AddDate(0, 0, 1)
+	var slots []scheduledListen
+	for _, e := range m.ShowCalendar.Entries {
+		p := e.Program
+		if !p.Cancelled && p.End.After(now) && p.Start.Before(until) {
+			slots = append(slots, scheduledListen{Start: p.Start, End: p.End, Title: p.Title, StationID: e.Show.StationID})
+		}
+	}
+	rules, err := readDJSchedule()
+	if err != nil {
+		m.ShowCalendar.Status = "Could not read the DJ schedule."
+		return m
+	}
+	if len(rules) > 0 {
+		dir, err := djSetFolder()
+		if err != nil {
+			m.ShowCalendar.Status = "Could not locate the DJ Set folder."
+			return m
+		}
+		sets, err := readSavedDJSets(dir)
+		if err != nil {
+			m.ShowCalendar.Status = "Could not read saved DJ Sets."
+			return m
+		}
+		for _, rule := range rules {
+			at, ok := nextDJOccurrence(rule, midnight)
+			set := slices.IndexFunc(sets, func(s savedDJSet) bool { return s.Name == rule.Set })
+			if ok && at.Before(until) && set >= 0 && !at.Before(now.Truncate(time.Minute)) {
+				slots = append(slots, scheduledListen{Start: at, End: at.Add(sets[set].Length), Title: sets[set].Name, Set: &sets[set]})
+			}
+		}
+	}
+	path, err := appConfigPath("schedule-blind-blocks.json")
+	if err != nil {
+		m.ShowCalendar.Status = "Could not locate Blind Block settings."
+		return m
+	}
+	blocks, err := readOptionalJSON[[]scheduleBlindBlock](path)
+	if err != nil || len(blocks) > 100 {
+		m.ShowCalendar.Status = "Could not read schedule-blind-blocks.json."
+		return m
+	}
+	for i := range blocks {
+		block := &blocks[i]
+		start, end, active, err := blindBlockWindow(*block, midnight)
+		if err != nil {
+			m.ShowCalendar.Status = fmt.Sprintf("Invalid Blind Block %d. Check times, weekdays, and rotation settings.", i+1)
+			return m
+		}
+		if active && start.Before(until) && end.After(now) {
+			slots = append(slots, scheduledListen{Start: start, End: end, Title: "Blind Block", Blind: block})
+		}
+	}
+	if len(slots) == 0 {
+		m.ShowCalendar.Status = "No supported airings, saved sets, or Blind Blocks remain today."
+		return m
+	}
+	slices.SortStableFunc(slots, func(a, b scheduledListen) int {
+		return cmp.Or(a.Start.Compare(b.Start), cmp.Compare(a.Title, b.Title))
+	})
+	var music []source.MediaItem
+	if slices.ContainsFunc(blocks, func(block scheduleBlindBlock) bool { return block.MusicPercent > 0 }) {
+		for _, entry := range loadLocalIndex(localIndexPath()) {
+			if entry.Item.Kind == source.MediaTrack && entry.Item.Ref.Source.Kind == source.KindLocal && entry.Item.Valid() {
+				music = append(music, entry.Item)
+			}
+		}
+	}
+	m.PlaySchedule = playScheduleState{Enabled: true, Slots: slots, Current: -1, Until: until, BlindMusic: music}
+	m.ShowCalendar.Status = fmt.Sprintf("Play Schedule active for %d slots today.", len(slots))
+	return m
+}
+
+func blindBlockWindow(block scheduleBlindBlock, day time.Time) (time.Time, time.Time, bool, error) {
+	if block.MusicPercent < 0 || block.MusicPercent > 100 || len(block.MusicLibraries) > 100 || block.RotateMinutes < 0 || block.RotateMinutes > 180 || block.RepeatWindow < 0 || block.RepeatWindow > 30 || block.MinEnergy < 0 || block.MaxEnergy < 0 ||
+		block.MinEnergy > 5 || block.MaxEnergy > 5 || block.MaxEnergy > 0 && block.MinEnergy > block.MaxEnergy {
+		return time.Time{}, time.Time{}, false, fmt.Errorf("invalid rotation settings")
+	}
+	if !block.Start.IsZero() || !block.End.IsZero() {
+		if !block.End.After(block.Start) || len(block.Weekdays) > 0 || block.From != "" || block.Until != "" {
+			return time.Time{}, time.Time{}, false, fmt.Errorf("invalid dated block")
+		}
+		return block.Start, block.End, true, nil
+	}
+	selected := false
+	for _, text := range block.Weekdays {
+		d, ok := scheduleWeekday(text)
+		if !ok {
+			return time.Time{}, time.Time{}, false, fmt.Errorf("invalid weekday")
+		}
+		selected = selected || d == day.Weekday()
+	}
+	from, e1 := time.Parse("15:04", block.From)
+	to, e2 := time.Parse("15:04", block.Until)
+	if len(block.Weekdays) == 0 || e1 != nil || e2 != nil || !to.After(from) {
+		return time.Time{}, time.Time{}, false, fmt.Errorf("invalid weekly block")
+	}
+	onDay := func(clock time.Time) time.Time {
+		return time.Date(day.Year(), day.Month(), day.Day(), clock.Hour(), clock.Minute(), 0, 0, day.Location())
+	}
+	start, end := onDay(from), onDay(to)
+	return start, end, selected && start.Format("15:04") == block.From && end.Format("15:04") == block.Until, nil
+}
+
+func activeScheduleSlot(slots []scheduledListen, skipped map[int]bool, current int, now time.Time) int {
+	best := -1
+	for i, s := range slots {
+		if skipped[i] || now.Before(s.Start) || !now.Before(s.End) || s.Set != nil && i != current && now.Sub(s.Start) >= time.Minute {
+			continue
+		}
+		if best < 0 ||
+			(slots[best].Blind != nil && s.Blind == nil) ||
+			(slots[best].Blind == nil) == (s.Blind == nil) && s.Start.After(slots[best].Start) {
+			best = i
+		}
+	}
+	return best
+}
+
+func (m model) tickPlaySchedule(now time.Time) model {
+	state := &m.PlaySchedule
+	if !state.Enabled || state.Paused || m.Player == nil {
+		return m
+	}
+	if !now.Before(state.Until) {
+		m = m.finishBlindStation()
+		m.PlaySchedule = playScheduleState{}
+		m.ShowCalendar.Status = "Today's Play Schedule ended."
+		return m
+	}
+	picked := activeScheduleSlot(state.Slots, state.Skipped, state.Current, now)
+	if picked < 0 {
+		state.Current = -1
+		return m.finishBlindStation()
+	}
+	slot := state.Slots[picked]
+	if picked == state.Current {
+		if slot.Blind == nil {
+			return m
+		}
+		rotationDue := slot.Blind.RotateMinutes > 0 && now.Sub(state.LastPick) >= time.Duration(slot.Blind.RotateMinutes)*time.Minute
+		musicEnded := state.BlindMedia != 0 && m.PendingEntryID == 0 && m.PlayingEntryID == 0 && now.Sub(state.LastPick) >= time.Second
+		if !rotationDue && !musicEnded {
+			return m
+		}
+	}
+	state.Current, state.LastPick = picked, now
+	m = m.cancelActiveDJSet()
+	if slot.Blind == nil {
+		m = m.finishBlindStation()
+	}
+	if slot.Set != nil {
+		return m.startScheduledVibe(*slot.Set)
+	}
+	id := slot.StationID
+	if slot.Blind != nil {
+		block := slot.Blind
+		if rand.IntN(100) < block.MusicPercent {
+			if next, started := m.playBlindMusic(*block); started {
+				return next
+			}
+			if block.MusicPercent == 100 {
+				m.PlaybackStatus = "No playable local tracks in the Blind Block."
+				return m
+			}
+		}
+		criteria := radio.Criteria{MinEnergy: block.MinEnergy, MaxEnergy: block.MaxEnergy}
+		if block.Genre != "" {
+			criteria.Genres = []string{block.Genre}
+		}
+		if block.Mood != "" {
+			criteria.Moods = []string{block.Mood}
+		}
+		excluded := m.automaticExclusions()
+		if block.Collection != "" {
+			allowed, err := blindCollectionStations(block.Collection)
+			if err != nil {
+				m.PlaybackStatus = "Blind Block collection is unavailable."
+				return m
+			}
+			for _, station := range radio.Stations {
+				if !slices.Contains(allowed, station.ID) {
+					excluded = append(excluded, station.ID)
+				}
+			}
+		}
+		station, ok := radio.Choose(criteria, m.StationHistory, radio.ChooseOptions{AllowCurrent: true, RecentLimit: block.RepeatWindow, ExcludeIDs: excluded})
+		if !ok {
+			m.PlaybackStatus = "No eligible station in the Blind Block."
+			return m
+		}
+		id = station.ID
+	}
+	if station, ok := radio.Find(id); ok {
+		m.ActiveIntent = radio.Intent{}
+		next, started := m.loadStation(*station)
+		if started && slot.Blind != nil {
+			next.PlaySchedule.BlindStation, next.PlaySchedule.BlindMedia = station.ID, 0
+		}
+		return next
+	}
+	m.PlaybackStatus = "The scheduled station is unavailable."
+	return m
+}
+
+func blindCollectionStations(name string) ([]string, error) {
+	dir, err := stationCollectionsDir()
+	if err != nil {
+		return nil, err
+	}
+	collections, err := readStationCollections(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range collections {
+		if c.Name == name {
+			return c.IDs, nil
+		}
+	}
+	return nil, fmt.Errorf("unknown collection")
+}
+
+func (m model) finishBlindStation() model {
+	id := m.PlaySchedule.BlindStation
+	media := m.PlaySchedule.BlindMedia
+	m.PlaySchedule.BlindStation, m.PlaySchedule.BlindMedia = "", 0
+	ownsStation := id != "" && (id == m.CurrentStationID || id == m.PendingStationID)
+	ownsMedia := media != 0 && (media == m.PendingEntryID || media == m.PlayingEntryID)
+	if m.Player == nil || (!ownsStation && !ownsMedia) {
+		return m
+	}
+	if err := m.Player.Stop(); err != nil {
+		m.PlaybackStatus = "Could not stop the Blind Block station."
+		return m
+	}
+	m = m.clearLoadedPlayback()
+	m.PlaybackStatus = "Blind Block finished."
+	return m
+}
+
+func (m model) playBlindMusic(block scheduleBlindBlock) (model, bool) {
+	state := m.PlaySchedule
+	var eligible, recent []source.MediaItem
+	for _, item := range state.BlindMusic {
+		if (len(block.MusicLibraries) > 0 && !slices.Contains(block.MusicLibraries, item.Ref.Source.ID)) ||
+			(block.Genre != "" && !strings.EqualFold(block.Genre, item.Genre)) {
+			continue
+		}
+		if slices.Contains(state.RecentMedia, item.Ref) {
+			recent = append(recent, item)
+		} else {
+			eligible = append(eligible, item)
+		}
+	}
+	if len(eligible) == 0 {
+		eligible = recent
+	}
+	// Reject stale cache entries without stalling the main tick indefinitely.
+	for range min(8, len(eligible)) {
+		i := rand.IntN(len(eligible))
+		pick := eligible[i]
+		eligible[i] = eligible[len(eligible)-1]
+		eligible = eligible[:len(eligible)-1]
+		next, ok := m.loadSourceMedia(pick)
+		if ok {
+			next.PlaySchedule.BlindStation, next.PlaySchedule.BlindMedia = "", next.PendingEntryID
+			refs := append(slices.Clone(state.RecentMedia), pick.Ref)
+			next.PlaySchedule.RecentMedia = refs[max(0, len(refs)-block.RepeatWindow):]
+			return next, true
+		}
+	}
+	return m, false
+}

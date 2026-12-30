@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -75,6 +76,7 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
+	PlaySchedule         playScheduleState
 	QueueOwnerID         string
 	QueueHandoffPending  bool
 	CompactSchedule      compactSchedule
@@ -714,7 +716,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m = m.notePlaybackWake(time.Time(msg)).refreshSharedPlaybackState(time.Time(msg)).refreshQueueHandoff(time.Time(msg)).refreshCompactSchedule(time.Time(msg))
 		m, reminder := m.showReminders(time.Time(msg))
-		m = m.tickDJSchedule(time.Time(msg))
+		if m.PlaySchedule.Enabled {
+			m = m.tickPlaySchedule(time.Time(msg))
+		} else {
+			m = m.tickDJSchedule(time.Time(msg))
+		}
 		m, libraryUpdate := m.watchLocalLibrary(time.Time(msg))
 		return m, tea.Batch(m.samplePlayback(), reminder, libraryUpdate)
 	case playbackSampleMsg:
@@ -1264,6 +1270,13 @@ func main() {
 				stationImportUsage()
 			}
 			err = reportStationMaintenance(os.Stdout, time.Now())
+		case "station-maintenance-audit":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			err = runStationMaintenanceAudit(ctx, os.Stdout, time.Now())
+			cancel()
 		case "station-endpoint-risks":
 			if len(os.Args) != 2 {
 				stationImportUsage()
@@ -1459,6 +1472,11 @@ func main() {
 				stationImportUsage()
 			}
 			err = refreshOfflineTranscript(os.Args[2], os.Stdout)
+		case "lyric-triage":
+			if len(os.Args) != 2 {
+				stationImportUsage()
+			}
+			err = writeLyricTriage(os.Stdout, time.Now())
 		case "lyric-retry":
 			if len(os.Args) != 4 {
 				stationImportUsage()
@@ -1475,8 +1493,35 @@ func main() {
 				stationImportUsage()
 			}
 			err = savedStationChanges(record, os.Stdout)
+		case "show-agenda-export":
+			err = exportShowAgenda(os.Args[2:], time.Now())
+		case "show-agenda":
+			err = renderShowAgenda(os.Args[2:], os.Stdout, time.Now())
+		case "agenda-youtube":
+			err = manageAgendaYouTube(os.Args[2:], os.Stdin, os.Stdout)
+		case "broadcast-plan":
+			err = saveBroadcastPlan(os.Args[2:], os.Stdin, os.Stdout)
+		case "broadcast-rehearse":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+			err = rehearseBroadcast(ctx, os.Args[2], os.Args[3], os.Stdout)
+			cancel()
+		case "broadcast-rundown":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = planBroadcastRundown(os.Args[2], os.Stdout)
+		case "schedule-overrides":
+			err = manageDJScheduleOverrides(os.Args[2:], os.Stdin, os.Stdout, time.Now())
 		case "schedule-once":
 			err = reviewDJScheduleOnce(os.Args[2:], os.Stdin, os.Stdout, time.Now())
+		case "lyric-trace":
+			if len(os.Args) < 3 || len(os.Args) > 4 {
+				stationImportUsage()
+			}
+			err = reportLyricTraces(os.Args[2:], os.Stdout)
 		case "radio-publisher-check":
 			err = checkRadioPublisher(os.Args[2:], os.Stdout)
 		case "lyric-calibration-export", "lyric-calibration-import":
@@ -1621,6 +1666,11 @@ func main() {
 				stationImportUsage()
 			}
 			err = doctor(os.Stdout, structured)
+		case "station-discovery-trial":
+			if len(os.Args) != 4 {
+				stationImportUsage()
+			}
+			err = updateStationTrial(os.Args[2], os.Args[3], os.Stdout)
 		case "station-discovery-digest":
 			if len(os.Args) == 4 && os.Args[2] == "--show" {
 				err = showStationDiscoveryEvidence(os.Args[3], os.Stdout)
@@ -1634,6 +1684,13 @@ func main() {
 				stationImportUsage()
 			}
 			err = stationDiscoveryDigest(os.Stdout, time.Now())
+		case "dj-note-citation-audit":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = auditDJNoteCitations(os.Args[2], os.Stdout)
+		case "dj-note-popup-preview":
+			err = previewDJNotePopups(os.Args[2:], os.Stdout)
 		case "dj-note-edition-history":
 			err = reviewDJEditionRevision(os.Args[2:], os.Stdin, os.Stdout)
 		case "dj-note-edition-review":
@@ -1832,6 +1889,7 @@ Radio and catalog
   dj catalog-evidence [--plan FILE] STATION_ID...
   dj catalog-evidence-apply FILE
   dj catalog-evidence-rereview ORIGINAL NEW_FILE
+  dj station-maintenance-audit
   dj station-endpoint-risks
   dj station-maintenance
   dj catalog-evidence-status [STATION_ID...]
@@ -1906,6 +1964,8 @@ Programming and listening
   dj listening-editions-import FILE
   dj lyric-coverage-prune FROM TO [STATION_ID] [--apply]
   dj lyric-coverage-prune keep DAYS [--apply]
+  dj lyric-triage
+  dj lyric-trace TRACE.jsonl [COMPARISON.jsonl]
   dj lyric-coverage [STATION_ID]
   dj lyric-coverage compare FROM TO FROM TO [STATION_ID]
   dj radio-lyric-calibrate arm STATION_ID [--multi]
@@ -1915,15 +1975,28 @@ Programming and listening
   dj radio-lyric-calibrate compare STATION_ID FIRST SECOND
   dj radio-lyric-calibrate preview|set STATION_ID ENDPOINT MILLISECONDS
   dj radio-lyric-calibrate reset STATION_ID ENDPOINT
+  dj radio-lyric-calibrate drift STATION_ID ENDPOINT
   dj radio-lyric-calibrate history STATION_ID ENDPOINT
   dj radio-lyric-calibrate undo STATION_ID ENDPOINT CHANGE
   dj dj-note-candidates [--research]
   dj dj-note-review RECORDING_ID
   dj dj-note-edition-review FILE
+  dj dj-note-citation-audit RECORDING_ID
+  dj dj-note-popup-preview RECORDING_ID LENGTH_SECONDS [SEED]
   dj dj-note-edition-history [REVISION [--restore]]
+  dj station-discovery-trial STATION_ID tried|keep|dismiss|clear
   dj station-discovery-digest [--save NAME | --show NAME]
   dj station-backup-metadata STATION_ID
   dj saved-station-changes [--baseline]
+  dj show-agenda [DATE [day|week|month [radio|youtube|broadcast]]]
+  dj agenda-youtube save URL START END TITLE [HOST]
+  dj agenda-youtube open|remove VIDEO_ID
+  dj show-agenda-export FILE.ics [DATE [day|week|month [radio|youtube|broadcast]]]
+  dj broadcast-plan NAME RFC3339 RUNDOWN.json
+  dj broadcast-rundown FILE.json
+  dj broadcast-rehearse RUNDOWN.json OUTPUT.wav
+  dj schedule-overrides list
+  dj schedule-overrides undo skip|once NAME RFC3339
   dj schedule-once SET skip|RFC3339 [REPLACEMENT_SET]
 
 Podcasts

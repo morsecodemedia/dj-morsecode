@@ -63,6 +63,9 @@ func reviewDJScheduleOnce(args []string, in io.Reader, out io.Writer, now time.T
 			return fmt.Errorf("replacement set not found")
 		}
 		fmt.Fprintf(out, "Schedule %q once on %s\n", rule.Set, at.Format(time.RFC3339))
+		if others := conflictingDJScheduleStarts(next, at.In(now.Location()), -1); len(others) > 0 {
+			fmt.Fprintf(out, "  overlaps scheduled start of %q\n", others)
+		}
 		next = append(next, rule)
 	} else if len(args) == 3 {
 		return fmt.Errorf("skip does not take a replacement")

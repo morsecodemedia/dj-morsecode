@@ -17,10 +17,11 @@ import (
 )
 
 type stationProbe struct {
-	Header    http.Header
-	FinalURL  string
-	Status    int
-	Redirects int
+	Header            http.Header
+	FinalURL          string
+	Status            int
+	Redirects         int
+	PermanentRedirect bool
 }
 
 func probeStationStream(client *http.Client, address string) (stationProbe, error) {
@@ -41,6 +42,7 @@ func probeStationStreamContext(ctx context.Context, client *http.Client, address
 	result := stationProbe{Header: response.Header, FinalURL: response.Request.URL.String(), Status: response.StatusCode}
 	for previous := response.Request.Response; previous != nil; previous = previous.Request.Response {
 		result.Redirects++
+		result.PermanentRedirect = result.PermanentRedirect || previous.StatusCode == http.StatusMovedPermanently || previous.StatusCode == http.StatusPermanentRedirect
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		return result, fmt.Errorf("HTTP %d", response.StatusCode)

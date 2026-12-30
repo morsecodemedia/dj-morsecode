@@ -676,7 +676,7 @@ python3 -B tools/release/rehearse_upgrade.py previous.tar.gz current.tar.gz
 
 ## Radio verification and calibration transfer
 
-Set `DJ_MORSECODE_LYRIC_TRACE` to a new file path before starting the app. It records up to 256 events over the first two minutes, including track boundaries, anchor changes, calibration, and cue delay. The trace excludes titles, lyric text, stream URLs, and file paths. A negative cue delay means the next cue's timestamp has not been reached.
+Set `DJ_MORSECODE_LYRIC_TRACE` to a new file path before starting the app. It records up to 256 events over the first two minutes, including track boundaries, anchor changes, calibration, and cue delay. The trace excludes titles, lyric text, stream URLs, and file paths. A negative cue delay means the next cue's timestamp has not been reached. Run `dj lyric-trace TRACE.jsonl [COMPARISON.jsonl]` to summarize clock sources, track boundaries, recovery events, and cue delays. Passing two traces shows both summaries and the change in mean cue delay.
 
 ```sh
 dj radio-publisher-check STATION_ID "Artist" "Track" 3m40s
@@ -730,3 +730,69 @@ The pack list counts shared episodes once in its estimated space total. You can 
 A listening edition export contains local transcripts, the reviewed DJ Notes edition, and passage collections with the moments they reference. Keep the bundle private. Restore previews the files and reports library and episode dependencies.
 
 Release CI rehearses an archive upgrade on Linux and Apple Silicon and retains the rehearsal report. The diagnostic redaction check uses synthetic URLs, paths, and provider errors.
+
+## Verify live-radio lyrics
+
+Run the fixture matrix locally. It uses synthetic audio and local metadata responses.
+
+| Scenario | Verification |
+| --- | --- |
+| Publisher match, alternate recording, and cue timing | `go test ./cmd/dj -run TestRadioLyricReplay -v` reports maximum cue drift, time to first reliable cue, and wrong-version samples. |
+| Missing or delayed title metadata and backup recovery | `DJ_TEST_LIVE_MPV=1 go test ./cmd/dj -run TestLiveMPVICYTitleTransitions -v` uses two ICY packet intervals, empty metadata packets, a transient older title, and a UTF-8 backup title. |
+| Playback continuity and old-cue rejection | `DJ_TEST_LIVE_MPV=1 go test ./cmd/dj -run TestLiveMPVRadioLyricSync -v` covers real mpv playback and assertable cue behavior across recovery. |
+
+For an optional listening check, choose a station with publisher timing and one that uses observed track boundaries. Start each with a fresh lyric trace. For each confirmed song, check that the album or version is right, note when the lyrics first synchronize, and look for plain-text fallback when timing or version evidence is uncertain. If the station changes endpoints, check that the new cue follows the current airing. Report timing and clock-source observations without including track titles, URLs, lyric text, or audio.
+
+Run `dj radio-lyric-calibrate drift STATION_ID ENDPOINT` to review up to 30 days of existing endpoint calibration history. The report uses one qualifying multi-mark review per UTC day and requires three days. It suggests a correction only when the reviewed values agree closely and differ materially from the effective correction. Use the existing preview and set commands to review and apply changes separately.
+
+Enable `DJ_MORSECODE_LYRIC_TRIAGE=1` to store recent recurring radio lyric misses locally in the private app configuration. `dj lyric-triage` groups those results by version and reason and links them to the existing retry, alternate-record, and local lyric workflows. The file can contain song titles and album names. Triage respects paused history, keeps up to 256 versions, and prunes observations outside the 30-day window on the next qualifying write.
+
+## Station maintenance and schedule overrides
+
+- Run `dj station-maintenance-audit` manually or from a system scheduler. Each run probes headers for up to 12 due endpoints within 30 seconds, tracks backoff, and reports newly unreachable, recovered, and permanently redirected endpoints. Review any catalog changes separately.
+- Run `dj station-discovery-trial STATION_ID tried|keep|dismiss|clear` to record or clear your outcome. The digest skips already reviewed stations, gives similar stations a modest boost when you keep a pick, and stops using dismissed stations as positive evidence. Saved discovery collections show the outcomes alongside the original reasons.
+- Run `dj schedule-overrides list` to see upcoming skips and one-time starts. Use `dj schedule-overrides undo skip|once NAME RFC3339` to review and confirm an undo. A skipped original airing and its replacement are independent. Undo the skip to restore the recurring start, and undo the one-time entry to cancel the replacement.
+
+## Show agenda and broadcast rundown preview
+
+```bash
+dj show-agenda
+dj show-agenda 2026-12-28 day youtube
+dj agenda-youtube save 'https://www.youtube.com/live/VIDEO_ID' 2026-12-28T19:00:00-05:00 2026-12-28T20:30:00-05:00 'Evening set' 'Host name'
+dj agenda-youtube open VIDEO_ID
+dj show-agenda-export shows.ics 2026-12-28 week
+dj broadcast-rundown rundown.json
+dj broadcast-rehearse rundown.json rehearsal.wav
+dj broadcast-plan evening 2026-12-28T19:00:00-05:00 rundown.json
+```
+
+The agenda reads cached publisher schedules, imported station calendars, manually saved YouTube events, and owned broadcast drafts. Choose a day, week, or month range and optionally filter to radio, YouTube, or broadcast. Use the radio guide or followed-show calendar to refresh publisher listings. Saving the same YouTube video again asks for approval before moving or renaming the event. Opening a saved event opens the public video in the browser. Use `agenda-youtube remove VIDEO_ID` to review removal. The iCalendar export supports the same date ranges and source filters as the agenda. It includes canonical YouTube links, marks tentative and canceled listings where applicable, and omits producer notes and private media paths.
+
+A broadcast rundown preview uses declared durations, flags gaps and overruns, and checks for available local media with a broadcast approval flag. Paths are relative to the rundown file. Previewing does not start playback or publish anything. A broadcast plan adds the checked rundown as a draft to the agenda. Saving the same plan name lets you move it after review. Drafts that overlap another broadcast plan are rejected. With ffmpeg installed, `broadcast-rehearse` writes a new private WAV using approved local files. It clips or pads each file to its declared segment duration and represents live slots and unfilled time with silence.
+
+```json
+{
+  "Name": "Evening show",
+  "SlotSeconds": 300,
+  "Segments": [
+    {"Kind": "station-id", "Title": "Opening ID", "File": "opening.wav", "Seconds": 15, "ApprovedForBroadcast": true},
+    {"Kind": "live", "Title": "Host introduction", "Seconds": 285, "Cue": "Open the mic after the station ID"}
+  ]
+}
+```
+
+### Play Schedule and Blind Blocks
+
+Open **Followed show calendar**, refresh if needed, and press **P** to start today's schedule in the current terminal. It uses followed radio airings shown in the calendar, the saved-set rules in `dj-schedule.json`, and any configured Blind Blocks. Press **P** again to pause schedule transitions, **S** to skip the current slot, or **X** to stop automation. Playback already in progress can continue after pausing or stopping the schedule. Saved YouTube events remain browser handoffs, and broadcast drafts remain private plans.
+
+To add radio discovery between scheduled airings, put `schedule-blind-blocks.json` in the app configuration directory. Use RFC3339 `Start` and `End` for a dated block, or local `Weekdays`, `From`, and `Until` for a same-day recurring block. Station selection uses the optional `Genre`, `Mood`, `Collection`, `MinEnergy`, and `MaxEnergy` filters. `RepeatWindow` asks the chooser to avoid recent stations where eligible alternatives exist. Set `RotateMinutes` to zero to keep a station until the block is interrupted or ends. Set `MusicPercent` from 0 to 100 to mix in tracks from the local library index. `MusicLibraries` optionally restricts eligible library IDs. Genre and repeat limits apply to local tracks as well. Mood and energy apply to radio picks. A completed track triggers another pick within the active block. Scheduled stations or sets take precedence whenever they are due.
+
+```json
+[
+  {"Weekdays": ["mon", "tue", "wed", "thu", "fri"], "From": "09:00", "Until": "17:00", "Genre": "Jazz", "RotateMinutes": 20, "RepeatWindow": 4}
+]
+```
+
+Run `dj dj-note-popup-preview RECORDING_ID LENGTH_SECONDS [SEED]` to preview pacing and the ten-popup limit using locally available reviewed, personal, and curated notes. The preview consults recency and flags repeated or long facts without updating playback history.
+
+Run `dj dj-note-citation-audit RECORDING_ID` to check the reachability of citations for a recording. The report checks HTTPS response headers, flags missing and redirected sources for review, and never edits a citation or uses its query string. Reachability alone does not verify the claim.

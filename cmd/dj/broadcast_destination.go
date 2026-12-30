@@ -31,6 +31,10 @@ func readBroadcastDestination(path string) (broadcastDestination, *url.URL, erro
 	if err != nil {
 		return destination, nil, err
 	}
+	return validateBroadcastDestination(destination)
+}
+
+func validateBroadcastDestination(destination broadcastDestination) (broadcastDestination, *url.URL, error) {
 	address, err := remote.URL(destination.URL, nil)
 	if err != nil || address.Path == "" || address.Path == "/" || address.RawQuery != "" ||
 		address.ForceQuery || strings.Contains(destination.URL, "#") ||
@@ -78,6 +82,39 @@ func publishPrerecordedBroadcast(ctx context.Context, files []string, in io.Read
 	if err != nil || !ok {
 		return err
 	}
+	dir, err := os.MkdirTemp("", "dj-broadcast-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	encoded, err := prepareBroadcastAudio(ctx, rundown, filepath.Dir(files[1]), dir, out)
+	if err != nil {
+		return err
+	}
+	return sendPreparedBroadcast(ctx, address, settings.Username, password, encoded, time.Duration(rundown.SlotSeconds)*time.Second, out)
+}
+
+func prepareBroadcastAudio(ctx context.Context, rundown broadcastRundown, root, dir string, out io.Writer) (string, error) {
+	wav := filepath.Join(dir, "rundown.wav")
+	if err := renderBroadcastRundown(ctx, rundown, root, wav, out); err != nil {
+		return "", err
+	}
+	defer os.Remove(wav)
+	encoded := filepath.Join(dir, "rundown.ogg")
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return "", fmt.Errorf("install ffmpeg to encode the broadcast")
+	}
+	cmd := exec.CommandContext(ctx, ffmpeg, "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file",
+		"-i", wav, "-map_metadata", "-1", "-map", "0:a:0", "-c:a", "libopus", "-b:a", "96k", "-vbr", "off", encoded)
+	cmd.Env = broadcastEncoderEnvironment()
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("could not encode the broadcast as Ogg Opus")
+	}
+	return encoded, nil
+}
+
+func withBroadcastMount(address *url.URL, work func() error) error {
 	lockPath, err := appConfigPath(fmt.Sprintf("broadcast-%x", sha256.Sum256([]byte(address.String()))))
 	if err != nil {
 		return err
@@ -85,45 +122,30 @@ func publishPrerecordedBroadcast(ctx context.Context, files []string, in io.Read
 	entered := false
 	err = tryStateLock(lockPath, func() error {
 		entered = true
-		dir, err := os.MkdirTemp("", "dj-broadcast-")
-		if err != nil {
-			return err
-		}
-		defer os.RemoveAll(dir)
-		wav := filepath.Join(dir, "rundown.wav")
-		// Render the same reviewed rundown in private temporary storage.
-		if err := renderBroadcastRundown(ctx, rundown, filepath.Dir(files[1]), wav, out); err != nil {
-			return err
-		}
-		encoded := filepath.Join(dir, "rundown.ogg")
-		ffmpeg, err := exec.LookPath("ffmpeg")
-		if err != nil {
-			return fmt.Errorf("install ffmpeg to encode the broadcast")
-		}
-		cmd := exec.CommandContext(ctx, ffmpeg, "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file",
-			"-i", wav, "-map_metadata", "-1", "-map", "0:a:0", "-c:a", "libopus", "-b:a", "96k", "-vbr", "off", encoded)
-		cmd.Env = broadcastEncoderEnvironment()
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("could not encode the broadcast as Ogg Opus")
-		}
-		file, err := os.Open(encoded)
-		if err != nil {
-			return err
-		}
-		defer file.Close()
-		info, err := file.Stat()
-		if err != nil {
-			return err
-		}
-		ctx, cancel := context.WithTimeout(ctx, time.Duration(rundown.SlotSeconds)*time.Second+30*time.Second)
-		defer cancel()
-		paced := &pacedBroadcastReader{Reader: file, Context: ctx, Duration: time.Duration(rundown.SlotSeconds) * time.Second, Size: info.Size()}
-		return sendBroadcastSource(ctx, address, settings.Username, password, paced, info.Size(), out)
+		return work()
 	})
 	if !entered && err == nil {
 		return fmt.Errorf("this source mount is already in use by DJ MorseCode")
 	}
 	return err
+}
+
+func sendPreparedBroadcast(ctx context.Context, address *url.URL, username, password, path string, duration time.Duration, out io.Writer) error {
+	return withBroadcastMount(address, func() error {
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return fmt.Errorf("prepared broadcast audio is unavailable")
+		}
+		ctx, cancel := context.WithTimeout(ctx, duration+30*time.Second)
+		defer cancel()
+		paced := &pacedBroadcastReader{Reader: file, Context: ctx, Duration: duration, Size: info.Size()}
+		return sendBroadcastSource(ctx, address, username, password, paced, info.Size(), out)
+	})
 }
 
 type pacedBroadcastReader struct {
@@ -159,6 +181,41 @@ func sendBroadcastSource(ctx context.Context, address *url.URL, user, password s
 	if length <= 0 {
 		return fmt.Errorf("broadcast audio is empty")
 	}
+	source, err := openBroadcastSource(ctx, address, user, password, length)
+	if err != nil {
+		return err
+	}
+	defer source.close()
+	conn, reader, req := source.conn, source.reader, source.request
+	outgoing := deadlineBroadcastWriter{Conn: conn}
+	if _, err := io.CopyN(outgoing, body, length); err != nil {
+		return fmt.Errorf("broadcast source closed before all audio was sent")
+	}
+	if source.status == http.StatusContinue {
+		if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			return fmt.Errorf("could not set broadcast completion deadline")
+		}
+		reply, err := http.ReadResponse(reader, req)
+		if err != nil {
+			return fmt.Errorf("broadcast mount did not confirm completion")
+		}
+		if reply.StatusCode < 200 || reply.StatusCode >= 300 {
+			return fmt.Errorf("broadcast mount rejected the source with HTTP %d", reply.StatusCode)
+		}
+	}
+	_, err = fmt.Fprintln(out, "Broadcast source completed.")
+	return err
+}
+
+type broadcastSource struct {
+	conn    net.Conn
+	reader  *bufio.Reader
+	request *http.Request
+	status  int
+	close   func()
+}
+
+func openBroadcastSource(ctx context.Context, address *url.URL, user, password string, length int64) (broadcastSource, error) {
 	port := address.Port()
 	if port == "" {
 		port = "80"
@@ -179,65 +236,56 @@ func sendBroadcastSource(ctx context.Context, address *url.URL, user, password s
 		conn, err = dialer.DialContext(connect, "tcp", host)
 	}
 	if err != nil {
-		return fmt.Errorf("broadcast source connection failed")
+		return broadcastSource{}, fmt.Errorf("broadcast source connection failed")
 	}
-	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	defer stop()
+	closeSource := func() { stop(); _ = conn.Close() }
+	success := false
+	defer func() {
+		if !success {
+			closeSource()
+		}
+	}()
 
 	// A source server can acknowledge an ongoing upload before reading the
 	// whole file. Keep the write side open independently of that response.
 	req, err := http.NewRequest(http.MethodPut, address.String(), nil)
 	if err != nil {
-		return fmt.Errorf("invalid broadcast mount")
+		return broadcastSource{}, fmt.Errorf("invalid broadcast mount")
 	}
 	req.SetBasicAuth(user, password)
-	req.Header.Set("Content-Length", fmt.Sprint(length))
+	if length > 0 {
+		req.Header.Set("Content-Length", fmt.Sprint(length))
+	}
 	req.Header.Set("Content-Type", "audio/ogg")
 	req.Header.Set("Ice-Public", "0")
 	req.Header.Set("Expect", "100-continue")
 	req.Header.Set("Connection", "close")
 	if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		return fmt.Errorf("could not set broadcast handshake deadline")
+		return broadcastSource{}, fmt.Errorf("could not set broadcast handshake deadline")
 	}
 	if _, err := fmt.Fprintf(conn, "PUT %s HTTP/1.1\r\nHost: %s\r\n", address.RequestURI(), address.Host); err != nil {
-		return fmt.Errorf("could not contact the source mount")
+		return broadcastSource{}, fmt.Errorf("could not contact the source mount")
 	}
 	if err := req.Header.Write(conn); err != nil {
-		return fmt.Errorf("could not contact the source mount")
+		return broadcastSource{}, fmt.Errorf("could not contact the source mount")
 	}
 	if _, err := io.WriteString(conn, "\r\n"); err != nil {
-		return fmt.Errorf("could not contact the source mount")
+		return broadcastSource{}, fmt.Errorf("could not contact the source mount")
 	}
 	reader := bufio.NewReader(io.LimitReader(conn, 64<<10))
 	reply, err := http.ReadResponse(reader, req)
 	if err != nil {
-		return fmt.Errorf("broadcast mount did not acknowledge the source")
+		return broadcastSource{}, fmt.Errorf("broadcast mount did not acknowledge the source")
 	}
 	if reply.StatusCode != http.StatusContinue && (reply.StatusCode < 200 || reply.StatusCode >= 300) {
-		return fmt.Errorf("broadcast mount rejected the source with HTTP %d", reply.StatusCode)
+		return broadcastSource{}, fmt.Errorf("broadcast mount rejected the source with HTTP %d", reply.StatusCode)
 	}
 	if err := conn.SetReadDeadline(time.Time{}); err != nil {
-		return fmt.Errorf("could not set broadcast read deadline")
+		return broadcastSource{}, fmt.Errorf("could not set broadcast read deadline")
 	}
-	outgoing := deadlineBroadcastWriter{Conn: conn}
-	if _, err := io.CopyN(outgoing, body, length); err != nil {
-		return fmt.Errorf("broadcast source closed before all audio was sent")
-	}
-	if reply.StatusCode == http.StatusContinue {
-		if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
-			return fmt.Errorf("could not set broadcast completion deadline")
-		}
-		reply, err = http.ReadResponse(reader, req)
-		if err != nil {
-			return fmt.Errorf("broadcast mount did not confirm completion")
-		}
-		if reply.StatusCode < 200 || reply.StatusCode >= 300 {
-			return fmt.Errorf("broadcast mount rejected the source with HTTP %d", reply.StatusCode)
-		}
-	}
-	_, err = fmt.Fprintln(out, "Broadcast source completed.")
-	return err
+	success = true
+	return broadcastSource{conn, reader, req, reply.StatusCode, closeSource}, nil
 }
 
 type deadlineBroadcastWriter struct {

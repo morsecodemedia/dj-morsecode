@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -1500,6 +1501,24 @@ func main() {
 			err = renderShowAgenda(os.Args[2:], os.Stdout, time.Now())
 		case "agenda-youtube":
 			err = manageAgendaYouTube(os.Args[2:], os.Stdin, os.Stdout)
+		case "broadcast-live":
+			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			err = broadcastLive(ctx, os.Args[2:], os.Stdin, os.Stdout)
+			cancel()
+		case "broadcast-arm", "broadcast-run":
+			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			if os.Args[1] == "broadcast-arm" {
+				err = armBroadcast(ctx, os.Args[2:], os.Stdin, os.Stdout, time.Now())
+			} else {
+				err = runBroadcastScheduler(ctx, os.Args[2:], os.Stdout, os.Stderr)
+			}
+			cancel()
+		case "broadcast-schedule":
+			if len(os.Args) == 2 {
+				err = listBroadcastSchedule(os.Stdout)
+			} else {
+				err = cancelBroadcastSchedule(os.Args[2:], os.Stdin, os.Stdout)
+			}
 		case "broadcast-plan":
 			err = saveBroadcastPlan(os.Args[2:], os.Stdin, os.Stdout)
 		case "broadcast-destination", "broadcast-send":
@@ -2005,10 +2024,14 @@ Programming and listening
   dj agenda-youtube open|remove VIDEO_ID
   dj show-agenda-export FILE.ics [DATE [day|week|month [radio|youtube|broadcast]]]
   dj broadcast-plan NAME RFC3339 RUNDOWN.json
+  dj broadcast-arm NAME DESTINATION.json [--weekly ZONE COUNT]
+  dj broadcast-schedule [cancel NAME]
+  dj broadcast-run [--watch]
   dj broadcast-rundown FILE.json
   dj broadcast-rehearse RUNDOWN.json OUTPUT.wav
   dj broadcast-destination DESTINATION.json
   dj broadcast-send DESTINATION.json RUNDOWN.json
+  dj broadcast-live DESTINATION.json MICROPHONE
   dj schedule-overrides list
   dj schedule-overrides undo skip|once NAME RFC3339
   dj schedule-once SET skip|RFC3339 [REPLACEMENT_SET]

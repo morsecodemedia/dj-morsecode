@@ -814,3 +814,25 @@ Put the complete source mount URL and optional source username in a local JSON f
 ```
 
 Use `dj broadcast-destination DESTINATION.json` to preview the configuration. To send a fully prerecorded rundown, provide the source password through the `DJ_MORSECODE_BROADCAST_PASSWORD` environment variable and run `dj broadcast-send DESTINATION.json RUNDOWN.json`. Review the destination prompt before continuing. The command renders approved local sources with FFmpeg and sends an Ogg Opus stream to the configured mount. HTTPS is required outside loopback. The password is passed in the source request only. Use Ctrl+C to stop the send. [Icecast setup](https://www.icecast.org/docs/icecast-trunk/basic_setup/) · [FFmpeg Icecast protocol](https://ffmpeg.org/ffmpeg-protocols.html#Icecast)
+
+### Run unattended broadcasts
+
+Create a future draft with `broadcast-plan`, then arm it with a destination. Arming shows the rundown and planned airtimes, asks for confirmation, and pre-renders a private Ogg Opus file. The scheduler sends the prepared file. Later changes to the rundown or destination JSON require a new airing approval.
+
+```bash
+dj broadcast-arm evening destination.json
+dj broadcast-arm weekly-show destination.json --weekly America/New_York 12
+dj broadcast-schedule
+dj broadcast-schedule cancel weekly-show
+dj broadcast-run --watch
+```
+
+Use a distinct draft for each scheduled series. Weekly scheduling preserves the draft's local wall-clock time in the named zone and skips nonexistent local times during a daylight-saving transition. Overlapping armed shows are refused. The schedule and agenda report sending, completed, missed, failed, canceled, and interrupted airings.
+
+Run `broadcast-run --watch` under a background service or process supervisor with `DJ_MORSECODE_BROADCAST_PASSWORD` configured. The runner checks once a second and does not need the terminal interface. `broadcast-run` without `--watch` checks once. A start more than 30 seconds late is marked missed. A start inside that window can finish late. The runner records its claim before sending. If the process stops unexpectedly, the next runner marks that airing interrupted and leaves it for review.
+
+### Host a microphone-only live show
+
+Use the same destination file and password with `dj broadcast-live DESTINATION.json MICROPHONE`. On macOS pass an AVFoundation audio device name or index. On Linux pass a PulseAudio-compatible input name such as `default`. FFmpeg needs the corresponding input driver and the libopus encoder.
+
+After confirming the mount, the source connects with the microphone muted. When the server accepts the source, enter `unmute` to speak, `mute` to go quiet, `gain 0–200` to set gain as a percentage, or `status` to see the mic state, elapsed time, and latest PCM peak. Enter `stop` or press Ctrl+C to disconnect. The status reports when the source server accepts the connection. It does not independently monitor listener audio.

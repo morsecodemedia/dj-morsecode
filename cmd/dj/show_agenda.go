@@ -26,6 +26,7 @@ type agendaYouTubeEvent struct {
 }
 
 type agendaEntry struct {
+	BroadcastStatus         string
 	Kind, Title, Source, ID string
 	Start, End              time.Time
 	CachedAt                time.Time
@@ -224,7 +225,7 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 			for _, program := range schedule.Programs {
 				show := followedRadioShow{StationID: station.ID, ShowID: program.ShowID, Title: program.Title}
 				id := icalUID(show, program)
-				add(agendaEntry{"radio", program.Title, station.ID, id, program.Start, program.End, schedule.CachedAt, program.Cancelled})
+				add(agendaEntry{Kind: "radio", Title: program.Title, Source: station.ID, ID: id, Start: program.Start, End: program.End, CachedAt: schedule.CachedAt, Cancelled: program.Cancelled})
 			}
 		}
 	}
@@ -252,8 +253,23 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 		if err != nil {
 			return nil, 0, err
 		}
+		schedulePath, err := appConfigPath(broadcastScheduleFile)
+		if err != nil {
+			return nil, 0, err
+		}
+		schedule, err := readOptionalJSON[map[string]broadcastAiring](schedulePath)
+		if err != nil {
+			return nil, 0, err
+		}
+		for key, airing := range schedule {
+			add(agendaEntry{Kind: "broadcast", Title: airing.Title, Source: airing.Plan,
+				ID: "broadcast:" + key, Start: airing.Start, End: airing.End, BroadcastStatus: airing.Status, Cancelled: airing.Status == "canceled"})
+		}
 		for name, plan := range plans {
-			add(agendaEntry{Kind: "broadcast", Title: plan.Title, Source: name, ID: "broadcast:" + name, Start: plan.Start, End: plan.End})
+			key := broadcastAiringKey(broadcastAiring{Plan: name, Start: plan.Start})
+			if _, armed := schedule[key]; !armed {
+				add(agendaEntry{Kind: "broadcast", Title: plan.Title, Source: name, ID: "broadcast:" + key, Start: plan.Start, End: plan.End, BroadcastStatus: "draft"})
+			}
 		}
 	}
 	slices.SortFunc(rows, func(a, b agendaEntry) int {
@@ -273,7 +289,7 @@ func renderShowAgenda(args []string, out io.Writer, now time.Time) error {
 		case row.Cancelled:
 			status = " · cancelled"
 		case row.Kind == "broadcast":
-			status = " · draft"
+			status = " · " + row.BroadcastStatus
 		case row.Kind == "youtube":
 			status = " · saved time"
 		case !row.CachedAt.IsZero():
@@ -324,6 +340,8 @@ func writeShowAgendaICalendar(out io.Writer, rows []agendaEntry, now time.Time) 
 		switch {
 		case entry.Cancelled:
 			lines = append(lines, "STATUS:CANCELLED")
+		case entry.Kind == "broadcast" && entry.BroadcastStatus == "scheduled":
+			lines = append(lines, "STATUS:CONFIRMED")
 		case entry.Kind == "broadcast" || entry.Kind == "youtube" || !entry.CachedAt.IsZero():
 			lines = append(lines, "STATUS:TENTATIVE")
 		}

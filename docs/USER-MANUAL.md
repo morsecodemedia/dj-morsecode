@@ -673,3 +673,60 @@ Release upgrade rehearsal takes two locally built archives and uses a shared tem
 ```sh
 python3 -B tools/release/rehearse_upgrade.py previous.tar.gz current.tar.gz
 ```
+
+## Radio verification and calibration transfer
+
+Set `DJ_MORSECODE_LYRIC_TRACE` to a new file path before starting the app. It records up to 256 events over the first two minutes, including track boundaries, anchor changes, calibration, and cue delay. The trace excludes titles, lyric text, stream URLs, and file paths. A negative cue delay means the next cue's timestamp has not been reached.
+
+```sh
+dj radio-publisher-check STATION_ID "Artist" "Track" 3m40s
+dj station-backup-metadata STATION_ID
+dj lrc-repair original.lrc 3 '[offset:0]' repaired.lrc
+dj lyric-calibration-export calibration.json
+dj lyric-calibration-import calibration.json
+```
+
+Publisher checks give a fixed reason when a supported adapter rejects the metadata. The optional duration helps check sources that publish a track length. Backup metadata reports which endpoints can use a publisher timing adapter. LRC repair previews one line and the affected cue times, then writes a new file after approval. Calibration transfer uses exact station and endpoint identities and carries eligible history.
+
+## Saved stations and programming changes
+
+```sh
+dj saved-station-changes --baseline
+dj saved-station-changes
+dj schedule-once "Friday drive" skip
+dj schedule-once "Friday drive" 2027-01-01T22:00:00-05:00 "Late set"
+dj station-discovery-digest --save "Stations to try"
+dj station-discovery-digest --show "Stations to try"
+dj dj-note-edition-history
+dj dj-note-edition-history 1 --restore
+```
+
+Save a station baseline before a catalog update to compare endpoints, aliases, and schedule sources afterward. One-off schedule changes skip the next recurring occurrence and can put a replacement set into a specified future minute. Saved digest collections retain the reasons behind each selected station. DJ Notes history previews facts and citations before restoring a previous edition.
+
+## Offline editions, queues, and migration
+
+```sh
+dj transcript-search "search phrase"
+dj transcript-compare EPISODE_ID
+dj offline-pack-stage "Weekend trips" FEED_URL EPISODE_ID...
+dj offline-packs
+dj offline-packs move "Weekend trips" 1
+dj offline-packs pause "Weekend trips"
+dj offline-packs resume "Weekend trips"
+dj offline-packs run "Weekend trips"
+dj podcast-episode-aliases FEED_URL
+dj podcast-episode-aliases FEED_URL --undo NEW_GUID
+dj audiobook-migration-plan OLD_PART_ID NEW_PART_ID migration.json
+dj audiobook-migration-apply migration.json
+dj queue-repair "Road trip" --apply
+dj listening-editions-export editions.json
+dj listening-editions-import editions.json
+```
+
+Transcript search includes local and cached publisher editions. The comparison shows changed cue times, speakers, and saved moments that may need review. Passage playback checkpoints progress inside the current excerpt and checks the local source and range when resuming.
+
+The pack list counts shared episodes once in its estimated space total. You can pause or reorder staged packs before scheduling. Episode alias undo previews existing listens and marks attached to the old identity. Book migration previews the complete mapping and rechecks the saved plan before copying checkpoints, completion markers, and moments. Queue repair preserves position and repeated entries and keeps a snapshot of the original queue.
+
+A listening edition export contains local transcripts, the reviewed DJ Notes edition, and passage collections with the moments they reference. Keep the bundle private. Restore previews the files and reports library and episode dependencies.
+
+Release CI rehearses an archive upgrade on Linux and Apple Silicon and retains the rehearsal report. The diagnostic redaction check uses synthetic URLs, paths, and provider errors.

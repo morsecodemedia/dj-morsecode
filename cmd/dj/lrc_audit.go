@@ -79,3 +79,61 @@ func auditLyricFolders(roots []string, out io.Writer) error {
 	_, err := fmt.Fprintf(out, "Audited %d local lyric files.\n", count)
 	return err
 }
+
+func reviewLRCLine(args []string, in io.Reader, out io.Writer) error {
+	if len(args) != 3 && len(args) != 4 {
+		return fmt.Errorf("use dj lrc-repair INPUT LINE REPLACEMENT [OUTPUT]; use an empty replacement to remove the line")
+	}
+	draft, err := readLyricDraft(args[0])
+	if err != nil {
+		return err
+	}
+	rows := strings.Split(draft.Content, "\n")
+	index, err := strconv.Atoi(args[1])
+	if err != nil || index < 1 || index > len(rows) {
+		return fmt.Errorf("choose an existing line number")
+	}
+	if strings.ContainsAny(args[2], "\r\n") {
+		return fmt.Errorf("provide a single replacement line")
+	}
+	before := draft.Song()
+	fmt.Fprintf(out, "Line %d · %q → %q\n", index, strings.TrimSuffix(rows[index-1], "\r"), args[2])
+	if args[2] == "" {
+		rows = append(rows[:index-1], rows[index:]...)
+	} else {
+		rows[index-1] = args[2]
+	}
+	draft.Content = strings.Join(rows, "\n")
+	after := draft.Song()
+	if len(after.Timeline) == 0 && after.Lyrics == "" {
+		return fmt.Errorf("the proposed change removes all readable lyrics")
+	}
+	count := max(len(before.Timeline), len(after.Timeline))
+	shown := 0
+	for i := 0; i < count && shown < 8; i++ {
+		var a, b time.Duration
+		if i < len(before.Timeline) {
+			a = before.Timeline[i].Time
+		}
+		if i < len(after.Timeline) {
+			b = after.Timeline[i].Time
+		}
+		if a != b || i >= len(before.Timeline) || i >= len(after.Timeline) {
+			fmt.Fprintf(out, "Cue %d · %s → %s\n", i+1, a, b)
+			shown++
+		}
+	}
+	if len(args) == 3 {
+		return nil
+	}
+	ok, err := confirmTransfer(in, out)
+	if err != nil || !ok {
+		return err
+	}
+	file, err := stateFile(args[3])
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(file, draft.Content)
+	return finishStateExport(file, err)
+}

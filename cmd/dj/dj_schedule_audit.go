@@ -56,7 +56,7 @@ func auditScheduleRules(rules []djScheduleRule, sets, profiles []string, now tim
 		if ok {
 			entry.Next = &next
 		}
-		if !rule.AutoStart {
+		if !rule.AutoStart || !rule.Once.IsZero() {
 			continue
 		}
 		for _, day := range days {
@@ -70,6 +70,21 @@ func auditScheduleRules(rules []djScheduleRule, sets, profiles []string, now tim
 			}
 		}
 	}
+	for i, rule := range rules {
+		if !rule.AutoStart || rule.Once.IsZero() || rule.Once.Before(now) {
+			continue
+		}
+		for j, other := range rules {
+			if i == j || !other.AutoStart || !other.Once.IsZero() && j < i {
+				continue
+			}
+			if at, ok := nextDJOccurrence(other, rule.Once.In(now.Location())); ok && at.Equal(rule.Once) {
+				result[i].Issues = append(result[i].Issues, fmt.Sprintf("One-off start overlaps auto-start rule %d", j+1))
+				result[j].Issues = append(result[j].Issues, fmt.Sprintf("Overlaps one-off auto-start rule %d", i+1))
+			}
+		}
+	}
+
 	return result
 }
 

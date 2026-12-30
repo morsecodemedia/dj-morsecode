@@ -16,6 +16,10 @@ import (
 )
 
 func planOfflinePack(args []string, in io.Reader, out io.Writer, now time.Time) error {
+	return planOrStageOfflinePack("", args, in, out, now)
+}
+
+func planOrStageOfflinePack(name string, args []string, in io.Reader, out io.Writer, now time.Time) error {
 	if len(args) < 2 || len(args) > 21 {
 		return fmt.Errorf("use dj offline-pack FEED_URL EPISODE_ID... (up to 20)")
 	}
@@ -75,6 +79,9 @@ func planOfflinePack(args []string, in io.Reader, out io.Writer, now time.Time) 
 	}
 	if total > podcastBudget()-used {
 		return errStateChanged
+	}
+	if name != "" {
+		return addStagedOfflinePack(name, approvedOfflinePack{Feed: args[0], Episodes: actions})
 	}
 	path, err := appConfigPath("approved-offline-pack.json")
 	if err != nil {
@@ -221,6 +228,7 @@ func repairOfflineEpisode(id, action string, in io.Reader, out io.Writer) error 
 }
 
 type approvedOfflinePack struct {
+	Name     string `json:",omitempty"`
 	Feed     string
 	Episodes []source.MediaItem
 }
@@ -242,6 +250,9 @@ func resumeOfflinePack(apply bool, out io.Writer, now time.Time) error {
 	pack, err := readOptionalJSON[approvedOfflinePack](path)
 	if err != nil {
 		return err
+	}
+	if pack.Name != "" {
+		fmt.Fprintf(out, "Approved pack %q\n", pack.Name)
 	}
 	for _, item := range pack.Episodes {
 		fmt.Fprintf(out, "%q · %d estimated bytes remaining\n", item.Title, item.EnclosureBytes)

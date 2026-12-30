@@ -67,8 +67,11 @@ func readSomaRadioPlay(ctx context.Context, client *http.Client, address string,
 	match := func(artist, title string) bool {
 		return item.SameTrackIdentity(metadata.PlaybackItem{Type: metadata.PlaybackTrack, Artist: artist, Title: title})
 	}
-	if now.Sub(airdate) < 0 || now.Sub(airdate) > 12*time.Minute || !match(first.Artist, first.Title) {
-		return publisherRadioPlay{}, false
+	if now.Sub(airdate) < 0 || now.Sub(airdate) > 12*time.Minute {
+		return publisherRadioPlay{Rejection: "stale or future airing"}, false
+	}
+	if !match(first.Artist, first.Title) {
+		return publisherRadioPlay{Rejection: "different recording"}, false
 	}
 	for _, song := range page.Songs[1:] {
 		played, err := strconv.ParseInt(song.Date, 10, 64)
@@ -77,7 +80,7 @@ func readSomaRadioPlay(ctx context.Context, client *http.Client, address string,
 		}
 		prior := time.Unix(played, 0)
 		if prior.After(airdate) || played != epoch && now.Sub(prior) <= 12*time.Minute && match(song.Artist, song.Title) {
-			return publisherRadioPlay{}, false
+			return publisherRadioPlay{Rejection: "repeated or out-of-order airing"}, false
 		}
 	}
 	return publisherRadioPlay{Artist: first.Artist, Song: first.Title, Album: first.Album, Airdate: airdate, Publisher: "SomaFM playlist"}, true

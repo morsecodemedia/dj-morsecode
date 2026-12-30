@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"cmp"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +15,10 @@ import (
 )
 
 func stationDiscoveryDigest(out io.Writer, now time.Time) error {
+	return reviewStationDigest("", nil, out, now)
+}
+
+func reviewStationDigest(name string, in io.Reader, out io.Writer, now time.Time) error {
 	m, err := stationSimulationModel()
 	if err != nil {
 		return err
@@ -68,11 +74,58 @@ func stationDiscoveryDigest(out io.Writer, now time.Time) error {
 		}
 	}
 	slices.SortFunc(rows, func(a, b row) int { return cmp.Or(cmp.Compare(b.score, a.score), strings.Compare(a.id, b.id)) })
-	for _, r := range rows[:min(10, len(rows))] {
-		fmt.Fprintf(out, "%s · %q · %s\n", r.id, r.name, strings.Join(r.reasons, ", "))
+	rows = rows[:min(10, len(rows))]
+	for i, r := range rows {
+		fmt.Fprintf(out, "%d · %s · %q · %s\n", i+1, r.id, r.name, strings.Join(r.reasons, ", "))
+	}
+	if name != "" && len(rows) > 0 {
+		if !validQueueName(name) {
+			return fmt.Errorf("choose a valid collection name")
+		}
+		fmt.Fprintln(out, "Enter the pick numbers to save, separated by spaces.")
+		scanner := bufio.NewScanner(in)
+		if !scanner.Scan() || strings.TrimSpace(scanner.Text()) == "" {
+			return scanner.Err()
+		}
+		numbers, err := reviewedQueueNumbers(scanner.Text(), len(rows))
+		if err != nil {
+			return err
+		}
+		collection := stationCollection{Name: name, Evidence: make(map[string][]string)}
+		for _, number := range numbers {
+			row := rows[number-1]
+			collection.IDs = append(collection.IDs, row.id)
+			collection.Evidence[row.id] = row.reasons
+		}
+		dir, err := stationCollectionsDir()
+		if err != nil {
+			return err
+		}
+		return writeStateJSON(filepath.Join(dir, collection.key()+".json"), collection, false)
 	}
 	if len(rows) == 0 {
 		_, err = fmt.Fprintln(out, "No unheard related stations from the last 30 days of qualified listens.")
 	}
 	return err
+}
+
+func showStationDiscoveryEvidence(name string, out io.Writer) error {
+	dir, err := stationCollectionsDir()
+	if err != nil {
+		return err
+	}
+	collections, err := readStationCollections(dir)
+	if err != nil {
+		return err
+	}
+	for _, collection := range collections {
+		if !strings.EqualFold(collection.Name, name) {
+			continue
+		}
+		for _, id := range collection.IDs {
+			fmt.Fprintf(out, "%s · %s\n", id, strings.Join(collection.Evidence[id], ", "))
+		}
+		return nil
+	}
+	return fmt.Errorf("station collection is unavailable")
 }

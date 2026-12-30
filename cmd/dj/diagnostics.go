@@ -45,7 +45,7 @@ func (m model) diagnosticReport() string {
 			m.RadioLyricsClock.anchored, m.RadioLyricsClock.calibrated, m.playbackPosition().Round(time.Second),
 			m.RadioLyricsClock.correction, len(m.playbackLyricsSong().Timeline) > 0, m.RadioLyricsProvisional)
 		report += fmt.Sprintf("Radio lyric source %s; timing anchor %s; match %s\n",
-			m.LyricsState.String(), m.RadioLyricsClock.anchorSource, m.radioLyricMatchStatus())
+			m.LyricsState.String(), shareableAnchor(m.RadioLyricsClock.anchorSource), m.radioLyricMatchStatus())
 		report += "Radio lyric timing " + m.radioLyricTimingStatus(time.Now()) + "\n"
 		if m.RadioLyricsClock.publisherCompared {
 			gap := m.RadioLyricsClock.publisherGap
@@ -56,9 +56,9 @@ func (m model) diagnosticReport() string {
 			report += "\n"
 		}
 
-		report += "Lyric calibration source " + m.RadioLyricsClock.calibrationSource + "\n"
+		report += "Lyric calibration source " + shareableCalibration(m.RadioLyricsClock.calibrationSource) + "\n"
 		if m.LyricMatchReason != "" {
-			report += "Radio lyric lookup " + m.LyricMatchReason + "\n"
+			report += "Radio lyric lookup " + shareableLyricReason(m.LyricMatchReason) + "\n"
 		}
 		if m.LyricProviderRecordID > 0 {
 			report += fmt.Sprintf("LRCLIB record %d\n", m.LyricProviderRecordID)
@@ -86,4 +86,33 @@ func (m model) saveDiagnosticReport() model {
 		m.PlaybackStatus = "Saved copyable report to " + f.Name()
 	}
 	return m
+}
+
+func shareableAnchor(source string) string {
+	switch source {
+	case "observed track change", "KEXP playlist", "Radio Paradise Main Mix", "SomaFM playlist", "AzuraCast now playing":
+		return source
+	default:
+		return "unavailable"
+	}
+}
+
+func shareableCalibration(source string) string {
+	switch source {
+	case "station fallback", "endpoint override":
+		return source
+	default:
+		return "uncalibrated"
+	}
+}
+
+func shareableLyricReason(reason string) string {
+	switch reason {
+	case "recent provider miss; lookup paused temporarily", "provider lookup failed", "reviewed LRCLIB record matched",
+		"no compatible provider record", "matching titles have conflicting lyrics", "matching versions disagree on cue timing",
+		"matching album versions have different lengths", "timed version matched", "timed version unconfirmed":
+		return reason
+	default:
+		return "details unavailable"
+	}
 }

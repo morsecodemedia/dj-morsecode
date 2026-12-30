@@ -303,7 +303,7 @@ func importStationCollection(path string, input io.Reader, out io.Writer) error 
 	if err != nil {
 		return err
 	}
-	next := stationCollection{incoming.Collection.Name, ids}
+	next := stationCollection{Name: incoming.Collection.Name, IDs: ids}
 	target := filepath.Join(dir, next.key()+".json")
 	return withStateLock(target, func() error {
 		if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {

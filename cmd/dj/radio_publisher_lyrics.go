@@ -25,6 +25,7 @@ type publisherRadioPlay struct {
 	LivePerformance     bool   `json:"is_live"`
 	Airdate, EndsAt     time.Time
 	Publisher           string
+	Rejection           string
 }
 
 type radioPublisherLyricsMsg struct {
@@ -57,19 +58,26 @@ func readPublisherRadioPlay(ctx context.Context, client *http.Client, address st
 	if json.Unmarshal(data, &page) != nil {
 		return publisherRadioPlay{}, false
 	}
-	var match publisherRadioPlay
+	match := publisherRadioPlay{Rejection: "different recording"}
 	for _, candidate := range page.Results {
-		age := now.Sub(candidate.Airdate)
 		identity := metadata.PlaybackItem{Type: metadata.PlaybackTrack, Artist: candidate.Artist, Title: candidate.Song}
-		if candidate.PlayType != "trackplay" || age < -15*time.Second || age > 12*time.Minute || !item.SameTrackIdentity(identity) {
+		if candidate.PlayType != "trackplay" || !item.SameTrackIdentity(identity) {
+			continue
+		}
+		age := now.Sub(candidate.Airdate)
+		if age < -15*time.Second || age > 12*time.Minute {
+			if match.Airdate.IsZero() {
+				match.Rejection = "stale or future airing"
+			}
 			continue
 		}
 		if !match.Airdate.IsZero() && !candidate.Airdate.Equal(match.Airdate) {
-			return publisherRadioPlay{}, false
+			return publisherRadioPlay{Rejection: "repeated airing"}, false
 		}
 		candidate.Publisher = "KEXP playlist"
 		match = candidate
 	}
+
 	return match, !match.Airdate.IsZero()
 }
 
@@ -124,6 +132,14 @@ func radioPublisherAdapter(station radio.Station, endpoint string) (string, stri
 }
 
 func (m model) receiveRadioPublisherLyrics(result radioPublisherLyricsMsg, now time.Time) (tea.Model, tea.Cmd) {
+	next, cmd := m.applyRadioPublisherLyrics(result, now)
+	if m.RadioLyricTrace != nil {
+		m.RadioLyricTrace.transition(m, next.(model), now)
+	}
+	return next, cmd
+}
+
+func (m model) applyRadioPublisherLyrics(result radioPublisherLyricsMsg, now time.Time) (tea.Model, tea.Cmd) {
 	if result.generation != m.RadioTrackGeneration || result.track != m.LastTrack || result.station != m.CurrentStationID {
 		return m, nil
 	}
@@ -212,14 +228,14 @@ func readRadioParadisePlay(ctx context.Context, client *http.Client, address str
 	}
 	identity := metadata.PlaybackItem{Type: metadata.PlaybackTrack, Artist: payload.Artist, Title: payload.Title}
 	if !item.SameTrackIdentity(identity) {
-		return publisherRadioPlay{}, false
+		return publisherRadioPlay{Rejection: "different recording"}, false
 	}
 	age, err := time.ParseDuration(response.Header.Get("Age") + "s")
 	if err != nil {
 		age = 0
 	}
 	if age < 0 || age > 4*time.Second || time.Duration(payload.Time)*time.Second <= age {
-		return publisherRadioPlay{}, false
+		return publisherRadioPlay{Rejection: "stale or expired airing"}, false
 	}
 	return publisherRadioPlay{Artist: payload.Artist, Song: payload.Title, Album: payload.Album,
 		EndsAt: now.Add(time.Duration(payload.Time)*time.Second - age), Publisher: "Radio Paradise Main Mix"}, true

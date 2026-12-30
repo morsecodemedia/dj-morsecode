@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/podcast"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
@@ -132,5 +133,91 @@ func reviewPodcastEpisodeIDs(feedURL string, in io.Reader, out io.Writer) error 
 			latest[feedURL][match.next.Ref.ID] = match.old.Ref.ID
 		}
 		return saveStateJSON(path, latest)
+	})
+}
+
+func inspectEpisodeAliases(args []string, in io.Reader, out io.Writer) error {
+	if len(args) != 1 && len(args) != 3 || len(args) == 3 && args[1] != "--undo" {
+		return fmt.Errorf("use dj podcast-episode-aliases FEED_URL [--undo NEW_GUID]")
+	}
+	path, err := appConfigPath(podcastEpisodeAliasesFile)
+	if err != nil {
+		return err
+	}
+	aliases, err := readOptionalJSON[map[string]map[string]string](path)
+	if err != nil {
+		return err
+	}
+	feed := args[0]
+	for _, id := range slices.Sorted(maps.Keys(aliases[feed])) {
+		fmt.Fprintf(out, "%q → %q\n", id, aliases[feed][id])
+	}
+	if len(args) == 1 {
+		return nil
+	}
+	id := args[2]
+	old, ok := aliases[feed][id]
+	if !ok {
+		return fmt.Errorf("choose an approved mapping")
+	}
+	item := source.MediaItem{Kind: source.MediaEpisode, Ref: source.ItemRef{ID: old, Source: source.Source{Kind: source.KindPodcast, URI: feed}}}
+	bookmarkPath, err := mediaBookmarksDir(item)
+	if err != nil {
+		return err
+	}
+	bookmarks, err := readMediaBookmarks(bookmarkPath)
+	if err != nil {
+		return err
+	}
+	_, states, err := openEpisodeStatus()
+	if err != nil {
+		return err
+	}
+	_, status := states[progressKey(item)]
+	sink := observation.OpenUserListeningSink()
+	if err := sink.Err(); err != nil {
+		return err
+	}
+	_, heard, _ := sink.ListeningObservations()
+	listens := 0
+	for _, event := range heard {
+		if progressKey(event.Item) == progressKey(item) {
+			listens++
+		}
+	}
+	fmt.Fprintf(out, "Undo %q · %d existing moments · %d existing listens · status recorded %t. Existing records keep their original identity %q.\n", id, len(bookmarks), listens, status, old)
+	yes, err := confirmTransfer(in, out)
+	if err != nil || !yes {
+		return err
+	}
+	return withStateLock(path, func() error {
+		current, err := readOptionalJSON[map[string]map[string]string](path)
+		if err != nil {
+			return err
+		}
+		if !maps.Equal(aliases[feed], current[feed]) {
+			return errStateChanged
+		}
+		delete(current[feed], id)
+		if err := saveStateJSON(path, current); err != nil {
+			return err
+		}
+		cache, _, err := openEpisodeCache()
+		if err != nil {
+			return err
+		}
+		return withStateLock(cache, func() error {
+			_, feeds, err := openEpisodeCache()
+			if err != nil {
+				return err
+			}
+			cached, ok := feeds[feed]
+			if !ok {
+				return nil
+			}
+			cached.ETag, cached.Modified = "", ""
+			feeds[feed] = cached
+			return saveStateJSON(cache, feeds)
+		})
 	})
 }

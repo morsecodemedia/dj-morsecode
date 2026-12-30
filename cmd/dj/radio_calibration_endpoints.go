@@ -15,7 +15,7 @@ func manageEndpointCalibration(args []string, in io.Reader, out io.Writer) error
 		return fmt.Errorf("provide a station ID")
 	}
 	action, id := args[0], args[1]
-	valid := action == "list" && len(args) == 2 || action == "compare" && len(args) == 4 || action == "reset" && len(args) == 3 || (action == "preview" || action == "set") && len(args) == 4
+	valid := action == "list" && len(args) == 2 || action == "compare" && len(args) == 4 || (action == "history" || action == "reset") && len(args) == 3 || action == "undo" && len(args) == 4 || (action == "preview" || action == "set") && len(args) == 4
 	if !valid {
 		return fmt.Errorf("use list STATION_ID, preview/set STATION_ID ENDPOINT MILLISECONDS, compare STATION_ID FIRST SECOND, or reset STATION_ID ENDPOINT")
 	}
@@ -93,6 +93,10 @@ func reviewEndpointCalibration(station radio.Station, args []string, in io.Reade
 		return fmt.Errorf("choose an endpoint number from list %s", station.ID)
 	}
 	key := radioEndpointKey(station.ID, addresses[index-1])
+	if args[0] == "history" || args[0] == "undo" {
+		return reviewCalibrationHistory(args[0], config, key, correctionAt(offsets, key), args, in, out)
+	}
+
 	old, present := offsets[key]
 	before := fallbackLabel
 	if present {
@@ -116,22 +120,5 @@ func reviewEndpointCalibration(station radio.Station, args []string, in io.Reade
 	if err != nil || !yes {
 		return err
 	}
-	return withStateLock(config, func() error {
-		current, err := readOptionalJSON[map[string]int64](config)
-		if err != nil {
-			return err
-		}
-		if latest, exists := current[key]; exists != present || latest != old {
-			return errStateChanged
-		}
-		if reset {
-			delete(current, key)
-		} else {
-			if current == nil {
-				current = make(map[string]int64)
-			}
-			current[key] = value
-		}
-		return saveStateJSON(config, current)
-	})
+	return changeEndpointCorrection(config, key, endpointCorrection{old, present}, endpointCorrection{value, !reset}, 0, 0)
 }

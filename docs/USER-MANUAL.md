@@ -621,3 +621,55 @@ Offline pack sizing uses publisher RSS enclosure lengths. Refresh cached feeds t
 Audiobook replacement copies one part’s resume position and moments after comparing durations and adjacent chapter sidecars. Run the command without `--apply` to preview the mapping. Selective queue restore lets you choose numbered changes and review the resulting queue before saving.
 
 Listening recap uses dates in local time and can export available local media into an M3U8 playlist. History impact shows journal and view counts before a deletion, with `--apply` available for a reviewed deletion and reopen verification. Recovery rehearsal opens restored records from temporary files and reports invalid settings and unavailable references.
+
+## Verify radio continuity and review calibration
+
+```sh
+dj radio-lyric-calibrate history STATION_ID 1
+dj radio-lyric-calibrate undo STATION_ID 1 1
+dj radio-publisher-check STATION_ID "Artist" "Track title"
+dj lrc-audit /path/to/lyrics
+dj lyric-coverage-prune 2026-12-01 2026-12-07 STATION_ID
+dj lyric-coverage-prune keep 14 --apply
+```
+
+Calibration history numbers the newest change first and records the sample count and spread for reviewed marks. Undo previews the correction in effect and requires confirmation. The inspector reports disagreement when publisher airtime differs from an observed track boundary by more than two seconds. The observed boundary retains priority.
+
+The publisher check requests metadata for the primary endpoint adapter and prints a fixed status without echoing the supplied title or endpoint. LRC audit reports duplicate scopes, invalid offset tags, and times beyond the file's declared duration, with the affected filename and a suggested edit. Lyric coverage pruning previews station-day rows and writes changes only with `--apply` and approval.
+
+## Review station programming
+
+```sh
+dj set-compare "Early shift" "Evening set" 42 2026-12-31T20:00:00-05:00
+dj station-calendar-import STATION_ID replacement.ics
+dj station-calendar-retire STATION_ID
+dj station-discovery-digest
+dj dj-note-edition-review edition.json
+```
+
+The station duplicate review includes grouped history, favorites, followed shows, and endpoint calibration information. Set comparisons use the same seed and start time. Calendar replacement previews changed airings and leaves the current calendar in place if the proposed file cannot be read. The station digest links unfamiliar stations to qualified listens from the last 30 days.
+
+The edition JSON uses a `Name` and a `Recordings` object keyed by confirmed MusicBrainz recording ID. Each value is a list of facts with `Text`, `Source`, and `URL` fields. The command checks duplicate facts and HTTPS citations before saving one reviewed local edition.
+
+## Continue offline listening and check local state
+
+```sh
+dj transcript-import EPISODE notes.vtt
+dj moment-collection-play NAME
+dj offline-pack-pending
+dj offline-pack-resume
+dj podcast-episode-identities FEED_URL
+dj audiobook-rehearse OLD_PART_ID NEW_PART_ID
+dj queue-import-review list.m3u8 NAME substitutions.json
+dj state-check
+```
+
+Transcript import supports local VTT, SRT, and text. Press `v` in the transcript reader to move between available editions. Moment collections play through local files and downloaded episodes. Each finished excerpt advances the saved checkpoint. Use `--restart` to begin again.
+
+An approved offline pack keeps the remaining unscheduled episodes if scheduling is interrupted. Resume checks estimated space again. Episode identity review keeps the original local identity for approved feed changes so existing status and bookmarks still resolve. Audiobook rehearsal compares ordered parts and reports where the book checkpoint, completion markers, and moments would map. Queue import review accepts an optional JSON object mapping original playlist rows to reviewed local replacement paths. Use `--apply` to confirm and save the resulting queue.
+
+Release upgrade rehearsal takes two locally built archives and uses a shared temporary state directory. It launches the old build and checks that the new build can read the seeded queue, progress, and preferences before exercising synthetic playback.
+
+```sh
+python3 -B tools/release/rehearse_upgrade.py previous.tar.gz current.tar.gz
+```

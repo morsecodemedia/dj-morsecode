@@ -10,6 +10,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
+	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 )
 
@@ -85,16 +86,11 @@ func (m model) lookupRadioPublisherLyrics() (model, tea.Cmd) {
 	if !ok || !m.PlaybackItem.HasTrackIdentity() || m.RadioPublisherCancel != nil {
 		return m, nil
 	}
-	address, scope, read := kexpRecentPlays, "kexp-playlist", readPublisherRadioPlay
-	if custom := configuredAzuraPublisher(station.ID); custom != "" {
-		address, scope, read = custom, "azuracast-radio-lyrics", readAzuraPublisherPlay
-	} else if isRadioParadiseMainEndpoint(m.StationEndpoint) {
-		address, scope, read = radioParadiseNowPlaying, "radioparadise-now-playing", readRadioParadisePlay
-	} else if soma := somaPlaylistURL(m.StationEndpoint); soma != "" {
-		address, scope, read = soma, "somafm-playlist", readSomaRadioPlay
-	} else if !isKEXPURL(station.Homepage) {
+	address, scope, read := radioPublisherAdapter(*station, m.StationEndpoint)
+	if read == nil {
 		return m, nil
 	}
+
 	result := radioPublisherLyricsMsg{generation: m.RadioTrackGeneration, track: m.LastTrack, station: station.ID}
 	item := m.PlaybackItem
 	parent, cancel := context.WithCancel(context.Background())
@@ -108,6 +104,23 @@ func (m model) lookupRadioPublisherLyrics() (model, tea.Cmd) {
 		result.play, result.ok = read(ctx, client, address, item, time.Now())
 		return result
 	}
+}
+
+type publisherPlayReader func(context.Context, *http.Client, string, metadata.PlaybackItem, time.Time) (publisherRadioPlay, bool)
+
+func radioPublisherAdapter(station radio.Station, endpoint string) (string, string, publisherPlayReader) {
+
+	address, scope, read := kexpRecentPlays, "kexp-playlist", publisherPlayReader(readPublisherRadioPlay)
+	if custom := configuredAzuraPublisher(station.ID); custom != "" {
+		address, scope, read = custom, "azuracast-radio-lyrics", readAzuraPublisherPlay
+	} else if isRadioParadiseMainEndpoint(endpoint) {
+		address, scope, read = radioParadiseNowPlaying, "radioparadise-now-playing", readRadioParadisePlay
+	} else if soma := somaPlaylistURL(endpoint); soma != "" {
+		address, scope, read = soma, "somafm-playlist", readSomaRadioPlay
+	} else if !isKEXPURL(station.Homepage) {
+		return "", "", nil
+	}
+	return address, scope, read
 }
 
 func (m model) receiveRadioPublisherLyrics(result radioPublisherLyricsMsg, now time.Time) (tea.Model, tea.Cmd) {
@@ -124,7 +137,7 @@ func (m model) receiveRadioPublisherLyrics(result radioPublisherLyricsMsg, now t
 	clock := &m.RadioLyricsClock
 	// Publisher airtime is wall time. Opt in to its use by calibrating
 	// transport delay, and only anchor against a recent active sample.
-	if !clock.anchored && clock.track == m.LastTrack && clock.playing && clock.calibrated &&
+	if clock.track == m.LastTrack && clock.playing && clock.calibrated &&
 		!clock.sample.IsZero() && !clock.sample.After(now) && now.Sub(clock.sample) <= 2*TickRate {
 		airdate := result.play.Airdate
 		if airdate.IsZero() && !result.play.EndsAt.IsZero() && m.PlaybackItem.Duration > 0 {
@@ -133,11 +146,18 @@ func (m model) receiveRadioPublisherLyrics(result radioPublisherLyricsMsg, now t
 		elapsed := clock.sample.Sub(airdate)
 		if !airdate.IsZero() && elapsed+clock.correction >= 0 && elapsed <= 12*time.Minute &&
 			(m.LyricsLookupDuration <= 0 || elapsed+clock.correction < m.LyricsLookupDuration) {
-			clock.anchored, clock.publisherAnchor, clock.elapsed = true, true, elapsed
-			clock.anchorSource = result.play.Publisher
-			clock.lostAnchor = false
+			if clock.anchored && !clock.publisherAnchor {
+				clock.publisherCompared = true
+				clock.publisherGap = (elapsed - clock.elapsed).Abs()
+			}
+			if !clock.anchored {
+				clock.anchored, clock.publisherAnchor, clock.elapsed = true, true, elapsed
+				clock.anchorSource = result.play.Publisher
+				clock.lostAnchor = false
+			}
 		}
 	}
+
 	recordingCmd := lookupPublisherRecording(result.play, m.PlaybackItem, m.LastTrack, m.RadioTrackGeneration)
 
 	if m.Song.Album != "" || strings.TrimSpace(result.play.Album) == "" ||

@@ -86,7 +86,7 @@ func (m model) captureRadioCalibration(now time.Time) model {
 func runRadioCalibration(args []string, in io.Reader, out io.Writer, now time.Time) error {
 	if len(args) > 0 {
 		switch args[0] {
-		case "list", "compare", "preview", "set", "reset":
+		case "list", "compare", "preview", "set", "reset", "history", "undo":
 			return manageEndpointCalibration(args, in, out)
 		}
 	}
@@ -174,12 +174,16 @@ func runRadioCalibration(args []string, in io.Reader, out io.Writer, now time.Ti
 			})
 		}
 		fmt.Fprintf(out, "%s · this endpoint · %+d ms → %+d ms\n", capture.Station, capture.Correction.Milliseconds(), proposed)
-		approved, err := confirmTransfer(in, out)
-		if err != nil || !approved {
-			return err
-		}
 		config, err := appConfigPath(radioEndpointOffsetsFile)
 		if err != nil {
+			return err
+		}
+		prior, err := readOptionalJSON[map[string]int64](config)
+		if err != nil {
+			return err
+		}
+		approved, err := confirmTransfer(in, out)
+		if err != nil || !approved {
 			return err
 		}
 		return withStateLock(path, func() error {
@@ -190,17 +194,8 @@ func runRadioCalibration(args []string, in io.Reader, out io.Writer, now time.Ti
 			if latest.Endpoint != capture.Endpoint || latest.Station != capture.Station || !latest.Until.Equal(capture.Until) {
 				return fmt.Errorf("the calibration endpoint changed during review")
 			}
-			return withStateLock(config, func() error {
-				offsets, err := readOptionalJSON[map[string]int64](config)
-				if err != nil {
-					return err
-				}
-				if offsets == nil {
-					offsets = make(map[string]int64)
-				}
-				offsets[capture.Endpoint] = proposed
-				return saveStateJSON(config, offsets)
-			})
+			return changeEndpointCorrection(config, capture.Endpoint, correctionAt(prior, capture.Endpoint), endpointCorrection{proposed, true}, 1, 0)
+
 		})
 	default:
 		return fmt.Errorf("use arm or mark for radio lyric calibration")
@@ -245,21 +240,6 @@ func reviewCalibrationMarks(apply bool, in io.Reader, out io.Writer, now time.Ti
 		if latest.Invalid || latest.Until != reviewed.Until || latest.Endpoint != reviewed.Endpoint || !slices.Equal(latest.Marks, reviewed.Marks) || !latest.Until.After(time.Now()) {
 			return errStateChanged
 		}
-		return withStateLock(config, func() error {
-			offsets, err := readOptionalJSON[map[string]int64](config)
-			if err != nil {
-				return err
-			}
-			old, had := before[reviewed.Endpoint]
-			current, has := offsets[reviewed.Endpoint]
-			if had != has || old != current {
-				return errStateChanged
-			}
-			if offsets == nil {
-				offsets = make(map[string]int64)
-			}
-			offsets[reviewed.Endpoint] = median
-			return saveStateJSON(config, offsets)
-		})
+		return changeEndpointCorrection(config, reviewed.Endpoint, correctionAt(before, reviewed.Endpoint), endpointCorrection{median, true}, len(reviewed.Marks), spread)
 	})
 }

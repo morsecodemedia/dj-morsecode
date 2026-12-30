@@ -48,7 +48,7 @@ func updateLyricCoverage(station string, now time.Time, record func(*lyricCovera
 			days = make(map[string]map[string]lyricCoverage)
 		}
 		now = now.UTC()
-		cutoff := now.AddDate(0, 0, -29).Format(time.DateOnly)
+		cutoff := now.AddDate(0, 0, 1-lyricCoverageRetention()).Format(time.DateOnly)
 		for k := range days {
 			if k < cutoff {
 				delete(days, k)
@@ -67,7 +67,7 @@ func updateLyricCoverage(station string, now time.Time, record func(*lyricCovera
 }
 
 func writeLyricCoverage(station string, out io.Writer, now time.Time) error {
-	return writeLyricCoverageRange(station, out, now.UTC().AddDate(0, 0, -29).Format(time.DateOnly), now.UTC().Format(time.DateOnly))
+	return writeLyricCoverageRange(station, out, now.UTC().AddDate(0, 0, 1-lyricCoverageRetention()).Format(time.DateOnly), now.UTC().Format(time.DateOnly))
 }
 
 func writeLyricCoverageRange(station string, out io.Writer, from, to string) error {

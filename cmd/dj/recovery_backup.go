@@ -25,7 +25,7 @@ var recoveryFiles = []string{
 	"listening-profiles.json", "history-retention.json", "followed-radio-shows.json",
 	"podcasts.json", "smart-queues.json", "local-relinks.json", "external-catalogs.json",
 	"dj-schedule.json", "show-reminders.json", "podcast-cleanup.json", "spoken-preferences.json",
-	"remote-libraries.json", "audiobook-parts.json", radioLyricOffsetsFile, radioEndpointOffsetsFile, recordingLyricOffsetsFile, recordingLyricChoicesFile, radioPublisherSourcesFile, "station-endpoint-recovery.json", "station-rotation-constraints.json", "schedule-exceptions.json",
+	"remote-libraries.json", "audiobook-parts.json", radioLyricOffsetsFile, radioEndpointOffsetsFile, recordingLyricOffsetsFile, recordingLyricChoicesFile, radioPublisherSourcesFile, "station-endpoint-recovery.json", "station-rotation-constraints.json", "schedule-exceptions.json", radioCalibrationHistoryFile, lyricCoverageRetentionFile, reviewedEditionFile, podcastEpisodeAliasesFile,
 }
 
 type recoverySnapshot struct {

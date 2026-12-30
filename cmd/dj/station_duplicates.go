@@ -146,6 +146,8 @@ func (m model) renderStationDuplicates() string {
 	if v.ReconcileCatalog != nil {
 		footer := "y reconcile • ↑/↓ scroll • esc back"
 		details := []string{"Keep " + v.Primary.Name + " [" + v.Primary.ID + "]", "Existing favorites and history follow these aliases."}
+		details = append(details, m.stationReconciliationImpact(v.Primary, v.ReconcileIDs)...)
+
 		for _, id := range v.Primary.Aliases {
 			details = append(details, "Alias · "+id)
 		}
@@ -220,4 +222,48 @@ func (m model) renderStationDuplicates() string {
 		rows = append(rows, status)
 	}
 	return ui.RenderWrappedControls(title, rows, m.Width, footer)
+}
+
+func (m model) stationReconciliationImpact(primary radio.Station, ids []string) []string {
+	var favorites, tunes, tracks, follows, offsets, endpointOffsets int
+	path, _ := appConfigPath(radioEndpointOffsetsFile)
+	configured, _ := readOptionalJSON[map[string]int64](path)
+	for _, id := range ids {
+		if m.Favorites != nil && m.Favorites.Contains(id) {
+			favorites++
+		}
+		if id != primary.ID {
+			if _, ok := radioLyricCorrection(id); ok {
+				offsets++
+			}
+			if station, ok := radio.Find(id); ok {
+				for _, address := range station.Endpoints(radio.StreamPreference{}) {
+					if _, exists := configured[radioEndpointKey(id, address)]; exists {
+						endpointOffsets++
+					}
+				}
+			}
+		}
+	}
+	if m.ObservationHistory != nil {
+		for _, event := range m.ObservationHistory.StationOutcomes() {
+			if slices.Contains(ids, event.StationID) && event.Kind == observation.StationTuneConfirmed {
+				tunes++
+			}
+		}
+		for _, event := range m.ObservationHistory.RadioListens() {
+			if slices.Contains(ids, event.StationID) {
+				tracks++
+			}
+		}
+	}
+	shows, _ := readFollowedRadioShows()
+	for _, show := range shows {
+		if slices.Contains(ids, show.StationID) {
+			follows++
+		}
+	}
+	return []string{fmt.Sprintf("Grouped history · %d tunes · %d tracks · %d favorites", tunes, tracks, favorites),
+		fmt.Sprintf("Followed shows to review · %d", follows),
+		fmt.Sprintf("Alias settings linked to original station IDs · %d station offsets · %d endpoint offsets", offsets, endpointOffsets)}
 }

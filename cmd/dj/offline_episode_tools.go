@@ -76,12 +76,25 @@ func planOfflinePack(args []string, in io.Reader, out io.Writer, now time.Time) 
 	if total > podcastBudget()-used {
 		return errStateChanged
 	}
-	for _, job := range actions {
-		if err := scheduleOfflineEpisode(args[0], job.Ref.ID, now.Format(time.RFC3339), out); err != nil {
+	path, err := appConfigPath("approved-offline-pack.json")
+	if err != nil {
+		return err
+	}
+	return withStateLock(path, func() error {
+		current, err := readOptionalJSON[approvedOfflinePack](path)
+		if err != nil {
 			return err
 		}
-	}
-	return nil
+		if len(current.Episodes) > 0 {
+			return fmt.Errorf("finish the previously approved offline pack first")
+		}
+		pack := approvedOfflinePack{Feed: args[0], Episodes: actions}
+		if err := saveStateJSON(path, pack); err != nil {
+			return err
+		}
+		return scheduleApprovedOfflinePack(path, pack, out, now)
+	})
+
 }
 
 func repairOfflineEpisode(id, action string, in io.Reader, out io.Writer) error {
@@ -205,4 +218,77 @@ func repairOfflineEpisode(id, action string, in io.Reader, out io.Writer) error 
 		}
 		return saveStateJSON(path+".json", item)
 	})
+}
+
+type approvedOfflinePack struct {
+	Feed     string
+	Episodes []source.MediaItem
+}
+
+func resumeOfflinePack(apply bool, out io.Writer, now time.Time) error {
+	path, err := appConfigPath("approved-offline-pack.json")
+	if err != nil {
+		return err
+	}
+	if apply {
+		return withStateLock(path, func() error {
+			pack, err := readOptionalJSON[approvedOfflinePack](path)
+			if err != nil {
+				return err
+			}
+			return scheduleApprovedOfflinePack(path, pack, out, now)
+		})
+	}
+	pack, err := readOptionalJSON[approvedOfflinePack](path)
+	if err != nil {
+		return err
+	}
+	for _, item := range pack.Episodes {
+		fmt.Fprintf(out, "%q · %d estimated bytes remaining\n", item.Title, item.EnclosureBytes)
+	}
+	_, err = fmt.Fprintf(out, "%d episodes awaiting scheduling\n", len(pack.Episodes))
+	return err
+}
+
+func scheduleApprovedOfflinePack(path string, pack approvedOfflinePack, out io.Writer, now time.Time) error {
+	dir, err := podcastDownloadDir()
+	if err != nil {
+		return err
+	}
+	used, err := offlineDiskUsage(dir)
+	if err != nil {
+		return err
+	}
+	jobs, err := readOfflineJobs()
+	if err != nil {
+		return err
+	}
+	reserved := int64(0)
+	for _, job := range jobs {
+		if _, size := localPodcastEpisode(job.Job.Item); size <= 0 && job.Job.Review == "" {
+			reserved += min(episodeDownloadLimit, max(0, job.Job.Item.EnclosureBytes))
+		}
+	}
+	available := max(0, podcastBudget()-used-reserved)
+	for len(pack.Episodes) > 0 {
+		item := pack.Episodes[0]
+		_, size := localPodcastEpisode(item)
+		scheduled := slices.ContainsFunc(jobs, func(job offlineJobEntry) bool {
+			return progressKey(job.Job.Item) == progressKey(item) && !job.Job.RunAfter.IsZero()
+		})
+		if size <= 0 && !scheduled {
+			if item.EnclosureBytes <= 0 || item.EnclosureBytes > available {
+				return fmt.Errorf("insufficient space remains; the pack is saved for resume")
+			}
+			if err := scheduleOfflineEpisode(pack.Feed, item.Ref.ID, now.Format(time.RFC3339), out); err != nil {
+				return err
+			}
+			available -= item.EnclosureBytes
+		}
+		pack.Episodes = pack.Episodes[1:]
+		if err := saveStateJSON(path, pack); err != nil {
+			return err
+		}
+	}
+	return nil
 }

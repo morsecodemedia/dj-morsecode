@@ -25,6 +25,7 @@ func loadReviewedNotes(id string) []metadata.TrackNote {
 		return nil
 	}
 	notes, _ := readOptionalJSON[[]metadata.TrackNote](path)
+	notes = append(notes, reviewedEditionNotes(strings.ToLower(id))...)
 	return notes[:min(maxTrackPopups, len(notes))]
 }
 

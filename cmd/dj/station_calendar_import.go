@@ -284,6 +284,26 @@ func importStationCalendar(id, filename string, in io.Reader, out io.Writer) err
 	if err != nil {
 		return err
 	}
+	if before != "" {
+		now := time.Now()
+		old, err := importedCalendarSchedule(before, now)
+		if err != nil {
+			return fmt.Errorf("read existing calendar: %w", err)
+		}
+		same := func(a, b radioProgram) bool {
+			return a.ShowID == b.ShowID && a.Title == b.Title && a.Start.Equal(b.Start) && a.End.Equal(b.End) && a.Cancelled == b.Cancelled
+		}
+		for _, row := range old.Programs {
+			if !slices.ContainsFunc(schedule.Programs, func(next radioProgram) bool { return same(row, next) }) {
+				fmt.Fprintf(out, "Remove or change · %s · %s\n", row.Start.Format(time.RFC3339), row.Title)
+			}
+		}
+		for _, row := range schedule.Programs {
+			if !slices.ContainsFunc(old.Programs, func(previous radioProgram) bool { return same(row, previous) }) {
+				fmt.Fprintf(out, "Add or change · %s · %s\n", row.Start.Format(time.RFC3339), row.Title)
+			}
+		}
+	}
 	fmt.Fprintf(out, "%s · %d airings over the next eight days\n", id, len(schedule.Programs))
 	for _, show := range schedule.Programs[:min(20, len(schedule.Programs))] {
 		fmt.Fprintf(out, "%s · %s\n", show.Start.Format(time.RFC3339), show.Title)
@@ -313,4 +333,34 @@ func localStationSchedule(stationID string) string {
 		}
 	}
 	return ""
+}
+
+func retireStationCalendar(id string, in io.Reader, out io.Writer) error {
+	path, err := scheduleCachePath(localSchedulePrefix+id, false)
+	if err != nil {
+		return err
+	}
+	path += ".import"
+	old, err := readOptionalJSON[string](path)
+	if err != nil {
+		return err
+	}
+	if old == "" {
+		return fmt.Errorf("this station has no imported calendar")
+	}
+	fmt.Fprintf(out, "Retire the local calendar for %q and use the publisher schedule where available?\n", id)
+	ok, err := confirmTransfer(in, out)
+	if err != nil || !ok {
+		return err
+	}
+	return withStateLock(path, func() error {
+		current, err := readOptionalJSON[string](path)
+		if err != nil {
+			return err
+		}
+		if current != old {
+			return errStateChanged
+		}
+		return os.Remove(path)
+	})
 }

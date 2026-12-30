@@ -97,6 +97,10 @@ func reopenRecoveryFiles(root string, files map[string][]byte, out io.Writer) er
 		{"station-endpoint-recovery.json", recoveryReader[map[string]endpointRecoveryPreference]},
 		{"station-rotation-constraints.json", recoveryReader[stationRotationConstraints]},
 		{"schedule-exceptions.json", recoveryReader[scheduleExceptions]},
+		{radioCalibrationHistoryFile, recoveryReader[map[string][]endpointCalibrationEdit]},
+		{lyricCoverageRetentionFile, recoveryReader[int]},
+		{reviewedEditionFile, recoveryReader[reviewedDJEdition]},
+		{podcastEpisodeAliasesFile, recoveryReader[map[string]map[string]string]},
 	}
 	for _, reader := range readers {
 		if _, ok := files[reader.name]; !ok {

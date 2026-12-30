@@ -106,6 +106,29 @@ func indexPreset(id string) int {
 }
 
 func simulateSavedSet(name, rawSeed string, out io.Writer, now time.Time) error {
+	return simulateSavedSetWithStats(name, rawSeed, out, now, nil)
+}
+
+type setSimulationStats struct {
+	stations                                             map[string]int
+	visits, repeats, fallbacks, energyTotal, targetTotal int
+}
+
+func simulateSavedSetWithStats(name, rawSeed string, out io.Writer, now time.Time, stats *setSimulationStats) error {
+	if stats == nil {
+		stats = &setSimulationStats{}
+	}
+	stats.stations = make(map[string]int)
+	visit := func(station radio.Station, target int) {
+		if stats.stations[station.ID] > 0 {
+			stats.repeats++
+		}
+		stats.stations[station.ID]++
+		stats.visits++
+		stats.energyTotal += station.Energy
+		stats.targetTotal += target
+	}
+
 	seed, err := strconv.ParseUint(rawSeed, 10, 64)
 	if err != nil {
 		return fmt.Errorf("provide a nonnegative simulation seed")
@@ -144,6 +167,7 @@ func simulateSavedSet(name, rawSeed string, out io.Writer, now time.Time) error 
 			m.MusicDirectory = configuredMusicDirectory()
 			items, err := m.resolveStageItems(stage)
 			if err != nil || len(items) == 0 {
+				stats.fallbacks++
 				fmt.Fprintln(out, "  Queue unavailable · wait for next stage")
 			} else {
 				fmt.Fprintf(out, "  %d playable queue items\n", len(items))
@@ -153,19 +177,28 @@ func simulateSavedSet(name, rawSeed string, out io.Writer, now time.Time) error 
 		}
 		if station, title, remaining, ok := m.stageBroadcastAt(phase, now, started); ok {
 			fmt.Fprintf(out, "  Followed show %q on %s\n", title, station.ID)
+			visit(station, m.DJSet.target(phase))
 			m.StationHistory.Add(station.ID, now)
 			m.CurrentStationID = station.ID
 			now = now.Add(remaining)
 			continue
 		}
 		if stage.ShowStation != "" {
+			stats.fallbacks++
 			fmt.Fprintln(out, "  Followed show unavailable · programmed radio fallback")
 		}
 		for elapsed := time.Duration(0); elapsed < length; elapsed += stationRotationInterval {
 			station, reasons, ok := m.chooseSetStation(m.automaticExclusions())
 			if !ok {
+				stats.fallbacks++
 				fmt.Fprintln(out, "  No eligible station · wait for next stage")
 				break
+			}
+			visit(station, m.DJSet.target(phase))
+			if slices.ContainsFunc(reasons, func(reason string) bool {
+				return strings.Contains(reason, "required relaxing") || strings.Contains(reason, "No eligible station at the target")
+			}) {
+				stats.fallbacks++
 			}
 			fmt.Fprintf(out, "  %s · %s\n", elapsed, station.ID)
 			for _, reason := range reasons {
@@ -177,4 +210,35 @@ func simulateSavedSet(name, rawSeed string, out io.Writer, now time.Time) error 
 		now = now.Add(length)
 	}
 	return nil
+}
+
+func compareSavedSets(args []string, out io.Writer) error {
+	if len(args) != 4 {
+		return fmt.Errorf("use dj set-compare FIRST SECOND SEED RFC3339_START")
+	}
+	at, err := time.Parse(time.RFC3339, args[3])
+	if err != nil {
+		return err
+	}
+	var stats [2]setSimulationStats
+	for i := range stats {
+		if err := simulateSavedSetWithStats(args[i], args[2], io.Discard, at, &stats[i]); err != nil {
+			return err
+		}
+	}
+	overlap := 0
+	for id := range stats[0].stations {
+		if stats[1].stations[id] > 0 {
+			overlap++
+		}
+	}
+	for i, row := range stats {
+		fmt.Fprintf(out, "%q · %d unique stations · %d visits · %d repeats · %d fallbacks", args[i], len(row.stations), row.visits, row.repeats, row.fallbacks)
+		if row.visits > 0 {
+			fmt.Fprintf(out, " · mean energy %.1f of %.1f target", float64(row.energyTotal)/float64(row.visits), float64(row.targetTotal)/float64(row.visits))
+		}
+		fmt.Fprintln(out)
+	}
+	_, err = fmt.Fprintf(out, "%d shared stations\n", overlap)
+	return err
 }

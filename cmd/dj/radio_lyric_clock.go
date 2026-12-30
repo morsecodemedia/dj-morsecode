@@ -9,6 +9,8 @@ import (
 
 type radioLyricClock struct {
 	track, endpoint, anchorSource, calibrationSource string
+	publisherCompared                                bool
+	publisherGap                                     time.Duration
 	lostAnchor, recoveryAttempted                    bool
 	root, entry                                      int64
 	sample, calibrationChecked                       time.Time

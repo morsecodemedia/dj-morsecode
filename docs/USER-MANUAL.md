@@ -831,8 +831,29 @@ Use a distinct draft for each scheduled series. Weekly scheduling preserves the 
 
 Run `broadcast-run --watch` under a background service or process supervisor with `DJ_MORSECODE_BROADCAST_PASSWORD` configured. The runner checks once a second and does not need the terminal interface. `broadcast-run` without `--watch` checks once. A start more than 30 seconds late is marked missed. A start inside that window can finish late. The runner records its claim before sending. If the process stops unexpectedly, the next runner marks that airing interrupted and leaves it for review.
 
-### Host a microphone-only live show
+### Host a live show
 
 Use the same destination file and password with `dj broadcast-live DESTINATION.json MICROPHONE`. On macOS pass an AVFoundation audio device name or index. On Linux pass a PulseAudio-compatible input name such as `default`. FFmpeg needs the corresponding input driver and the libopus encoder.
 
 After confirming the mount, the source connects with the microphone muted. When the server accepts the source, enter `unmute` to speak, `mute` to go quiet, `gain 0–200` to set gain as a percentage, or `status` to see the mic state, elapsed time, and latest PCM peak. Enter `stop` or press Ctrl+C to disconnect. The status reports when the source server accepts the connection. It does not independently monitor listener audio.
+
+#### Privately cue a rundown and duck music
+
+Pass a local rundown and name the private headphones output by its mpv device ID. List device IDs with `mpv --audio-device=help`. You can bring approved local audio on air without configuring a private monitor. Use headphones for cue audio so the microphone does not pick it up.
+
+```bash
+dj broadcast-live DESTINATION.json MICROPHONE --rundown RUNDOWN.json --cue-device MPV_DEVICE
+```
+
+| Command | Action |
+| --- | --- |
+| `rundown` | List segment numbers and types. |
+| `cue N` | Preview the segment from its start through the private device. |
+| `cue-stop` | Stop the private preview and clear the cue. |
+| `take [N]` | Play an approved local segment from its start in the broadcast mix. Omit the number to use the cued segment. |
+| `bed-stop` | Stop program music. |
+| `music 0–100` | Set the program music level. The default is 70%. |
+| `duck 0–100` | Set the percentage of the program music level retained during speech. The default is 25%. Set 100 to disable ducking. |
+| `status` | Check mic state, program audio, and the latest audio peaks. |
+
+Private playback uses a separate monitor process. It never enters the program mix unless you explicitly take a segment. The music level drops when the unmuted mic detects speech, stays down across brief gaps, and rises gradually after you stop speaking. Ending a private cue does not control the audio on air.

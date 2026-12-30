@@ -2031,7 +2031,7 @@ Programming and listening
   dj broadcast-rehearse RUNDOWN.json OUTPUT.wav
   dj broadcast-destination DESTINATION.json
   dj broadcast-send DESTINATION.json RUNDOWN.json
-  dj broadcast-live DESTINATION.json MICROPHONE
+  dj broadcast-live DESTINATION.json MICROPHONE [--rundown FILE.json [--cue-device MPV_DEVICE]]
   dj schedule-overrides list
   dj schedule-overrides undo skip|once NAME RFC3339
   dj schedule-once SET skip|RFC3339 [REPLACEMENT_SET]

@@ -215,7 +215,7 @@ func (m model) playOwnedQueue() model {
 	skipped := 0
 	interlude := m.RadioInterlude
 	if m.CurrentStationID != "" {
-		interlude = radioInterlude{StationID: m.CurrentStationID, Intent: m.ActiveIntent}
+		interlude = radioInterlude{StationID: m.CurrentStationID, Intent: m.ActiveIntent, Show: m.interludeShow(time.Now())}
 		if m.DJSet.active() {
 			interlude.Set = m.currentDJSetProgress(time.Now())
 		}

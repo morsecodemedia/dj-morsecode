@@ -100,7 +100,7 @@ func (m model) refreshShowCalendar(now time.Time, remindersOnly bool) (model, te
 		view.Status = err.Error()
 		return m, nil
 	}
-	if remindersOnly && !slices.ContainsFunc(shows, func(show followedRadioShow) bool { return show.ReminderMinutes > 0 }) {
+	if remindersOnly && !m.PlaySchedule.Enabled && !slices.ContainsFunc(shows, func(show followedRadioShow) bool { return show.ReminderMinutes > 0 }) {
 		return m, nil
 	}
 	if path, err := appConfigPath("show-reminders.json"); err == nil {
@@ -123,6 +123,12 @@ func (m model) receiveShowCalendar(msg showCalendarResult) model {
 	view.Status = ""
 	if msg.Failures > 0 {
 		view.Status = fmt.Sprintf("%d publisher schedules unavailable.", msg.Failures)
+	}
+	var changed string
+	m.PlaySchedule, changed = reconcilePlaySchedule(m.PlaySchedule, msg.Entries, time.Now())
+	if changed != "" {
+		m.ShowCalendar.Status = appendPlaybackStatus(m.ShowCalendar.Status, changed)
+		m = m.updateScheduleResume()
 	}
 	return m
 }
@@ -246,7 +252,7 @@ func (m model) showReminders(now time.Time) (model, tea.Cmd) {
 	view := &m.ShowCalendar
 	if !view.Settings.quietAt(now) {
 		for _, entry := range view.Entries {
-			if entry.Show.ReminderMinutes <= 0 || entry.Cached || now.After(entry.Program.Start) ||
+			if entry.Show.ReminderMinutes <= 0 || entry.Program.Cancelled || entry.Cached || now.After(entry.Program.Start) ||
 				now.Before(entry.Program.Start.Add(-time.Duration(entry.Show.ReminderMinutes)*time.Minute)) {
 				continue
 			}
@@ -263,7 +269,11 @@ func (m model) showReminders(now time.Time) (model, tea.Cmd) {
 			break
 		}
 	}
-	if now.Sub(view.LastFetch) >= 30*time.Minute {
+	period := 30 * time.Minute
+	if m.PlaySchedule.Enabled {
+		period = 5 * time.Minute
+	}
+	if now.Sub(view.LastFetch) >= period {
 		return m.refreshShowCalendar(now, true)
 	}
 	return m, nil

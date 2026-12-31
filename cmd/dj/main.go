@@ -1500,10 +1500,11 @@ func main() {
 			}
 			err = clearLyricMisses(os.Args[2], os.Args[3], os.Stdout)
 		case "station-backup-metadata":
-			if len(os.Args) != 3 {
-				stationImportUsage()
+			if len(os.Args) == 3 {
+				err = checkBackupMetadata(os.Args[2], os.Stdout)
+			} else {
+				err = reviewBackupEvidence(os.Args[2:], os.Stdin, os.Stdout, time.Now())
 			}
-			err = checkBackupMetadata(os.Args[2], os.Stdout)
 		case "saved-station-changes":
 			record := len(os.Args) == 3 && os.Args[2] == "--baseline"
 			if len(os.Args) != 2 && !record {
@@ -1518,6 +1519,10 @@ func main() {
 			err = renderShowAgenda(os.Args[2:], os.Stdout, time.Now())
 		case "agenda-youtube":
 			err = manageAgendaYouTube(os.Args[2:], os.Stdin, os.Stdout)
+		case "broadcast-rehearse-live":
+			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			err = rehearseLiveRundown(ctx, os.Args[2:], os.Stdin, os.Stdout)
+			cancel()
 		case "broadcast-live":
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			err = broadcastLive(ctx, os.Args[2:], os.Stdin, os.Stdout)
@@ -1556,6 +1561,8 @@ func main() {
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 			err = rehearseBroadcast(ctx, os.Args[2], os.Args[3], os.Stdout)
 			cancel()
+		case "broadcast-template":
+			err = reviewBroadcastTemplate(context.Background(), os.Args[2:], os.Stdin, os.Stdout)
 		case "broadcast-rundown":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -2034,7 +2041,7 @@ Programming and listening
   dj dj-note-edition-history [REVISION [--restore]]
   dj station-discovery-trial STATION_ID tried|keep|dismiss|clear
   dj station-discovery-digest [--save NAME | --show NAME]
-  dj station-backup-metadata STATION_ID
+  dj station-backup-metadata STATION_ID [--review ENDPOINT FILE.json]
   dj saved-station-changes [--baseline]
   dj ascii-video --demo | [--loop] FILE_OR_FOLDER | --open YOUTUBE_URL
   dj show-agenda [DATE [day|week|month [radio|youtube|broadcast]]]
@@ -2046,10 +2053,12 @@ Programming and listening
   dj broadcast-schedule [cancel NAME]
   dj broadcast-run [--watch]
   dj broadcast-rundown FILE.json
+  dj broadcast-template INPUT OUTPUT [--measure] [SEGMENT_NUMBERS...]
   dj broadcast-rehearse RUNDOWN.json OUTPUT.wav
   dj broadcast-destination DESTINATION.json
   dj broadcast-send DESTINATION.json RUNDOWN.json
-  dj broadcast-live DESTINATION.json MICROPHONE [--rundown FILE.json [--cue-device MPV_DEVICE]]
+  dj broadcast-rehearse-live OUTPUT.wav --rundown FILE.json [--cue-device MPV_DEVICE] [--mic-check MICROPHONE]
+  dj broadcast-live DESTINATION.json MICROPHONE [--rundown FILE.json] [--cue-device MPV_DEVICE] [--record OUTPUT.wav]
   dj schedule-overrides list
   dj schedule-overrides undo skip|once NAME RFC3339
   dj schedule-once SET skip|RFC3339 [REPLACEMENT_SET]

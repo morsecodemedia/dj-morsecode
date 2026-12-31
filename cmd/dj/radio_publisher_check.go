@@ -78,6 +78,12 @@ func checkBackupMetadata(id string, out io.Writer) error {
 			case scope != primary && i > 0:
 				status = "different publisher timing source"
 			}
+			if e := endpointBackupEvidence(station, endpoint); e.Samples > 0 {
+				status += fmt.Sprintf(" · reviewed %s · %d observations", e.ReviewedAt.Format(time.DateOnly), e.Samples)
+				if e.blocksTiming(time.Now()) {
+					status += " · plain lyrics only"
+				}
+			}
 			fmt.Fprintf(out, "Endpoint %d · %s\n", i+1, status)
 		}
 		return nil

@@ -681,12 +681,26 @@ Set `DJ_MORSECODE_LYRIC_TRACE` to a new file path before starting the app. It re
 ```sh
 dj radio-publisher-check STATION_ID "Artist" "Track" 3m40s
 dj station-backup-metadata STATION_ID
+dj station-backup-metadata STATION_ID --review ENDPOINT paired-observations.json
 dj lrc-repair original.lrc 3 '[offset:0]' repaired.lrc
 dj lyric-calibration-export calibration.json
 dj lyric-calibration-import calibration.json
 ```
 
-Publisher checks give a fixed reason when a supported adapter rejects the metadata. The optional duration helps check sources that publish a track length. Backup metadata reports which endpoints can use a publisher timing adapter. LRC repair previews one line and the affected cue times, then writes a new file after approval. Calibration transfer uses exact station and endpoint identities and carries eligible history.
+Publisher checks give a fixed reason when a supported adapter rejects the metadata. The optional duration helps check sources that publish a track length. Backup metadata reports which endpoints can use a publisher timing adapter and shows the latest active review. LRC repair previews one line and the affected cue times, then writes a new file after approval. Calibration transfer uses exact station and endpoint identities and carries eligible history.
+
+To review a backup, enter its endpoint number (2 or higher) and provide 1–20 paired observations. Compare the primary and backup for the same expected track boundary. Each sample needs the observed artist, title, and RFC 3339 boundary timestamp from the last seven days. Include the program when known.
+
+```json
+[
+  {
+    "Primary": {"Artist": "Example Artist", "Title": "Example Track", "Program": "Morning Mix", "Boundary": "2026-12-29T14:04:00Z"},
+    "Backup": {"Artist": "Example Artist", "Title": "Example Track", "Program": "Morning Mix", "Boundary": "2026-12-29T14:04:03Z"}
+  }
+]
+```
+
+A track or program mismatch or a boundary difference greater than two seconds switches that backup to plain lyrics for up to 30 days. Approve a fresh review to replace the finding. The app stores comparison counts, the review date, and endpoint identifiers locally.
 
 ## Saved stations and programming changes
 
@@ -738,8 +752,8 @@ Run the fixture matrix locally. It uses synthetic audio and local metadata respo
 | Scenario | Verification |
 | --- | --- |
 | Publisher match, alternate recording, and cue timing | `go test ./cmd/dj -run TestRadioLyricReplay -v` reports maximum cue drift, time to first reliable cue, and wrong-version samples. |
-| Missing or delayed title metadata and backup recovery | `DJ_TEST_LIVE_MPV=1 go test ./cmd/dj -run TestLiveMPVICYTitleTransitions -v` uses two ICY packet intervals, empty metadata packets, a transient older title, and a UTF-8 backup title. |
-| Playback continuity and old-cue rejection | `DJ_TEST_LIVE_MPV=1 go test ./cmd/dj -run TestLiveMPVRadioLyricSync -v` covers real mpv playback and assertable cue behavior across recovery. |
+| Missing or delayed title metadata and backup recovery | `DJ_TEST_LIVE_MPV=1 go test ./cmd/dj -run TestLiveMPVICYTitleTransitions -v` uses a WAV primary and MP3 backup, different ICY packet intervals, a sustained stall, and a transient older title. |
+| Playback continuity and old-cue rejection | `DJ_TEST_LIVE_MPV=1 go test ./cmd/dj -run TestLiveMPVRadioLyricSync -v` checks cue timing across real mpv recovery. `go test ./cmd/dj -run TestStalledRadioCannotCarryCuesAcrossNewAiring -v` checks that an old lyric lookup cannot populate a new airing. |
 
 For an optional listening check, choose a station with publisher timing and one that uses observed track boundaries. Start each with a fresh lyric trace. For each confirmed song, check that the album or version is right, note when the lyrics first synchronize, and look for plain-text fallback when timing or version evidence is uncertain. If the station changes endpoints, check that the new cue follows the current airing. Report timing and clock-source observations without including track titles, URLs, lyric text, or audio.
 
@@ -751,7 +765,7 @@ Enable `DJ_MORSECODE_LYRIC_TRIAGE=1` to store recent recurring radio lyric misse
 
 - Run `dj station-maintenance-audit` manually or from a system scheduler. Each run probes headers for up to 12 due endpoints within 30 seconds, tracks backoff, and reports newly unreachable, recovered, and permanently redirected endpoints. Review any catalog changes separately.
 - Run `dj station-discovery-trial STATION_ID tried|keep|dismiss|clear` to record or clear your outcome. The digest skips already reviewed stations, gives similar stations a modest boost when you keep a pick, and stops using dismissed stations as positive evidence. Saved discovery collections show the outcomes alongside the original reasons.
-- Run `dj schedule-overrides list` to see upcoming skips and one-time starts. Use `dj schedule-overrides undo skip|once NAME RFC3339` to review and confirm an undo. A skipped original airing and its replacement are independent. Undo the skip to restore the recurring start, and undo the one-time entry to cancel the replacement.
+- Run `dj schedule-overrides list` to see upcoming skips and one-time starts. Use `dj schedule-overrides undo skip|once NAME RFC3339` to review and confirm an undo. A skipped original airing and its replacement are independent. Undo the skip to restore the recurring start, and undo the one-time entry to cancel the replacement. Override review checks overlapping DJ Set lengths, including custom stage lengths. If the terminal wakes after a scheduled start or is busy at the scheduled minute, DJ MorseCode reports the missed start and leaves the current playback in place.
 
 ## Show agenda and broadcast rundown preview
 
@@ -801,9 +815,9 @@ Run `dj dj-note-citation-audit RECORDING_ID` to check the reachability of citati
 
 Press **L** in the followed-show calendar to preview today's listening lineup. Use **Space** to include or exclude a slot and **Enter** to start the reviewed selection. The calendar shows the next planned switch. Press **P** to start directly or to pause the current schedule.
 
-Optional settings live in `play-schedule.json` beside `schedule-blind-blocks.json`. Set `Overlap` to `earliest` to keep the earlier scheduled airing during an overlap or `latest` to give the newer start priority. Set `Unavailable` to `continue` to skip an unreachable scheduled station and consider another slot or a Blind Block. The default `wait` leaves the slot in place until the next scheduled change. Set `OfferResume` to `true` to retain the day's selections. After restart, refresh the calendar and press **R** to review the still-matching slots. Moved and expired events are excluded until explicitly selected again. Neither launching DJ MorseCode nor opening the calendar starts that saved lineup.
+Optional settings live in `play-schedule.json` beside `schedule-blind-blocks.json`. Set `Overlap` to `earliest` to keep the earlier scheduled airing during an overlap or `latest` to give the newer start priority. Set `Unavailable` to `continue` to skip an unreachable scheduled station and consider another slot or a Blind Block. The default `wait` leaves the slot in place until the next scheduled change. Set `OfferResume` to `true` to retain the day's selections. After restart, refresh the calendar and press **R** to review the still-matching slots. While Play Schedule is active, fresh publisher data can move or cancel selected radio shows. The calendar reports the update and the next handoff. Cached or ambiguous listings leave the selections in place. A restart still requires explicit review, and moved or expired events are excluded from that checkpoint review. Neither launching DJ MorseCode nor opening the calendar starts that saved lineup.
 
-A radio interlude now survives a restart. Continue the media queue to finish the interlude. When the queue ends, **Resume radio** offers the saved station, intent, or DJ Set from Home.
+A radio interlude now survives a restart. Continue the media queue to finish the interlude. When the queue ends, **Resume radio** offers the saved station, intent, or DJ Set from Home. If a show was identified at the interruption, the app checks available schedule data and reports whether it is still on air, moved, canceled, ended, or unverified.
 
 ### Send a prerecorded rundown to an Icecast source mount
 
@@ -857,6 +871,40 @@ dj broadcast-live DESTINATION.json MICROPHONE --rundown RUNDOWN.json --cue-devic
 | `status` | Check mic state, program audio, and the latest audio peaks. |
 
 Private playback uses a separate monitor process. It never enters the program mix unless you explicitly take a segment. The music level drops when the unmuted mic detects speech, stays down across brief gaps, and rises gradually after you stop speaking. Ending a private cue does not control the audio on air.
+
+#### Build a template and rehearse a hybrid show
+
+```bash
+dj broadcast-template rundown.json template.json --measure 2 1 3
+dj broadcast-rehearse-live rehearsal.wav --rundown template.json
+dj broadcast-rehearse-live rehearsal.wav --rundown template.json --mic-check MICROPHONE
+```
+
+The template command previews a new copy. Pass each segment number once to reorder the rundown. With `--measure`, FFprobe measures durations for approved local audio. Review any gaps or overruns before saving. The destination must be a new file.
+
+Interactive rehearsal runs locally and produces a WAV and event log. Add `--cue-device MPV_DEVICE` to test the private monitor. The optional `--mic-check` captures a two-second input sample, reports peak and clipping, and discards the sample. Rehearsal uses a silent microphone so you can practice handoffs without recording your voice. The recording summary includes total silence and clipped samples in the program mix.
+
+The same rundown controls are available during a live broadcast. After the source confirms the connection, run `fallback N` to select approved local backup audio, then `auto` to start the rundown clock.
+
+| Command | Action |
+| --- | --- |
+| `auto` | Start the timed rundown at its first segment. |
+| `fallback N` | Select approved rundown audio for a missed mic handoff or an unavailable segment. |
+| `next` | Show the next cue and its countdown. |
+| `host` | Take the microphone during the active live slot. |
+| `return` | Mute the microphone and return to fallback for the rest of the slot. |
+
+Each new slot starts muted. If nobody takes a live slot, automation uses the fallback when configured and otherwise sends silence. The next slot starts at its planned offset even if a mic break ends early. The rundown ends with the microphone muted. Use `stop` to end the source connection.
+
+#### Recover a connection and keep a private airing
+
+With an accepted source, a failed output write or ten seconds without encoded output can trigger up to two reconnect attempts. The rundown clock continues. A reconnect starts with the mic muted, skips interrupted audio, and uses any configured fallback until the next cue. Take the mic again explicitly if the live slot is still open. Use `stop` or Ctrl+C to end the session.
+
+```bash
+dj broadcast-live DESTINATION.json MICROPHONE --rundown template.json --record airing.wav
+```
+
+Recording is optional. It writes the outgoing program mix to a new private WAV and records source acceptance, interruptions, rundown cues, microphone state changes, actual program audio starts, and operator requests in `airing.wav.events.jsonl`. The log uses elapsed milliseconds so you can see breaks in transmission where the WAV contains only captured PCM. It does not verify what listeners heard.
 
 ## ASCII video preview
 

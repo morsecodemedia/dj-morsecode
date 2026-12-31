@@ -35,29 +35,20 @@ func upcomingDJOverrides(rules []djScheduleRule, now time.Time) []djScheduleOver
 	return overrides
 }
 
-func conflictingDJScheduleStarts(rules []djScheduleRule, at time.Time, ruleIndex int) []string {
-	var names []string
-	for i, other := range rules {
-		if i == ruleIndex {
-			continue
-		}
-		if start, ok := nextDJOccurrence(other, at); ok && start.Equal(at) {
-			name := other.Set
-			if name == "" {
-				name = other.Profile
-			}
-			names = append(names, name)
-		}
-	}
-	return names
-}
-
 func manageDJScheduleOverrides(args []string, in io.Reader, out io.Writer, now time.Time) error {
 	rules, err := readDJSchedule()
 	if err != nil {
 		return err
 	}
 	overrides := upcomingDJOverrides(rules, now)
+	dir, err := djSetFolder()
+	if err != nil {
+		return err
+	}
+	sets, err := readSavedDJSets(dir)
+	if err != nil {
+		return err
+	}
 	if len(args) == 1 && args[0] == "list" {
 		for _, entry := range overrides {
 			kind := "once"
@@ -66,8 +57,8 @@ func manageDJScheduleOverrides(args []string, in io.Reader, out io.Writer, now t
 			}
 			fmt.Fprintf(out, "%s · %s · %q\n", entry.At.Format(time.RFC3339), kind, entry.Label)
 			if !entry.IsSkip {
-				if others := conflictingDJScheduleStarts(rules, entry.At.In(now.Location()), entry.RuleIndex); len(others) > 0 {
-					fmt.Fprintf(out, "  overlaps scheduled start of %q\n", others)
+				if others := overlappingDJWindows(rules, sets, entry.At.In(now.Location()), rules[entry.RuleIndex].Set, entry.RuleIndex); len(others) > 0 {
+					fmt.Fprintf(out, "  overlaps scheduled window for %q\n", others)
 				}
 			}
 		}
@@ -96,8 +87,8 @@ func manageDJScheduleOverrides(args []string, in io.Reader, out io.Writer, now t
 		rule := &next[entry.RuleIndex]
 		rule.Skipped = slices.DeleteFunc(slices.Clone(rule.Skipped), func(t time.Time) bool { return t.Equal(at) })
 		fmt.Fprintf(out, "Restore the recurring start of %q on %s?\n", entry.Label, at.Format(time.RFC3339))
-		if others := conflictingDJScheduleStarts(next, at.In(now.Location()), entry.RuleIndex); len(others) > 0 {
-			fmt.Fprintf(out, "  overlaps scheduled start of %q\n", others)
+		if others := overlappingDJWindows(next, sets, at.In(now.Location()), next[entry.RuleIndex].Set, entry.RuleIndex); len(others) > 0 {
+			fmt.Fprintf(out, "  overlaps scheduled window for %q\n", others)
 		}
 	} else {
 		next = slices.Delete(next, entry.RuleIndex, entry.RuleIndex+1)

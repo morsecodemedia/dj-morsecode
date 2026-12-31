@@ -167,6 +167,8 @@ func (m model) updateJellyfinLyrics(msg jellyfinLyricsMsg) model {
 
 func (m model) radioLyricMatchStatus() string {
 	switch {
+	case m.RadioLyricsClock.backupMismatch:
+		return "reviewed backup metadata mismatch; plain lyrics only"
 	case m.RadioLyricsLiveVersion:
 		return "publisher marked a live performance"
 	case m.LyricsState == lyricsSearching:

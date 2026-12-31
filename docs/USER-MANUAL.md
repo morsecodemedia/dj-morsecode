@@ -860,6 +860,16 @@ Private playback uses a separate monitor process. It never enters the program mi
 
 ## ASCII video preview
 
-Run `dj ascii-video --demo` to try the built-in animation. Run `dj ascii-video FILE` with FFmpeg installed to render a local video. Playback is silent and fits the terminal as it resizes. Press **Space** or **p** to pause or resume, and **q** or **Esc** to quit.
+Run `dj ascii-video --demo` to see an original nighttime radio station scene with layered terrain, moving fog, and rain. The demo renders up to 240 columns at a target of 18 frames per second. Local video can render up to 360 columns, depending on the source aspect ratio and terminal size. It ranks glyphs by measured ink coverage, uses the source color in each cell, and preserves prominent edges with directional glyphs. The measured-density approach was inspired by [ASCII-generator](https://github.com/vietnh1009/ASCII-generator). Run `dj ascii-video FILE` with FFmpeg installed to render a local video. Playback is silent and fits the terminal as it resizes. On terminals with 256-color or true-color support, playback starts in colored ASCII glyph mode. Press **b** to switch to and from Unicode blocks, which can show two colors across four quadrants in each cell. Press **c** for monochrome ASCII and back. Other terminals use monochrome ASCII. Local files retain their source aspect ratio, including portrait clips. Press **Space** or **p** to pause or resume, and **q** or **Esc** to quit.
+
+Pass a local folder to play its supported videos and GIFs in filename order. Use **n** or **Right** for the next animation, **Left** for the previous one, and **l** to toggle looping. A single file restarts when loop is on. A collection wraps to its first file. The built-in demo loops continuously.
+
+```bash
+dj ascii-video --loop path/to/animation.mov
+dj ascii-video --loop path/to/animations
+DJ_MORSECODE_ANIMATIONS_DIR="$HOME/Videos/Animations" dj
+```
+
+In the full DJ MorseCode app, open **ASCII visualizer** from **Ctrl+K** to use that collection while listening. Each visual loops by default until the next detected song starts. Press **s** to switch between song-driven and end-of-animation cycling. Press **Esc** to close the visualizer and return to playback controls. Standalone ASCII playback stays silent.
 
 Run `dj ascii-video --open YOUTUBE_URL` to open a YouTube video in the browser. Rendering YouTube frames in the terminal remains pending an authorized frame-access path. [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) · [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies)

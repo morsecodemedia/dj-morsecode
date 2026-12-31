@@ -77,6 +77,7 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
+	ASCIIVisualizer      *asciiVideoModel
 	PlaySchedule         playScheduleState
 	QueueOwnerID         string
 	QueueHandoffPending  bool
@@ -710,10 +711,21 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		if m.ASCIIVisualizer != nil {
+			return m.updateASCIIVisualizer(msg)
+		}
 		return m.updateKey(msg)
 
 	case tea.WindowSizeMsg:
+		if m.ASCIIVisualizer != nil {
+			m.ASCIIVisualizer.width, m.ASCIIVisualizer.height = msg.Width, msg.Height
+		}
 		return m.updateWindowSize(msg)
+	case asciiVideoTick:
+		if m.ASCIIVisualizer != nil {
+			return m.updateASCIIVisualizer(msg)
+		}
+		return m, nil
 
 	case tickMsg:
 		m = m.notePlaybackWake(time.Time(msg)).refreshSharedPlaybackState(time.Time(msg)).refreshQueueHandoff(time.Time(msg)).refreshCompactSchedule(time.Time(msg))
@@ -836,6 +848,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
+	if m.ASCIIVisualizer != nil {
+		return m.ASCIIVisualizer.View()
+	}
 	view := m.renderPresentation()
 	if time.Now().Before(m.ShowCalendar.NoticeUntil) {
 		return ui.AppendStatus(view, m.ShowCalendar.Notice, m.Width)
@@ -2021,7 +2036,7 @@ Programming and listening
   dj station-discovery-digest [--save NAME | --show NAME]
   dj station-backup-metadata STATION_ID
   dj saved-station-changes [--baseline]
-  dj ascii-video --demo | FILE | --open YOUTUBE_URL
+  dj ascii-video --demo | [--loop] FILE_OR_FOLDER | --open YOUTUBE_URL
   dj show-agenda [DATE [day|week|month [radio|youtube|broadcast]]]
   dj agenda-youtube save URL START END TITLE [HOST]
   dj agenda-youtube open|remove VIDEO_ID
@@ -2279,6 +2294,9 @@ func runDJ(catalogStatus string) error {
 	_ = observationSink.Checkpoint()
 	if state, ok := final.(model); ok {
 		state.stopStationPreview()
+		if state.ASCIIVisualizer != nil {
+			state.ASCIIVisualizer.playlist.stop()
+		}
 		if saved := state.saveDJSetProgress(time.Now(), true); saved.PlaybackStatus != state.PlaybackStatus {
 			fmt.Fprintln(os.Stderr, saved.PlaybackStatus)
 		}

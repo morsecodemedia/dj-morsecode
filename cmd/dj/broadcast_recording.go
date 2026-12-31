@@ -91,7 +91,7 @@ func broadcastCommandEvent(line string) string {
 		return ""
 	}
 	switch fields[0] {
-	case "auto", "take", "host", "return", "mute", "unmute", "bed-stop", "stop":
+	case "auto", "take", "crossfade", "host", "return", "mute", "unmute", "bed-stop", "stop":
 		return fields[0] + "-requested"
 	default:
 		return ""

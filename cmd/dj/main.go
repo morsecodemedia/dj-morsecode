@@ -1188,6 +1188,12 @@ func main() {
 			return
 		case "listening-recap":
 			err = writeListeningRecap(os.Args[2:], os.Stdout)
+		case "listening-drilldown":
+			err = listeningDrilldown(os.Args[2:], os.Stdout)
+		case "history-retention-preview":
+			err = previewRetentionCLI(os.Args[2:], os.Stdout, time.Now())
+		case "music-handoff":
+			err = musicHandoffCLI(os.Args[2:], os.Stdin, os.Stdout)
 		case "history-impact":
 			err = reportHistoryDeletionImpact(os.Args[2:], os.Stdin, os.Stdout)
 		case "history-import":
@@ -1222,6 +1228,10 @@ func main() {
 				input = os.Stdin
 			}
 			err = repairNamedQueue(os.Args[2], input, os.Stdout)
+		case "audiobook-passage":
+			err = audiobookPassageCLI(os.Args[2:], os.Stdin, os.Stdout)
+		case "audiobook-navigate":
+			err = audiobookNavigate(os.Args[2:], os.Stdin, os.Stdout)
 		case "audiobook-rehearse":
 			if len(os.Args) != 4 {
 				stationImportUsage()
@@ -1250,6 +1260,8 @@ func main() {
 				stationImportUsage()
 			}
 			err = importPublisherHomepage(os.Args[2], os.Stdin, os.Stdout)
+		case "recording-connections":
+			err = recordingConnectionsCLI(os.Args[2:], os.Stdin, os.Stdout)
 		case "station-recordings":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1382,6 +1394,8 @@ func main() {
 			err = printScheduleAudit(structured, os.Stdout)
 		case "remote-library-refresh":
 			err = refreshRemoteLibraryCommand(os.Args[2:], os.Stdout)
+		case "library-editions":
+			err = browseLibraryEditions(os.Args[2:], os.Stdout)
 		case "library-reindex":
 			if len(os.Args) != 3 && (len(os.Args) != 4 || os.Args[3] != "--apply") {
 				stationImportUsage()
@@ -1453,6 +1467,8 @@ func main() {
 				stationImportUsage()
 			}
 			err = verifyOfflineDownloads(os.Stdout)
+		case "offline-migration":
+			err = offlineMigrationCLI(os.Args[2:], os.Stdin, os.Stdout)
 		case "offline-recover":
 			err = recoverOfflineDownload(os.Args[2:], os.Stdin, os.Stdout)
 		case "offline-audit":
@@ -1461,6 +1477,8 @@ func main() {
 				stationImportUsage()
 			}
 			err = auditOfflineDownloads(structured, os.Stdout)
+		case "transcript-drift":
+			err = reportTranscriptDrift(context.Background(), os.Args[2:], os.Stdout)
 		case "transcript-cache":
 			err = cachePublisherTranscripts(context.Background(), os.Args[2:], os.Stdout)
 		case "transcript-edition":
@@ -1546,6 +1564,12 @@ func main() {
 			err = managePlaybackOutput(os.Args[2:], os.Stdout)
 		case "show-agenda":
 			err = renderShowAgenda(os.Args[2:], os.Stdout, time.Now())
+		case "agenda-next":
+			err = showAgendaNext(os.Args[2:], os.Stdout, time.Now())
+		case "blind-blocks":
+			err = manageBlindBlocks(os.Args[2:], os.Stdin, os.Stdout, time.Now())
+		case "agenda-radio":
+			err = agendaRadioCLI(context.Background(), os.Args[2:], os.Stdout, time.Now())
 		case "agenda-override":
 			err = reviewAgendaOverride(os.Args[2:], os.Stdin, os.Stdout)
 		case "agenda-alerts":
@@ -1576,6 +1600,10 @@ func main() {
 			}
 		case "broadcast-plan":
 			err = saveBroadcastPlan(os.Args[2:], os.Stdin, os.Stdout)
+		case "broadcast-listing":
+			err = writePublicBroadcastListing(os.Args[2:], os.Stdout, time.Now())
+		case "broadcast-preflight":
+			err = broadcastPreflight(context.Background(), os.Args[2:], os.Stdout)
 		case "broadcast-destination", "broadcast-send":
 			expected := 3
 			if os.Args[1] == "broadcast-send" {
@@ -1666,6 +1694,11 @@ func main() {
 				stationImportUsage()
 			}
 			reportCredentialSources(os.Stdout)
+		case "credential-remove":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = removeProviderCredential(os.Args[2], os.Stdin, os.Stdout)
 		case "credential-store":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1830,6 +1863,8 @@ func main() {
 				stationImportUsage()
 			}
 			err = importCatalog(os.Args[2], os.Stdin, os.Stdout)
+		case "migration-manifest":
+			err = migrationManifestCLI(os.Args[2:], os.Stdout)
 		case "state-export":
 			if len(os.Args) != 3 && !(len(os.Args) == 4 && os.Args[3] == "--podcast-rules") {
 				stationImportUsage()
@@ -1951,6 +1986,7 @@ Setup and diagnostics
   dj setup
   dj doctor [--json]
   dj credential-store PROVIDER
+  dj credential-remove PROVIDER
   dj cache
   dj cache-clear PROVIDER
   dj help
@@ -1961,6 +1997,7 @@ Recovery and portability
   dj recovery-preview SNAPSHOT [FILE...]
   dj recovery-restore SNAPSHOT [FILE...]
   dj state-export FILE [--podcast-rules]
+  dj migration-manifest export|preview DIR
   dj state-preview FILE [--map FILE]
   dj state-import FILE [--map FILE]
   dj pack-export SET FILE
@@ -2026,6 +2063,11 @@ Programming and listening
   dj station-calendar-import STATION_ID FILE
   dj station-calendar-retire STATION_ID
   dj set-compare FIRST SECOND SEED RFC3339_START
+  dj library-editions local|jellyfin|navidrome QUERY
+  dj music-handoff [preview|save|open URL | import FILE | group [NAME [ORDERED_LINKS.txt]]]
+  dj audiobook-navigate PART_ID [position DURATION | chapter NUMBER] [--apply]
+  dj audiobook-passage [save NAME PART_ID START END | play NAME [--restart]]
+  dj recording-connections MUSICBRAINZ_ID [--open NUMBER]
   dj library-reindex ROOT [--apply]
   dj remote-library-refresh jellyfin|navidrome [LIBRARY_ID] [--apply] [--skip-unchanged]
   dj offline-verify
@@ -2045,6 +2087,8 @@ Programming and listening
   dj listening-context-export FILE [FILTER...]
   dj listening-recap FROM TO [PLAYLIST]
   dj history-impact FROM TO all|station|media|track [--apply]
+  dj history-retention-preview [STATION_DAYS MEDIA_DAYS TRACK_DAYS]
+  dj listening-drilldown FROM TO [station:ID|source:KIND|session:ID]
   dj history-import JOURNAL FROM TO station,media,track
   dj radio-lyric-offset [STATION_ID MILLISECONDS|reset]
   dj lyric-shift [MUSICBRAINZ_RECORDING_ID MILLISECONDS|reset]
@@ -2089,6 +2133,9 @@ Programming and listening
   dj agenda-override cancel|clear ID
   dj agenda-override move ID START END
   dj agenda-alerts [set SERIES MINUTES]
+  dj agenda-radio refresh|details STATION_ID
+  dj agenda-next [DATE [day|week|month]]
+  dj blind-blocks [preview | add FILE.json | remove NUMBER]
   dj agenda-youtube save URL START END TITLE [HOST]
   dj agenda-youtube open|remove VIDEO_ID
   dj show-agenda-export FILE.ics [DATE [day|week|month [radio|youtube|broadcast]]] [--series SERIES]
@@ -2097,6 +2144,8 @@ Programming and listening
   dj broadcast-schedule [cancel NAME]
   dj broadcast-run [--watch]
   dj broadcast-rundown FILE.json
+  dj broadcast-preflight DESTINATION.json [--connect]
+  dj broadcast-listing [PUBLIC_LISTEN_URL]
   dj broadcast-template INPUT OUTPUT [--measure] [SEGMENT_NUMBERS...]
   dj broadcast-review AIRING.wav RUNDOWN.json
   dj broadcast-review AIRING.wav --clip START END OUTPUT.wav
@@ -2112,6 +2161,8 @@ Programming and listening
 Podcasts
   dj offline-audit [--json]
   dj offline-recover ID [--apply EXPECTED_SHA256]
+  dj offline-migration export DIR ID...
+  dj offline-migration preview|import DIR
   dj audio-output [set DEVICE|reset]
   dj transcript-list
   dj transcript-export EPISODE FILE
@@ -2122,6 +2173,7 @@ Podcasts
   dj transcript-plan-apply FILE
   dj transcript-collect NAME QUERY...
   dj transcript-compare EPISODE
+  dj transcript-drift FEED_URL EPISODE_ID
   dj transcript-cache FEED_URL [EPISODE_ID...]
   dj transcript-edition FEED_URL EPISODE_ID [OFFSET_SECONDS]
   dj transcript-search [show:NAME] [speaker:NAME] PHRASE

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/morsecodemedia/dj-morsecode/internal/library"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
@@ -76,6 +77,18 @@ func localBookGroup(items []source.MediaItem, item source.MediaItem) audiobookPa
 			book.Items = append(book.Items, other)
 		}
 	}
+	order, _ := library.AudiobookPartOrder(filepath.Dir(item.Ref.URI))
+	if order[filepath.Base(item.Ref.URI)] > 0 {
+		book.Items = slices.DeleteFunc(book.Items, func(part source.MediaItem) bool { return order[filepath.Base(part.Ref.URI)] == 0 })
+		slices.SortFunc(book.Items, func(a, b source.MediaItem) int {
+			return cmp.Compare(order[filepath.Base(a.Ref.URI)], order[filepath.Base(b.Ref.URI)])
+		})
+		return book
+	}
+	if len(order) > 0 {
+		book.Items = []source.MediaItem{item}
+		return book
+	}
 	tagged := !slices.ContainsFunc(book.Items, func(item source.MediaItem) bool { return item.TrackNumber <= 0 })
 	slices.SortStableFunc(book.Items, func(a, b source.MediaItem) int {
 		if tagged {
@@ -97,7 +110,7 @@ func (m model) openAudiobookParts(item source.MediaItem) model {
 	}
 	book := localBookGroup(m.LibraryPicker.Items, item)
 	if len(book.Items) < 2 {
-		m.LibraryPicker.Status = "No other M4B parts in this folder."
+		m.LibraryPicker.Status = "No other audiobook parts in this folder."
 		return m
 	}
 	v := audiobookPartsView{Open: true, Book: book}

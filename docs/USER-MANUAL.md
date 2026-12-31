@@ -827,7 +827,7 @@ Put the complete source mount URL and optional source username in a local JSON f
 {"URL": "https://radio.example.org/evening.ogg", "Username": "source"}
 ```
 
-Use `dj broadcast-destination DESTINATION.json` to preview the configuration. To send a fully prerecorded rundown, provide the source password through the `DJ_MORSECODE_BROADCAST_PASSWORD` environment variable and run `dj broadcast-send DESTINATION.json RUNDOWN.json`. Review the destination prompt before continuing. The command renders approved local sources with FFmpeg and sends an Ogg Opus stream to the configured mount. HTTPS is required outside loopback. The password is passed in the source request only. Use Ctrl+C to stop the send. [Icecast setup](https://www.icecast.org/docs/icecast-trunk/basic_setup/) · [FFmpeg Icecast protocol](https://ffmpeg.org/ffmpeg-protocols.html#Icecast)
+Use `dj broadcast-destination DESTINATION.json` to preview the configuration. To send a fully prerecorded rundown, provide the source password through `DJ_MORSECODE_BROADCAST_PASSWORD` or the optional OS credential store and run `dj broadcast-send DESTINATION.json RUNDOWN.json`. Review the destination prompt before continuing. The command renders approved local sources with FFmpeg and sends an Ogg Opus stream to the configured mount. HTTPS is required outside loopback. The password is passed in the source request only. Use Ctrl+C to stop the send. [Icecast setup](https://www.icecast.org/docs/icecast-trunk/basic_setup/) · [FFmpeg Icecast protocol](https://ffmpeg.org/ffmpeg-protocols.html#Icecast)
 
 ### Run unattended broadcasts
 
@@ -998,6 +998,68 @@ Set `DJ_MORSECODE_PLAYBACK_INCIDENTS=1` to keep a bounded local capture for `dj 
 | Agenda iCalendar | Scheduled show titles and times, with supported public links. |
 
 Review explicit exports before sharing them outside your own devices.
+
+## CLI scheduling, broadcasting, and library tools
+
+For a station that publishes a direct iCalendar feed, set its schedule URL to the feed URL and run `agenda-radio refresh`. The CLI uses explicit publisher occurrence identifiers to preserve moves, including across calendar days. Unambiguous same-day matching is available for publisher rows with series identity alone.
+
+Run `python3 -B tools/check_performance.py` to check playback sampling, large history projection, and library search latency and allocations.
+
+For a local release check, pass `--rollback` to `tools/release/rehearse_upgrade.py` with the installed-platform archives. The older archive needs the `state-check` command for this verification.
+
+| Command | Use |
+| --- | --- |
+| `dj agenda-radio refresh STATION_ID` | Refresh one publisher schedule or report a cached fallback. |
+| `dj agenda-radio details STATION_ID` | See program descriptions, followed status, and any supplied presenter, language, or topic. Imported iCalendar can supply these with `X-PRESENTER`, `X-LANGUAGE`, and `CATEGORIES`. |
+| `dj agenda-next` | Check what is on now and what starts next. Saved YouTube events offer the explicit browser handoff command. |
+| `dj blind-blocks` | List configured blocks. Use `preview` for today's windows, `add FILE.json` for a reviewed addition, and `remove NUMBER` for a reviewed removal. The JSON uses the same block fields as `schedule-blind-blocks.json`. |
+| `dj library-editions local QUERY` | Browse artist and album matches in local files. The `jellyfin` and `navidrome` scopes show a preview over the first 1,000 tracks of the configured default library. |
+| `dj music-handoff preview URL` | See the canonical browser destination and existing saved link. Use `save` to review a new link or a changed playlist context, `import FILE` to review a batch, or `open` to confirm opening it. Use `group NAME ORDERED_LINKS.txt` to review and save a collection in playlist order. |
+| `dj recording-connections MUSICBRAINZ_ID` | View sourced relationships and matching indexed local copies for a known recording ID. Use `--open NUMBER` for a reviewed browser handoff. |
+
+For an existing remote catalog, an interrupted refresh can resume from saved pages when the server reports the same completed scan revision. A changed revision or comparison baseline invalidates those pages. The comparison baseline advances only after a complete successful refresh with `--apply`. Servers without a completed revision start a fresh scan.
+
+To group local audiobook files explicitly, place `audiobook.parts.json` in their folder. Use `{"Parts":["01.mp3","02.flac"]}` with each regular sibling audio file listed once in playback order. Existing folder-based M4B grouping remains available outside explicit groups.
+
+Use `dj broadcast-preflight DESTINATION.json` to test the local Ogg Opus encoder. Add `--connect` for a connection to the configured host, including TLS negotiation for HTTPS. Source authentication is checked when you go on air. To store the source credential, run `dj credential-store broadcast` and enable `DJ_MORSECODE_USE_KEYRING=1`. The environment password takes precedence. Use `dj credential-remove PROVIDER` to remove the corresponding stored value.
+
+Approved rundown audio must resolve inside the rundown directory. Live and rehearsal commands accept `duck-config PEAK ATTACK_MS HOLD_MS RELEASE_MS` to adjust ducking for the current run. Enter `duck-config` by itself to see the settings, and `rundown` to see timing and the active slot. Outside timed automation, `crossfade NUMBER MILLISECONDS` mixes the current bed into the next approved segment over 20–2,000 ms. `dj broadcast-listing PUBLIC_LISTEN_URL` produces JSON for upcoming and canceled broadcasts. Pass only a public listener URL you intend to publish. The listing contains titles and times, plus public status and the supplied link.
+
+Set `PublicTitle` in the rundown to include a reviewed title in the Ogg Opus stream headers. The title is shown at live connect or prerecorded approval and carried into scheduled recovery. Producer notes and other input file tags are excluded. This sets the title at stream start. [Icecast metadata support depends on the source format](https://github.com/xiph/Icecast-Server/blob/master/admin/updatemetadata.xsl).
+
+## Audiobook positions and transcript timing
+
+```bash
+dj audiobook-navigate PART_ID position 1h12m --apply
+dj audiobook-navigate PART_ID chapter 6
+dj audiobook-passage save 'Favorite passage' PART_ID 45m 52m
+dj audiobook-passage play 'Favorite passage'
+dj transcript-drift FEED_URL EPISODE_ID
+```
+
+Whole-book positions use indexed part durations. Chapter navigation uses local chapter sidecars. Include `--apply` to review saving a position for the next book resume. Saved passages can cross parts. Playback keeps a separate checkpoint, so rerunning the command continues the passage. Use `--restart` to start it from its beginning.
+
+Transcript drift compares a cached timed transcript against the same publisher format for the same enclosure. It reports a sustained change in offsets when enough unique cues match. The report leaves the cache and timing alignment in place.
+
+Station import can review classifier language and country suggestions when supported by the publisher page's language or the directory country code. Use `x` in the CLI review to clear both suggestions before saving.
+
+## Migration and retention previews
+
+```bash
+dj migration-manifest export private-bundle
+dj migration-manifest preview private-bundle
+dj offline-migration export private-audio DOWNLOAD_ID
+dj offline-migration preview private-audio
+dj offline-migration import private-audio
+dj history-retention-preview 365 365 180
+dj listening-drilldown 2026-12-01 2026-12-31 station:STATION_ID
+```
+
+The migration manifest records verified fingerprints for catalog, state, calibration, listening editions and subscriptions. Preview verifies the bundle and checks the destination using the existing import reviews. Apply the component imports in the printed order. Keep migration directories private.
+
+Offline migration carries selected completed episodes, their metadata and protection flags. Preview checks the audio against the manifest and reports space needed. Import checks the destination budget and available disk space, asks for confirmation, and keeps existing downloads. Progress and bookmarks travel with the state and listening editions exports.
+
+The retention preview shows journal and derived-view counts before and after the proposed limits. The drilldown groups activity by station and recording or media item. It can filter by station, source or session and reports indexed local copies when recording IDs match.
 
 ## ASCII video preview
 

@@ -10,6 +10,8 @@ type StationProposal struct {
 	EndpointMetadata map[string]EndpointMetadata
 
 	Genre    string
+	Language string
+	Region   string
 	Tags     []string
 	Moods    []string
 	Contexts []string

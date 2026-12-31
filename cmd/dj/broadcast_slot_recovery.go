@@ -62,13 +62,13 @@ func sendRecoverableBroadcast(ctx context.Context, path string, airing broadcast
 			return err
 		}
 		fmt.Fprintf(out, "Source interrupted in slot %d. Recovery attempt %d of 2.\n", index+1, retry)
-		err = retryBroadcastSlot(ctx, path, slot, airing.Recovery, started, full, send)
+		err = retryBroadcastSlot(ctx, path, slot, airing.Recovery, started, full, airing.PublicTitle, send)
 	}
 	return err
 }
 
 func retryBroadcastSlot(ctx context.Context, path string, slot broadcastRecoverySlot, slots []broadcastRecoverySlot,
-	started time.Time, full time.Duration, send func(context.Context, string, time.Duration) error) error {
+	started time.Time, full time.Duration, title string, send func(context.Context, string, time.Duration) error) error {
 	if slot.End > full || slot.End <= 0 {
 		return fmt.Errorf("invalid saved recovery boundaries")
 	}
@@ -119,7 +119,11 @@ func retryBroadcastSlot(ctx context.Context, path string, slot broadcastRecovery
 		args = append(args, "-filter_complex", filter, "-map", "[out]")
 	}
 	duration := max(0, remaining) + fallbackDuration
-	args = append(args, "-t", seconds(duration), "-map_metadata", "-1", "-c:a", "libopus", "-b:a", "96k", "-vbr", "off", output)
+	if err := validateBroadcastPublicTitle(title); err != nil {
+		return err
+	}
+	args = append(args, broadcastTitleArgs(title)...)
+	args = append(args, "-t", seconds(duration), "-c:a", "libopus", "-b:a", "96k", "-vbr", "off", output)
 	prepare, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(prepare, "ffmpeg", args...)

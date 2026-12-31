@@ -99,6 +99,9 @@ func prepareStationEvidence(rawURL, rawHomepage string, out io.Writer, result *d
 	directoryName := ""
 	if result != nil {
 		evidence = append(evidence, stationEvidence{result.Source + " tags", result.Tags})
+		if region := radio.StationRegion(result.CountryCode); region != "" {
+			evidence = append(evidence, stationEvidence{result.Source + " country code", region})
+		}
 		if cleanStationName(declaredName) == "" && cleanStationName(result.Name) != "" {
 			proposal.Name = cleanStationName(result.Name)
 			directoryName = result.Source + " name"
@@ -229,6 +232,15 @@ func prepareStationEvidence(rawURL, rawHomepage string, out io.Writer, result *d
 	}
 	fmt.Fprintf(out, "Stream URL %q\n", proposal.StreamURL)
 
+	var locale map[string][]string = make(map[string][]string)
+	for _, fact := range evidence {
+		switch {
+		case fact.source == "Publisher HTML language":
+			locale["language"] = append(locale["language"], fact.text)
+		case strings.HasSuffix(fact.source, " country code"):
+			locale["region"] = append(locale["region"], fact.text)
+		}
+	}
 	var nameSuggestion *radio.FieldEvidence
 	classifier := os.Getenv("DJ_MORSECODE_STATION_CLASSIFIER")
 	if classifier != "" {
@@ -238,7 +250,7 @@ func prepareStationEvidence(rawURL, rawHomepage string, out io.Writer, result *d
 			classifierEvidence = append(classifierEvidence, stationEvidence{result.Source + " name", result.Name})
 		}
 		nameSuggestion, err = classifyStation(classifier, &proposal, evidenceByField, classifierEvidence, map[string][]string{
-			"genre": genres, "tags": tags, "moods": moods, "contexts": contexts,
+			"genre": genres, "tags": tags, "moods": moods, "contexts": contexts, "language": locale["language"], "region": locale["region"],
 		})
 		if err != nil {
 			fmt.Fprintf(out, "Classifier unavailable (%q). Review the existing proposals.\n", err.Error())
@@ -275,6 +287,8 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 		get  func() []string
 	}{
 		{"name", func() []string { return []string{proposal.Name} }},
+		{"language", func() []string { return []string{proposal.Language} }},
+		{"region", func() []string { return []string{proposal.Region} }},
 		{"genre", func() []string { return []string{proposal.Genre} }},
 		{"tags", func() []string { return proposal.Tags }},
 		{"moods", func() []string { return proposal.Moods }},
@@ -329,7 +343,7 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 		for _, row := range draft.metadataRows() {
 			fmt.Fprintln(out, row)
 		}
-		fmt.Fprintln(out, "s save • n name • g genre • a tags • m moods • c contexts • y energy • Enter discard")
+		fmt.Fprintln(out, "s save • n name • g genre • a tags • m moods • c contexts • y energy • x clear suggested locale • Enter discard")
 		if !scanner.Scan() {
 			return scanner.Err()
 		}
@@ -354,6 +368,8 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 		case "h", "l", "i", "b":
 			draft.toggleMetadata(strings.ToLower(strings.TrimSpace(scanner.Text())))
 			proposal = draft.Proposal
+		case "x":
+			proposal.Language, proposal.Region = "", ""
 		case "y":
 			fmt.Fprintln(out, "Energy 1–5 (Enter keeps, - clears)")
 			if !scanner.Scan() {
@@ -499,7 +515,7 @@ func saveStationProposal(proposal radio.StationProposal, reviewed map[string][]r
 	}
 	station := radio.Station{
 		ID: nextStationID(proposal.Name, ids), Name: proposal.Name, StreamURL: proposal.StreamURL,
-		Genre: proposal.Genre, ImportedFrom: proposal.Source.Source.URI, Homepage: proposal.Homepage,
+		Genre: proposal.Genre, Language: proposal.Language, Region: proposal.Region, ImportedFrom: proposal.Source.Source.URI, Homepage: proposal.Homepage,
 		Tags: proposal.Tags, Moods: proposal.Moods, Contexts: proposal.Contexts, Energy: proposal.Energy, ClassificationEvidence: reviewed,
 		BackupURLs: proposal.BackupURLs, EndpointMetadata: proposal.EndpointMetadata,
 	}

@@ -28,6 +28,7 @@ type directoryStation struct {
 	URL             string
 	Homepage        string
 	Country         string
+	CountryCode     string
 	Tags            string
 	Codec           string
 	Bitrate         int

@@ -64,7 +64,7 @@ func publishPrerecordedBroadcast(ctx context.Context, files []string, in io.Read
 		_, err = fmt.Fprintf(out, "Configured Ogg Opus source mount %s%s. Preview complete.\n", address.Host, address.EscapedPath())
 		return err
 	}
-	password := os.Getenv(broadcastPasswordEnv)
+	password := providerCredential("broadcast")
 	if password == "" || len(password) > 4096 {
 		return fmt.Errorf("set DJ_MORSECODE_BROADCAST_PASSWORD for the source mount")
 	}
@@ -76,6 +76,12 @@ func publishPrerecordedBroadcast(ctx context.Context, files []string, in io.Read
 		if segment.Kind == "live" {
 			return fmt.Errorf("this broadcast command requires a fully prerecorded rundown")
 		}
+	}
+	if err := validateBroadcastPublicTitle(rundown.PublicTitle); err != nil {
+		return err
+	}
+	if rundown.PublicTitle != "" {
+		fmt.Fprintf(out, "Public on-air title %q\n", rundown.PublicTitle)
 	}
 	fmt.Fprintf(out, "Send approved prerecorded audio to %s%s?\n", address.Host, address.EscapedPath())
 	ok, err := confirmTransfer(in, out)
@@ -105,8 +111,10 @@ func prepareBroadcastAudio(ctx context.Context, rundown broadcastRundown, root, 
 	if err != nil {
 		return "", fmt.Errorf("install ffmpeg to encode the broadcast")
 	}
-	cmd := exec.CommandContext(ctx, ffmpeg, "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file",
-		"-i", wav, "-map_metadata", "-1", "-map", "0:a:0", "-c:a", "libopus", "-b:a", "96k", "-vbr", "off", encoded)
+	args := []string{"-nostdin", "-loglevel", "error", "-protocol_whitelist", "file", "-i", wav}
+	args = append(args, broadcastTitleArgs(rundown.PublicTitle)...)
+	args = append(args, "-map", "0:a:0", "-c:a", "libopus", "-b:a", "96k", "-vbr", "off", encoded)
+	cmd := exec.CommandContext(ctx, ffmpeg, args...)
 	cmd.Env = broadcastEncoderEnvironment()
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("could not encode the broadcast as Ogg Opus")

@@ -11,49 +11,46 @@ Start with live-radio lyric verification and timing, then use the findings to gu
 
 ## Radio discovery, catalog, and station reliability
 
-- [ ] **Previously identified · Extend reviewable classification.** Let the optional classifier suggest additional catalog fields, such as language or region, when the source supports them. Validate accepted values against the catalog schema and preserve listener edits.
+- [ ] **Proposed · Extend locale evidence in station refreshes.** CLI assisted import can review validated language and country suggestions. Add independent language and region decisions to the station refresh workflow when its UI is revisited.
 - [ ] **Proposed · Expand directory coverage selectively.** Add sources that fill language, region, or community-radio gaps. Measure overlap with the existing directory adapters and preserve attribution and existing station IDs.
 
 ## Schedules, DJ Sets, and session programming
 
-- [ ] **Proposed · Add more publisher schedule adapters.** Prioritize stations with reliable first-party listings and unmet guide coverage. Record schedule freshness and test cancellations, time zone changes, and daylight-saving boundaries.
-- [ ] **Proposed · Expand show discovery metadata.** Build on CLI agenda search by collecting structured topic, presenter, and language fields where publisher schedules supply them.
+- [ ] **Proposed · Add named publisher adapters.** Build on the JSON and remote iCalendar inputs. Verify publisher-specific feeds, freshness, and cancellation semantics.
+- [ ] **Proposed · Expand structured show metadata across named adapters.** Imported iCalendar supports topics, presenter, and language. Map these fields where existing publisher feeds supply them.
 
 ## Host and broadcast your own show
 
 Build a separate broadcast workflow that reuses DJ Sets, queues, and scheduling for show production. Support unattended scheduled shows, live shows, and scheduled shows with live segments.
 
-- [ ] **Proposed · Set up a broadcast destination.** Extend prerecorded Icecast sending with a connection and format preflight and secure credential-store integration. Verify interoperability with a real self-hosted mount.
-- [ ] **Proposed · Review broadcast sources.** Apply the rundown preview’s local-media approval checks at playback and enforce them for live and automated output. Exclude listening streams and subscription sources from broadcast inputs.
-- [ ] **Proposed · Host a live show.** Extend private cueing and voice-triggered music ducking with crossfades, a full rundown display, and configurable duck timing and thresholds. Verify physical microphone capture on supported platforms and streaming against a real Icecast mount.
-- [ ] **Proposed · Publish show and now-playing information.** Send verified on-air metadata to the broadcast server and generate optional show listings with listening links, upcoming times, and schedule changes. Keep producer notes and connection details private.
+- [ ] **Needs live verification · Verify broadcast source interoperability.** The encoder preflight, connection check, and optional credential store are available. Verify server acceptance and listener audio against a deployed Icecast mount.
+- [ ] **Needs live verification · Verify live production controls.** Manual crossfades, rundown timing, and configurable ducking are available in local workflows. Verify private monitoring, microphone capture, and mix transitions on physical devices.
+- [ ] **Proposed · Update Ogg Opus metadata during a show.** The public listing and an opt-in title at stream start are available. Evaluate in-stream metadata changes and listener compatibility on a deployed mount.
 
 ## Unified show calendar
 
 Extend the existing followed-show calendar so listeners can see external programming and their own broadcast schedule in one place. Start with radio listings, saved YouTube Live links with user-entered times, and locally scheduled broadcasts.
 
 - [ ] **Proposed · Browse all shows in a single calendar.** Extend the CLI day, week, and month agenda to the terminal UI. Show what is on air and what starts next, with station, host, followed-show, and source filters.
-- [ ] **Proposed · Bring in radio station schedules.** Build on the cached and imported listings in the agenda. Filter followed shows, refresh selected publishers, open program details, and tune from an entry.
+- [ ] **Proposed · Link station schedule details to playback.** The CLI can refresh selected publishers and show program details and followed status. Add a direct tune action in the calendar UI pass.
 - [ ] **Depends on approved metadata access · Refresh YouTube event times automatically.** Verify an official metadata route before adding channel subscriptions or automatic status updates. Track rescheduled, canceled, live, and ended events where the source provides that information. Keep manually entered events usable on their own.
 - [ ] **Proposed · Manage your broadcast schedule from the calendar.** Add in-calendar editing for rundown drafts and armed broadcasts, and open rehearsal and live controls from the event.
-- [ ] **Proposed · Track publisher moves across calendar days.** Extend stable airing identities to cross-day moves when a publisher provides suitable occurrence IDs. Keep ambiguous entries separate.
-- [ ] **Proposed · Play Schedule.** Bring the reviewed lineup into the unified agenda and offer explicit YouTube Live handoffs at the scheduled time.
-- [ ] **Proposed · DJ MorseCode Blind Blocks.** Add agenda editing, previews, and source selections for one-off and recurring Blind Blocks. Extend the local-library and station mix to eligible remote libraries.
+- [ ] **Proposed · Bring the reviewed Play Schedule lineup into the unified agenda.** The CLI can show what is on now and offer an explicit browser handoff for a saved YouTube event. Add playback and lineup controls to the calendar UI pass.
+- [ ] **Proposed · Add remote-library choices to Blind Blocks.** The CLI can preview, add, and remove rules. Extend selection to eligible remote library entries with fixture coverage.
 
 ## DJ Notes, credits, and music discovery
 
 - [ ] **Previously identified · Grow the sourced DJ Notes catalog.** Use the candidate report to prioritize recurring recordings without coverage. Add short, distinct facts backed by attributable interviews, recording credits, liner notes, or label archives, and verify recording-specific claims before publishing.
-- [ ] **Proposed · Explore recording relationships.** Browse verified covers, samples, alternate versions, and shared collaborators. Explain the relationship and offer an available library copy or an explicit browser handoff.
+- [ ] **Proposed · Resolve playable copies for recording relationships.** The CLI reads sourced relationships and opens a reviewed MusicBrainz link. Indexed local copies can be matched by recording ID. Extend verified copy resolution to configured remote libraries.
 
 ## Music libraries, playback, and queues
 
-- [ ] **Proposed · Add release and artist browsing across libraries.** Browse albums and artist credits across local, Navidrome, and Jellyfin sources. Preserve edition and disc order and show which copies are playable.
-- [ ] **Proposed · Resume large remote-library scans safely.** Checkpoint provider pages and retry interrupted scans without advancing the comparison baseline until a complete scan succeeds. Measure behavior against libraries beyond the current comparison cap.
+- [ ] **Proposed · Expand edition browsing across complete catalogs.** The CLI browses local and bounded default-server previews. Add named server selection, reliable edition IDs, and shared comparison across providers.
+- [ ] **Proposed · Support checkpointed Jellyfin catalog scans.** Navidrome can resume when its completed scan revision matches. Jellyfin needs a trustworthy snapshot identity before pages can be retained safely.
 - [ ] **Needs account verification · Validate remote-library integrations.** Exercise real Jellyfin and Navidrome accounts for setup, multiple libraries, search, playback and seek, credential changes, and recovery. Document differences seen on the server versions tested.
 
 ## Spotify and YouTube Music backlog
 
-- [ ] **Proposed · Improve browser handoff workflows.** Detect duplicate saved links and review changed destinations. Add playlist-level organization and handoff previews using data the listener supplied or has authorized access to.
 - [ ] **Needs platform approval · Determine the permitted Spotify integration.** Confirm what catalog and device controls can be offered alongside other sources. If approved, validate account eligibility and device controls before integrating them. [Spotify Developer Policy](https://developer.spotify.com/policy)
 - [ ] **Needs platform validation · Play YouTube video as ASCII in the terminal.** Start with a pasted YouTube video link. The higher-detail renderer, optional color, and playback controls work with the built-in demo and local video files. A YouTube link can open in the browser. Connecting YouTube video to the renderer depends on an authorized frame-access path. [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) · [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies)
 - [ ] **Needs product decision and platform validation · Assess a visible YouTube Music player.** Decide whether a visible player belongs in a terminal-first product and confirm the approved playback surface before building it. [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies)
@@ -67,26 +64,22 @@ Extend the existing followed-show calendar so listeners can see external program
 ## Podcasts, transcripts, and audiobooks
 
 - [ ] **Previously identified · Expand transcript and publisher coverage.** Add formats and timing variants backed by real publisher examples. Preserve cue order, timing, and speaker information where present, with readable untimed fallback.
-- [ ] **Proposed · Detect transcript drift within an unchanged enclosure.** Build on enclosure fingerprints, duration checks, and reviewed offsets. Detect mid-episode shifts from dynamic ads where publisher metadata can support that conclusion.
-- [ ] **Proposed · Expand audiobook library formats.** Recognize ordered multi-file books beyond M4B through explicit grouping or dependable tags. Preserve chapter and part mapping for progress and bookmarks.
-- [ ] **Proposed · Add book-level navigation.** Seek by chapter or whole-book position across parts with known durations, and carry the chapter and book context into saved moments and resume.
-- [ ] **Proposed · Support bookmarked ranges that span parts.** Play a reviewed passage across audiobook files and retain a valid checkpoint within the passage after restart.
+- [ ] **Proposed · Support reviewed piecewise transcript alignment.** The drift report can flag changed cue offsets within the same enclosure. Allow separate reviewed offsets for different segments after the listener confirms the audio.
+- [ ] **Proposed · Integrate book-level navigation with active playback.** The CLI can review a whole-book or sidecar chapter position and save the next resume point. Add live seek and book context in Saved Moments during the UI pass.
 
 ## History, portability, and recovery
 
-- [ ] **Proposed · Explore listening across stations and sources.** Add drilldowns from listening totals into the recordings, shows, and sessions behind them. Link qualified radio listens to playable copies when the match is verified.
-- [ ] **Proposed · Add retention previews for linked local data.** Show the effect of retention changes on the journal and derived reports, with clear controls for separately managed bookmarks, diagnostics, and calibration.
-- [ ] **Proposed · Add an end-to-end migration manifest.** Coordinate the existing state, catalog, calibration, edition, and subscription transfers in one reviewed plan. List included records, destination conflicts, unresolved references, and separately managed data.
-- [ ] **Proposed · Support optional offline-file migration.** Preview free-space requirements, verify assets against the source manifest, and restore metadata and playable files together with an explicit conflict policy.
-- [ ] **Proposed · Rehearse rollback alongside upgrades.** Test older readers against representative newer state in isolated directories and provide a documented recovery route for data that cannot be downgraded.
+- [ ] **Proposed · Correlate historical listening with verified show airings.** The CLI can drill down by station, source, and session. Attach show context only when the stored schedule matches the historical airing.
+- [ ] **Proposed · Resume or roll back a multi-component migration.** The manifest verifies component exports and previews destination conflicts. The reviewed import commands apply each component independently.
+- [ ] **Proposed · Broaden rollback compatibility fixtures.** The local archive rehearsal can rerun the older reader against shared state after an upgrade. Add representative newer catalog, calibration, and offline metadata across release architecture targets.
 
 ## Privacy, performance, diagnostics, and releases
 
 - [ ] **Proposed · Extend private-export regression coverage.** Expand synthetic identifier checks beyond shareable diagnostic, incident, and trace output to additional portability and publisher-content commands. Keep the user manual’s export inventory current.
-- [ ] **Proposed · Verify credential lifecycle behavior.** Test credential replacement and removal, permission denial, expired credentials, and repeated prompt suppression.
+- [ ] **Needs interactive verification · Verify credential permissions and expiration.** The CLI supports replacement, removal, and prompt suppression after failed lookups. Verify denied prompts, expired server credentials, and OS store recovery with real devices.
 - [ ] **Needs interactive verification · Validate OS keyrings.** Exercise permission prompts, locked or missing stores, and recovery on macOS Keychain and Linux Secret Service.
 - [ ] **Proposed · Harden external media and metadata inputs.** Cover redirect limits, content-size limits, cancellation, malformed playlists and feeds, and the distinction between public sources and explicitly configured private servers.
-- [ ] **Proposed · Add latency and memory budgets for long sessions.** Measure playback updates, lyric lookup, cross-source search, journal reopening, and sustained cache growth on representative large datasets. Track regressions with repeatable fixtures.
+- [ ] **Proposed · Measure sustained cache memory and lyric lookup latency.** The CLI performance check covers playback snapshots, history projection and library search. Add long-session cache growth and enrichment budgets.
 - [ ] **Needs a tagged release · Verify live provenance.** Confirm that the first eligible release publishes the expected archives, checksums, dependency inventory, and attestations. Verify the artifacts as a consumer.
 - [ ] **Proposed · Extend packaged upgrade coverage.** Exercise upgrades on the remaining architecture targets and check whether representative upgrade paths preserve station catalogs, calibration, and offline metadata.
 

@@ -82,6 +82,10 @@ func homepageClassification(content []byte) []stationEvidence {
 	visit = func(node *html.Node) {
 		if node.Type == html.ElementNode {
 			switch node.Data {
+			case "html":
+				if lang := radio.StationLanguage(homepageAttr(node, "lang")); lang != "" {
+					add("Publisher HTML language", lang)
+				}
 			case "title":
 				if node.FirstChild != nil {
 					title = node.FirstChild.Data

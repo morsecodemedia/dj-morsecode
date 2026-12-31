@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -18,6 +19,7 @@ var credentialNames = map[string]string{
 	"jellyfin":  "DJ_MORSECODE_JELLYFIN_PASSWORD",
 	"lastfm":    "LASTFM_API_KEY",
 	"apple":     "DJ_MORSECODE_APPLE_MUSIC_DEVELOPER_TOKEN",
+	"broadcast": broadcastPasswordEnv,
 }
 
 func credentialCommand(platform, name string, write bool) (string, []string) {
@@ -51,6 +53,24 @@ func keyringCredential(name string) string {
 	return strings.TrimRight(string(data), "\r\n")
 }
 
+var keyringFailures = struct {
+	sync.Mutex
+	until map[string]time.Time
+}{until: make(map[string]time.Time)}
+
+func keyringLookup(name string, now time.Time, read func(string) string) string {
+	keyringFailures.Lock()
+	defer keyringFailures.Unlock()
+	if now.Before(keyringFailures.until[name]) {
+		return ""
+	}
+	value := read(name)
+	if value == "" {
+		keyringFailures.until[name] = now.Add(time.Minute)
+	}
+	return value
+}
+
 func providerCredential(name string) string {
 	key := credentialNames[name]
 	if key == "" {
@@ -62,12 +82,12 @@ func providerCredential(name string) string {
 	if os.Getenv("DJ_MORSECODE_USE_KEYRING") != "1" {
 		return ""
 	}
-	return keyringCredential(name)
+	return keyringLookup(name, time.Now(), keyringCredential)
 }
 
 func storeProviderCredential(name string, in io.Reader, out io.Writer) error {
 	if credentialNames[name] == "" {
-		return fmt.Errorf("choose navidrome, jellyfin, lastfm, or apple")
+		return fmt.Errorf("choose navidrome, jellyfin, lastfm, apple, or broadcast")
 	}
 	program, args := credentialCommand(runtime.GOOS, name, true)
 	if program == "" {
@@ -84,7 +104,48 @@ func storeProviderCredential(name string, in io.Reader, out io.Writer) error {
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("the OS credential store could not save the credential")
 	}
+	clearCredentialFailure(name)
 	return nil
+}
+
+func clearCredentialFailure(name string) {
+	keyringFailures.Lock()
+	defer keyringFailures.Unlock()
+	delete(keyringFailures.until, name)
+}
+
+func credentialRemoveCommand(platform, name string) (string, []string) {
+	switch platform {
+	case "darwin":
+		return "security", []string{"delete-generic-password", "-s", "dj-morsecode", "-a", name}
+	case "linux":
+		return "secret-tool", []string{"clear", "application", "dj-morsecode", "account", name}
+	default:
+		return "", nil
+	}
+}
+
+func removeProviderCredential(name string, in io.Reader, out io.Writer) error {
+	if credentialNames[name] == "" {
+		return fmt.Errorf("unknown credential provider")
+	}
+	program, args := credentialRemoveCommand(runtime.GOOS, name)
+	if program == "" {
+		return fmt.Errorf("the OS credential store is unsupported on this platform")
+	}
+	fmt.Fprintf(out, "Remove the saved %q credential from the OS store?\n", name)
+	ok, err := confirmTransfer(in, out)
+	if err != nil || !ok {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := exec.CommandContext(ctx, program, args...).Run(); err != nil {
+		return fmt.Errorf("the OS credential store could not remove the credential")
+	}
+	clearCredentialFailure(name)
+	_, err = fmt.Fprintln(out, "Stored credential removed.")
+	return err
 }
 
 func reportCredentialSources(out io.Writer) {

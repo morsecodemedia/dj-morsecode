@@ -17,6 +17,11 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
+type localPassage struct {
+	mark mediaBookmark
+	path string
+}
+
 type momentCollectionCheckpoint struct {
 	IDs            []string
 	Next           int
@@ -55,11 +60,7 @@ func playMomentCollection(name string, restart bool, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	type passage struct {
-		mark mediaBookmark
-		path string
-	}
-	var passages []passage
+	var passages []localPassage
 	for _, id := range collection.Moments {
 		pos := slices.IndexFunc(moments, func(mark mediaBookmark) bool { return savedMomentCollectionID(mark) == id })
 		if pos < 0 {
@@ -75,21 +76,25 @@ func playMomentCollection(name string, restart bool, out io.Writer) error {
 			fmt.Fprintf(out, "%q · needs a local download and an excerpt range\n", mark.Name)
 			continue
 		}
-		passages = append(passages, passage{mark, path})
+		passages = append(passages, localPassage{mark, path})
 	}
 	if len(passages) != len(collection.Moments) {
 		return fmt.Errorf("resolve unavailable passages before playing")
 	}
+	checkpoint := filepath.Join(dir, ".play-"+collection.filename())
+	return runCheckpointedPassages(checkpoint, collection.Moments, passages, restart, out)
+}
+
+func runCheckpointedPassages(checkpoint string, ids []string, passages []localPassage, restart bool, out io.Writer) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	checkpoint := filepath.Join(dir, ".play-"+collection.filename())
 	return tryStateLock(checkpoint, func() error {
 		current, err := readOptionalJSON[momentCollectionCheckpoint](checkpoint)
 		if err != nil {
 			return err
 		}
-		if restart || !slices.Equal(current.IDs, collection.Moments) {
-			current = momentCollectionCheckpoint{IDs: collection.Moments}
+		if restart || !slices.Equal(current.IDs, ids) {
+			current = momentCollectionCheckpoint{IDs: ids}
 		}
 		if current.Next < 0 || current.Next > len(passages) {
 			return fmt.Errorf("invalid collection checkpoint")
@@ -129,14 +134,14 @@ func playMomentCollection(name string, restart bool, out io.Writer) error {
 			if i == 0 && current.Source == p.path && current.SourceSize == info.Size() && current.SourceModified.Equal(info.ModTime()) && current.Start == start && current.End == p.mark.End && current.Position >= start && current.Position < p.mark.End {
 				start = current.Position
 			}
-			state := momentCollectionCheckpoint{IDs: collection.Moments, Next: position, Position: start, Source: p.path, SourceSize: info.Size(), SourceModified: info.ModTime(), Start: p.mark.Position, End: p.mark.End}
+			state := momentCollectionCheckpoint{IDs: ids, Next: position, Position: start, Source: p.path, SourceSize: info.Size(), SourceModified: info.ModTime(), Start: p.mark.Position, End: p.mark.End}
 			if err := playCheckpointedPassage(ctx, client, p.path, start, p.mark.End, func(at time.Duration) error {
 				state.Position = at
 				return saveStateJSON(checkpoint, state)
 			}); err != nil {
 				return err
 			}
-			if err := saveStateJSON(checkpoint, momentCollectionCheckpoint{IDs: collection.Moments, Next: position + 1}); err != nil {
+			if err := saveStateJSON(checkpoint, momentCollectionCheckpoint{IDs: ids, Next: position + 1}); err != nil {
 				return err
 			}
 		}

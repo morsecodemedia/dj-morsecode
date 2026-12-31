@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -29,11 +30,20 @@ type liveBed struct {
 	cancel  context.CancelFunc
 }
 
+type liveBedFade struct {
+	old                          *liveBed
+	total, remaining, waitFrames int
+}
+
 type liveProgramMixer struct {
+	mixLock      sync.Mutex
+	fade         *liveBedFade
+	publicTitle  string
 	bed          atomic.Pointer[liveBed]
 	musicPercent atomic.Int64
 	duckPercent  atomic.Int64
 	musicPeak    atomic.Int64
+	duckTiming   atomic.Pointer[liveDuckTiming]
 
 	// Only the PCM processing goroutine touches the envelope.
 	envelope float64
@@ -44,23 +54,61 @@ func newLiveProgramMixer() *liveProgramMixer {
 	m := &liveProgramMixer{envelope: 1}
 	m.musicPercent.Store(70)
 	m.duckPercent.Store(25)
+	m.duckTiming.Store(&liveDuckTiming{liveSpeechPeak, 60, 240, 500})
 	return m
 }
 
 func (m *liveProgramMixer) replaceBed(next *liveBed) {
+	m.switchBed(next, 0)
+}
+
+func (m *liveProgramMixer) switchBed(next *liveBed, milliseconds int) {
+	m.mixLock.Lock()
+	defer m.mixLock.Unlock()
+	m.finishFade()
 	if old := m.bed.Swap(next); old != nil {
-		old.cancel()
+		if next != nil && milliseconds > 0 {
+			frames := milliseconds * 48
+			m.fade = &liveBedFade{old: old, total: frames, remaining: frames, waitFrames: 48000}
+		} else {
+			old.cancel()
+		}
+	}
+}
+
+func (m *liveProgramMixer) finishFade() {
+	if m.fade != nil {
+		m.fade.old.cancel()
+		m.fade = nil
+	}
+}
+
+func readBedFrame(bed *liveBed) ([]byte, bool) {
+	if bed == nil {
+		return nil, false
+	}
+	select {
+	case frame, open := <-bed.frames:
+		if len(frame) > 0 {
+			bed.started.Store(true)
+		}
+		return frame, open
+	default:
+		return nil, true
 	}
 }
 
 func (m *liveProgramMixer) mix(pcm []byte, micPeak int64) {
+	m.mixLock.Lock()
+	defer m.mixLock.Unlock()
 	target := 1.0
+	timing := m.duckTiming.Load()
 	duck := m.duckPercent.Load()
 	if duck == 100 {
 		m.hold = 0
 	} else {
-		if micPeak >= liveSpeechPeak {
-			m.hold = liveDuckHoldBlocks
+		if micPeak >= int64(timing.threshold) {
+			m.hold = (timing.hold + 19) / 20
 		}
 		if m.hold > 0 {
 			target = float64(duck) / 100
@@ -72,38 +120,60 @@ func (m *liveProgramMixer) mix(pcm []byte, micPeak int64) {
 	start := m.envelope
 	step := float64(len(pcm)) / livePCMBlockBytes
 	if target < start {
-		m.envelope = max(target, start-step/3)
+		m.envelope = max(target, start-step*20/float64(timing.attack))
 	} else {
-		m.envelope = min(target, start+step/25)
+		m.envelope = min(target, start+step*20/float64(timing.release))
 	}
 	bed := m.bed.Load()
 	if bed == nil {
 		m.musicPeak.Store(0)
 		return
 	}
-	var music []byte
-	select {
-	case frame, ok := <-bed.frames:
-		if !ok {
-			m.bed.CompareAndSwap(bed, nil)
-		}
-		music = frame
-		if len(frame) > 0 {
-			bed.started.Store(true)
-		}
-	default:
+	music, open := readBedFrame(bed)
+	if !open {
+		m.bed.CompareAndSwap(bed, nil)
+		m.finishFade()
 	}
-	n := min(len(pcm), len(music)) / 4
+	var previous []byte
+	fade := m.fade
+	if fade != nil {
+		previous, _ = readBedFrame(fade.old)
+	}
+	n := min(len(pcm), max(len(music), len(previous))) / 4
 	var peak int64
 	volume := float64(m.musicPercent.Load()) / 100
 	for frame := range n {
 		gain := volume * (start + (m.envelope-start)*float64(frame+1)/float64(max(1, len(pcm)/4)))
+		newGain := 1.0
+		if fade != nil {
+			newGain = 1 - float64(max(0, fade.remaining-frame))/float64(fade.total)
+			if len(music) == 0 {
+				newGain = 0
+			}
+		}
 		for channel := range 2 {
 			offset := frame*4 + channel*2
-			sample := int64(float64(int16(binary.LittleEndian.Uint16(music[offset:]))) * gain)
+			var oldSample, newSample float64
+			if offset+2 <= len(previous) {
+				oldSample = float64(int16(binary.LittleEndian.Uint16(previous[offset:])))
+			}
+			if offset+2 <= len(music) {
+				newSample = float64(int16(binary.LittleEndian.Uint16(music[offset:])))
+			}
+			sample := int64((newSample*newGain + oldSample*(1-newGain)) * gain)
 			peak = max(peak, sample, -sample)
 			sum := int64(int16(binary.LittleEndian.Uint16(pcm[offset:]))) + sample
 			binary.LittleEndian.PutUint16(pcm[offset:], uint16(int16(min(32767, max(-32768, sum)))))
+		}
+	}
+	if fade != nil {
+		if len(music) > 0 {
+			fade.remaining -= len(pcm) / 4
+		} else {
+			fade.waitFrames -= len(pcm) / 4
+		}
+		if fade.remaining <= 0 || fade.waitFrames <= 0 {
+			m.finishFade()
 		}
 	}
 	m.musicPeak.Store(peak)
@@ -159,6 +229,7 @@ func newLiveProgram(ctx context.Context, args []string) (*liveProgram, error) {
 		return nil, err
 	}
 	p.segments = r.Segments
+	p.mixer.publicTitle = r.PublicTitle
 	if p.cueDevice != "" {
 		p.mpv, err = exec.LookPath("mpv")
 		if err != nil {
@@ -193,7 +264,7 @@ func (p *liveProgram) audioSegment(index int) (broadcastSegment, string, error) 
 	if segment.Kind == "live" || broadcastAudioIssue(segment, p.root) != "" {
 		return broadcastSegment{}, "", fmt.Errorf("segment %d is not approved local audio or is unavailable", index)
 	}
-	path, err := filepath.Abs(filepath.Join(p.root, segment.File))
+	path, err := approvedBroadcastPath(segment, p.root)
 	return segment, path, err
 }
 
@@ -265,6 +336,10 @@ func (p *liveProgram) endCue() {
 }
 
 func (p *liveProgram) take(ctx context.Context, index int) (broadcastSegment, error) {
+	return p.takeWithFade(ctx, index, 0)
+}
+
+func (p *liveProgram) takeWithFade(ctx context.Context, index, milliseconds int) (broadcastSegment, error) {
 	segment, path, err := p.audioSegment(index)
 	if err != nil {
 		return segment, err
@@ -288,7 +363,7 @@ func (p *liveProgram) take(ctx context.Context, index int) (broadcastSegment, er
 	bed := &liveBed{segment: index, title: segment.Title, frames: make(chan []byte, 12), cancel: cancel}
 	done := make(chan error, 1)
 	p.bedDone, p.bedIndex = done, index
-	p.mixer.replaceBed(bed)
+	p.mixer.switchBed(bed, milliseconds)
 	go func() {
 		defer close(bed.frames)
 		defer cancel()
@@ -325,11 +400,52 @@ func (p *liveProgram) command(ctx context.Context, command string, onAir bool, o
 	}
 	switch fields[0] {
 	case "rundown":
+		elapsed := time.Duration(0)
 		for i, segment := range p.segments {
-			fmt.Fprintf(out, "%d · %s · %q\n", i+1, segment.Kind, segment.Title)
+			end := elapsed + time.Duration(segment.Seconds)*time.Second
+			active := ""
+			if !p.clock.started.IsZero() && p.clock.index == i+1 {
+				active = " · active"
+			}
+			fmt.Fprintf(out, "%d · %s–%s · %s · %q%s\n", i+1, elapsed, end, segment.Kind, segment.Title, active)
+			elapsed = end
 		}
 		if len(p.segments) == 0 {
 			fmt.Fprintln(out, "No rundown loaded.")
+		}
+	case "duck-config":
+		if len(fields) == 1 {
+			timing := p.mixer.duckTiming.Load()
+			fmt.Fprintf(out, "Speech peak %d · attack %d ms · hold %d ms · release %d ms\n", timing.threshold, timing.attack, timing.hold, timing.release)
+			break
+		}
+		timing, err := parseLiveDuckTiming(fields[1:])
+		if err != nil {
+			fmt.Fprintln(out, err)
+		} else {
+			p.mixer.duckTiming.Store(&timing)
+			fmt.Fprintln(out, "Ducking timing updated.")
+		}
+	case "crossfade":
+		if len(fields) != 3 || !onAir || !p.clock.started.IsZero() {
+			fmt.Fprintln(out, "Use crossfade NUMBER MILLISECONDS while on air outside timed automation.")
+			break
+		}
+		index, e1 := strconv.Atoi(fields[1])
+		duration, e2 := strconv.Atoi(fields[2])
+		if e1 != nil || e2 != nil || duration < 20 || duration > 2000 {
+			fmt.Fprintln(out, "Choose a segment and fade of 20–2000 ms.")
+			break
+		}
+		if p.mixer.bed.Load() == nil {
+			fmt.Fprintln(out, "Take an approved segment before crossfading.")
+			break
+		}
+		segment, err := p.takeWithFade(ctx, index, duration)
+		if err != nil {
+			fmt.Fprintln(out, err)
+		} else {
+			fmt.Fprintf(out, "Crossfading to %q over %d ms.\n", segment.Title, duration)
 		}
 	case "cue", "take":
 		index := p.cued
@@ -398,17 +514,40 @@ func (p *liveProgram) status(out io.Writer) {
 }
 
 func broadcastAudioIssue(item broadcastSegment, root string) string {
-	switch {
-	case !item.ApprovedForBroadcast:
-		return "needs broadcast approval"
-	case !filepath.IsLocal(item.File) || strings.Contains(item.File, ":"):
-		return "requires a relative local media path"
-	}
-	info, err := os.Stat(filepath.Join(root, item.File))
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-		return "local media is missing or unreadable"
+	_, err := approvedBroadcastPath(item, root)
+	if err != nil {
+		return err.Error()
 	}
 	return ""
+}
+
+func approvedBroadcastPath(item broadcastSegment, root string) (string, error) {
+	switch {
+	case !item.ApprovedForBroadcast:
+		return "", fmt.Errorf("needs broadcast approval")
+	case !filepath.IsLocal(item.File) || strings.Contains(item.File, ":"):
+		return "", fmt.Errorf("requires a relative local media path")
+	}
+	base, err := filepath.Abs(root)
+	if err == nil {
+		base, err = filepath.EvalSymlinks(base)
+	}
+	if err != nil {
+		return "", fmt.Errorf("local rundown directory is unavailable")
+	}
+	path, err := filepath.EvalSymlinks(filepath.Join(base, item.File))
+	if err != nil {
+		return "", fmt.Errorf("local media is missing or unreadable")
+	}
+	relative, err := filepath.Rel(base, path)
+	if err != nil || !filepath.IsLocal(relative) {
+		return "", fmt.Errorf("local media resolves outside the rundown directory")
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return "", fmt.Errorf("local media is missing or unreadable")
+	}
+	return path, nil
 }
 
 func (p *liveProgram) handleBedError(ctx context.Context, err error, out io.Writer) {
@@ -427,4 +566,24 @@ func (p *liveProgram) handleBedError(ctx context.Context, err error, out io.Writ
 		return
 	}
 	p.startHybridFallback(ctx, out)
+}
+
+type liveDuckTiming struct{ threshold, attack, hold, release int }
+
+func parseLiveDuckTiming(args []string) (liveDuckTiming, error) {
+	if len(args) != 4 {
+		return liveDuckTiming{}, fmt.Errorf("use duck-config PEAK ATTACK_MS HOLD_MS RELEASE_MS")
+	}
+	var values [4]int
+	for i, arg := range args {
+		value, err := strconv.Atoi(arg)
+		if err != nil {
+			return liveDuckTiming{}, fmt.Errorf("duck settings must be whole numbers")
+		}
+		values[i] = value
+	}
+	if values[0] < 1 || values[0] > 32768 || values[1] < 20 || values[1] > 5000 || values[2] < 20 || values[2] > 5000 || values[3] < 20 || values[3] > 5000 {
+		return liveDuckTiming{}, fmt.Errorf("use peak 1–32768 and times 20–5000 ms")
+	}
+	return liveDuckTiming{values[0], values[1], values[2], values[3]}, nil
 }

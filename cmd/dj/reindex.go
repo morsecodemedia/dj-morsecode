@@ -78,12 +78,12 @@ func ReindexLibraryRoot(ctx context.Context, root string, apply bool) (ReindexRe
 		prior, ok := cached[item.Ref.URI]
 		if !ok {
 			report.Added++
-		} else if prior.Item.Ref.Source != item.Ref.Source || prior.Version != localIndexVersion || prior.Size != info.Size() || prior.Modified != info.ModTime().UnixNano() {
+		} else if prior.Item.Ref.Source != item.Ref.Source || prior.Item.Kind != item.Kind || prior.Version != localIndexVersion || prior.Size != info.Size() || prior.Modified != info.ModTime().UnixNano() {
 			report.Changed++
 		} else {
 			report.Unchanged++
 		}
-		if ok && prior.Item.Ref.Source == item.Ref.Source && prior.Version == localIndexVersion && prior.Size == info.Size() && prior.Modified == info.ModTime().UnixNano() {
+		if ok && prior.Item.Ref.Source == item.Ref.Source && prior.Item.Kind == item.Kind && prior.Version == localIndexVersion && prior.Size == info.Size() && prior.Modified == info.ModTime().UnixNano() {
 			item = prior.Item
 		} else {
 			library.ReadTags(ctx, &item)

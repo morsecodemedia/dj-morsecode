@@ -21,6 +21,7 @@ const broadcastStartGrace = 30 * time.Second
 var broadcastArtifactName = regexp.MustCompile(`^broadcast-audio-[A-Za-z0-9]+$`)
 
 type broadcastAiring struct {
+	PublicTitle         string `json:",omitempty"`
 	Plan, Title, Status string
 	Start, End          time.Time
 	Destination         broadcastDestination
@@ -141,6 +142,7 @@ func armBroadcast(ctx context.Context, args []string, in io.Reader, out io.Write
 		airings[i].Plan, airings[i].Status = args[0], "scheduled"
 		airings[i].Destination, airings[i].Artifact, airings[i].Digest = destination, filepath.Base(dir), digest
 		airings[i].Recovery = broadcastRecoveryPlan(rundown.Segments)
+		airings[i].PublicTitle = rundown.PublicTitle
 	}
 	keepErr := withStateLock(path, func() error {
 		state, err := readOptionalJSON[map[string]broadcastAiring](path)
@@ -331,7 +333,7 @@ func runBroadcastScheduler(ctx context.Context, args []string, out, diagnostics 
 	if len(args) != 0 && !watch {
 		return fmt.Errorf("use dj broadcast-run [--watch]")
 	}
-	password := os.Getenv(broadcastPasswordEnv)
+	password := providerCredential("broadcast")
 	if password == "" || len(password) > 4096 {
 		return fmt.Errorf("set %s before launching the broadcast runner", broadcastPasswordEnv)
 	}

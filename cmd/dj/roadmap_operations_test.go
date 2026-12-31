@@ -65,7 +65,7 @@ func TestAzuraPublisherRequiresFreshMatchingPlay(t *testing.T) {
 func TestWFMUWeeklyScheduleOvernightAndSpringForward(t *testing.T) {
 	var page strings.Builder
 	program := func(clock, id, title string) {
-		fmt.Fprintf(&page, `<div class="program"><span class="programtime"><a name="%s">%s</a></span><span class="programtitle">%s</span></div>`, id, clock, title)
+		fmt.Fprintf(&page, `<div class="program"><span class="programtime"><a name="%s">%s</a></span><span class="programtitle">%s</span><span class="programdj">Fixture Host</span><div class="programdescription">Fixture Description</div></div>`, id, clock, title)
 	}
 	for _, day := range []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"} {
 		fmt.Fprintf(&page, `<section class="fullday"><div class="dayname">%s</div>`, day)
@@ -90,7 +90,8 @@ func TestWFMUWeeklyScheduleOvernightAndSpringForward(t *testing.T) {
 	for _, show := range result.Programs {
 		switch show.ShowID {
 		case "MN":
-			found = show.Cancelled && show.Start.Day() == 8 && show.Start.Hour() == 0
+			found = show.Cancelled && show.Start.Day() == 8 && show.Start.Hour() == 0 &&
+				show.Presenter == "Fixture Host" && show.Description == "Fixture Description"
 		case "DST":
 			t.Fatal("nonexistent local clock time was scheduled")
 		}

@@ -34,6 +34,8 @@ type playScheduleState struct {
 	Policy          scheduleTransitionPolicy
 	BlindMedia      int64
 	BlindMusic      []source.MediaItem
+	BlindRemote     *blindRemoteMusicRequest
+	BlindRemoteBusy bool
 	RecentMedia     []source.ItemRef
 	BlindStation    string
 	Skipped         map[int]bool
@@ -179,6 +181,10 @@ func (m model) tickPlaySchedule(now time.Time) model {
 		return m.finishBlindStation()
 	}
 	slot := state.Slots[picked]
+	if state.BlindRemoteBusy && slot.Blind != nil && slot.Blind.MusicPercent > 0 &&
+		slices.ContainsFunc(slot.Blind.MusicLibraries, func(id string) bool { return slices.Contains(state.BlindRemote.libraries, id) }) {
+		return m
+	}
 	if picked == state.Current {
 		if slot.Blind == nil {
 			if state.Policy.Unavailable == "continue" && slot.StationID != "" &&
@@ -210,7 +216,7 @@ func (m model) tickPlaySchedule(now time.Time) model {
 				return next
 			}
 			if block.MusicPercent == 100 {
-				m.PlaybackStatus = "No playable local tracks in the Blind Block."
+				m.PlaybackStatus = "No playable tracks in the Blind Block."
 				return m
 			}
 		}
@@ -296,11 +302,7 @@ func (m model) finishBlindStation() model {
 func (m model) playBlindMusic(block scheduleBlindBlock) (model, bool) {
 	state := m.PlaySchedule
 	var eligible, recent []source.MediaItem
-	for _, item := range state.BlindMusic {
-		if (len(block.MusicLibraries) > 0 && !slices.Contains(block.MusicLibraries, item.Ref.Source.ID)) ||
-			(block.Genre != "" && !strings.EqualFold(block.Genre, item.Genre)) {
-			continue
-		}
+	for _, item := range blindMusicCandidates(block, state.BlindMusic) {
 		if slices.Contains(state.RecentMedia, item.Ref) {
 			recent = append(recent, item)
 		} else {
@@ -325,4 +327,29 @@ func (m model) playBlindMusic(block scheduleBlindBlock) (model, bool) {
 		}
 	}
 	return m, false
+}
+
+func blindMusicCandidates(block scheduleBlindBlock, items []source.MediaItem) []source.MediaItem {
+	var eligible []source.MediaItem
+	for _, item := range items {
+		if len(block.MusicLibraries) == 0 && item.Ref.Source.Kind != source.KindLocal ||
+			len(block.MusicLibraries) > 0 && !slices.Contains(block.MusicLibraries, item.Ref.Source.ID) ||
+			block.Genre != "" && !blindMusicGenreMatches(block.Genre, item.Genre) {
+			continue
+		}
+		eligible = append(eligible, item)
+	}
+	return eligible
+}
+
+func blindMusicGenreMatches(want, genres string) bool {
+	if strings.EqualFold(want, genres) {
+		return true
+	}
+	for genre := range strings.SplitSeq(genres, ",") {
+		if strings.EqualFold(want, strings.TrimSpace(genre)) {
+			return true
+		}
+	}
+	return false
 }

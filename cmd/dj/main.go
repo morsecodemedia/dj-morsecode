@@ -734,6 +734,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m = m.notePlaybackWake(time.Time(msg)).refreshSharedPlaybackState(time.Time(msg)).refreshQueueHandoff(time.Time(msg)).refreshCompactSchedule(time.Time(msg))
 		m, reminder := m.showReminders(time.Time(msg))
+		m, blindMusic := m.requestBlindRemoteMusic(time.Time(msg))
 		if m.PlaySchedule.Enabled {
 			m = m.tickPlaySchedule(time.Time(msg))
 		} else {
@@ -741,7 +742,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m, libraryUpdate := m.watchLocalLibrary(time.Time(msg))
 		m, outputUpdate := m.watchPlaybackOutput(time.Time(msg))
-		return m, tea.Batch(m.samplePlayback(), reminder, libraryUpdate, outputUpdate)
+		return m, tea.Batch(m.samplePlayback(), reminder, blindMusic, libraryUpdate, outputUpdate)
+	case blindRemoteMusicResult:
+		return m.receiveBlindRemoteMusic(msg), nil
 	case playbackOutputResult:
 		m.PlaybackOutputCheckPending = false
 		if msg.message != "" {
@@ -1997,7 +2000,7 @@ Recovery and portability
   dj recovery-preview SNAPSHOT [FILE...]
   dj recovery-restore SNAPSHOT [FILE...]
   dj state-export FILE [--podcast-rules]
-  dj migration-manifest export|preview DIR
+  dj migration-manifest export|preview|apply|resume DIR
   dj state-preview FILE [--map FILE]
   dj state-import FILE [--map FILE]
   dj pack-export SET FILE
@@ -2067,7 +2070,7 @@ Programming and listening
   dj music-handoff [preview|save|open URL | import FILE | group [NAME [ORDERED_LINKS.txt]]]
   dj audiobook-navigate PART_ID [position DURATION | chapter NUMBER] [--apply]
   dj audiobook-passage [save NAME PART_ID START END | play NAME [--restart]]
-  dj recording-connections MUSICBRAINZ_ID [--open NUMBER]
+  dj recording-connections MUSICBRAINZ_ID [--remote] [--open NUMBER]
   dj library-reindex ROOT [--apply]
   dj remote-library-refresh jellyfin|navidrome [LIBRARY_ID] [--apply] [--skip-unchanged]
   dj offline-verify
@@ -2175,7 +2178,7 @@ Podcasts
   dj transcript-compare EPISODE
   dj transcript-drift FEED_URL EPISODE_ID
   dj transcript-cache FEED_URL [EPISODE_ID...]
-  dj transcript-edition FEED_URL EPISODE_ID [OFFSET_SECONDS]
+  dj transcript-edition FEED_URL EPISODE_ID [OFFSET_SECONDS [START=OFFSET ...]]
   dj transcript-search [show:NAME] [speaker:NAME] PHRASE
   dj opml-import FILE
   dj opml-export FILE

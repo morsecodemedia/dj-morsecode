@@ -18,6 +18,8 @@ type calibrationTransfer struct {
 	History  map[string][]endpointCalibrationEdit
 }
 
+var errNoCalibrationMatches = errors.New("no matching station endpoints")
+
 func transferCalibration(path string, in io.Reader, out io.Writer) error {
 	config, err := appConfigPath(radioEndpointOffsetsFile)
 	if err != nil {
@@ -90,7 +92,7 @@ func transferCalibration(path string, in io.Reader, out io.Writer) error {
 		}
 	}
 	if len(approved) == 0 {
-		return fmt.Errorf("no matching station endpoints")
+		return errNoCalibrationMatches
 	}
 	ok, err := confirmTransfer(in, out)
 	if err != nil || !ok {

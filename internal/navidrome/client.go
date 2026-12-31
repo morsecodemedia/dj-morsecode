@@ -77,6 +77,7 @@ type catalogEntry struct {
 	Duration                       int
 	Genre                          string
 	ID, Name, Artist, Album, Title string
+	MusicBrainzID, MediaType       string
 	DiscNumber                     int
 	Track                          int
 }
@@ -138,9 +139,13 @@ func (c *Client) items(entries []catalogEntry, kind source.MediaKind) []source.M
 		if entry.ID == "" || name == "" {
 			continue
 		}
+		var recordingID string
+		if kind == source.MediaTrack && entry.MediaType == "song" {
+			recordingID = strings.ToLower(entry.MusicBrainzID)
+		}
 		items = append(items, source.MediaItem{Kind: kind, Artist: entry.Artist, Title: name, Album: entry.Album, Genre: entry.Genre, Duration: time.Duration(max(0, min(entry.Duration, 100000000))) * time.Second, DiscNumber: entry.DiscNumber, TrackNumber: entry.Track, Ref: source.ItemRef{
 			Source: source.Source{Kind: source.KindNavidrome, ID: c.libraryID, URI: c.base}, ID: entry.ID, Name: name,
-		}})
+		}, RecordingID: recordingID})
 	}
 	return items
 }
@@ -171,6 +176,21 @@ func (c *Client) CatalogTrackPage(ctx context.Context, offset, limit int) ([]sou
 func (c *Client) Search(ctx context.Context, query string) ([]source.MediaItem, error) {
 	result, err := c.catalog(ctx, "search3", url.Values{"query": {query}, "artistCount": {"0"}, "albumCount": {"0"}, "songCount": {"50"}})
 	return c.items(result.Response.Search.Songs, source.MediaTrack), err
+}
+
+// FindRecording uses Navidrome's MusicBrainz search and checks the returned
+// OpenSubsonic song identifiers before returning a copy.
+func (c *Client) FindRecording(ctx context.Context, _ string, id string) ([]source.MediaItem, error) {
+	if id == "" {
+		return nil, errors.New("choose a recording identifier")
+	}
+	items, err := c.Search(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(items, func(item source.MediaItem) bool {
+		return !c.Owns(item) || item.Kind != source.MediaTrack || !strings.EqualFold(item.RecordingID, id)
+	}), nil
 }
 
 func (c *Client) Browse(ctx context.Context, query string) ([]source.MediaItem, error) {

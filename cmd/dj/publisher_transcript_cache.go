@@ -27,6 +27,7 @@ type cachedPublisherTranscript struct {
 type publisherTranscriptAlignment struct {
 	Enclosure, Transcript [32]byte
 	Offset                time.Duration
+	Segments              []transcriptAlignmentSegment `json:",omitempty"`
 }
 
 func transcriptCachePath(item source.MediaItem) (string, error) {
@@ -72,6 +73,14 @@ func reviewedTranscript(item source.MediaItem, t podcast.Transcript, enclosure [
 		review, _ := readOptionalJSON[publisherTranscriptAlignment](path + ".alignment")
 		if review.Enclosure == enclosureIdentity(item) && review.Transcript == transcriptIdentity(t) &&
 			review.Offset >= -30*time.Minute && review.Offset <= 30*time.Minute {
+			if len(review.Segments) > 0 {
+				if aligned, err := applyTranscriptSegments(t, review.Offset, review.Segments); err == nil &&
+					editionWarning(item, aligned, enclosureIdentity(item)) == "" {
+					return aligned, "Using listener-reviewed piecewise transcript alignment."
+				}
+				t.Timed = false
+				return t, "Saved piecewise transcript alignment is invalid for this edition."
+			}
 			t.Cues = slices.Clone(t.Cues)
 			for i, cue := range t.Cues {
 				if !cue.Untimed {
@@ -193,8 +202,8 @@ func fetchPublisherTranscript(ctx context.Context, item source.MediaItem) error 
 }
 
 func reviewTranscriptEdition(args []string, in io.Reader, out io.Writer) error {
-	if len(args) != 2 && len(args) != 3 {
-		return fmt.Errorf("use transcript-edition FEED_URL EPISODE_ID [OFFSET_SECONDS]")
+	if len(args) < 2 || len(args) > 3+maxTranscriptAlignmentSegments {
+		return fmt.Errorf("use transcript-edition FEED_URL EPISODE_ID [OFFSET_SECONDS [START=OFFSET ...]]")
 	}
 	items, err := cachedFeedEpisodes(args[0])
 	if err != nil {
@@ -205,12 +214,7 @@ func reviewTranscriptEdition(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("unknown cached episode")
 	}
 	item := items[i]
-	cached := cachedTranscript(item)
-	data, enclosure := cached.Data, cached.Enclosure
-	if len(data.Cues) == 0 {
-		meta := readOfflineEpisodeMetadata(item)
-		data, enclosure = meta.Transcript, meta.TranscriptEnclosure
-	}
+	data, enclosure := transcriptEditionForReview(item)
 	if len(data.Cues) == 0 {
 		return fmt.Errorf("cache a publisher transcript first")
 	}
@@ -226,7 +230,30 @@ func reviewTranscriptEdition(args []string, in io.Reader, out io.Writer) error {
 	if err != nil || seconds < -1800 || seconds > 1800 || !data.Timed {
 		return fmt.Errorf("choose a signed offset in seconds within 30 minutes for a timed transcript")
 	}
-	fmt.Fprintf(out, "Apply your verified %+d second offset to this audio edition?\n", seconds)
+	review := publisherTranscriptAlignment{
+		Enclosure: enclosureIdentity(item), Transcript: transcriptIdentity(data),
+		Offset: time.Duration(seconds) * time.Second,
+	}
+	if len(args) > 3 {
+		review.Segments, err = parseTranscriptAlignmentSegments(args[3:])
+		if err != nil {
+			return err
+		}
+		aligned, err := applyTranscriptSegments(data, review.Offset, review.Segments)
+		if err != nil {
+			return err
+		}
+		if warning := editionWarning(item, aligned, review.Enclosure); warning != "" {
+			return fmt.Errorf("%s", warning)
+		}
+		fmt.Fprintf(out, "From 0s, apply an offset of %s.\n", review.Offset)
+		for _, segment := range review.Segments {
+			fmt.Fprintf(out, "From publisher time %s, apply an offset of %s.\n", segment.Start, segment.Offset)
+		}
+		fmt.Fprintln(out, "Have you verified these offsets against this audio edition?")
+	} else {
+		fmt.Fprintf(out, "Apply your verified %+d second offset to this audio edition?\n", seconds)
+	}
 	ok, err := confirmTransfer(in, out)
 	if err != nil || !ok {
 		return err
@@ -236,6 +263,19 @@ func reviewTranscriptEdition(args []string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	return withStateLock(path+".alignment", func() error {
-		return saveStateJSON(path+".alignment", publisherTranscriptAlignment{enclosureIdentity(item), transcriptIdentity(data), time.Duration(seconds) * time.Second})
+		current, currentEnclosure := transcriptEditionForReview(item)
+		if currentEnclosure != enclosure || transcriptIdentity(current) != review.Transcript {
+			return errStateChanged
+		}
+		return saveStateJSON(path+".alignment", review)
 	})
+}
+
+func transcriptEditionForReview(item source.MediaItem) (podcast.Transcript, [32]byte) {
+	meta := readOfflineEpisodeMetadata(item)
+	if len(meta.Transcript.Cues) > 0 {
+		return meta.Transcript, meta.TranscriptEnclosure
+	}
+	cached := cachedTranscript(item)
+	return cached.Data, cached.Enclosure
 }

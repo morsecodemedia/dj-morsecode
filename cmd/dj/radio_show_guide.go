@@ -23,6 +23,7 @@ type radioProgram struct {
 	OriginalStart                    time.Time
 	Start, End                       time.Time
 	Cancelled                        bool
+	PublisherDated                   bool `json:",omitempty"`
 }
 
 type stationSchedule struct {
@@ -94,6 +95,9 @@ func decodeStationSchedule(document []byte, kind string, now time.Time) (station
 	var schedule stationSchedule
 	if err := json.Unmarshal(document, &schedule); err != nil {
 		return stationSchedule{}, errors.New("Invalid schedule JSON.")
+	}
+	for i := range schedule.Programs {
+		schedule.Programs[i].PublisherDated = true
 	}
 	return normalizeStationSchedule(schedule)
 }

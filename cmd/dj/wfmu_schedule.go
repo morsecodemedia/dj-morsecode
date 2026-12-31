@@ -73,9 +73,9 @@ func parseWFMUSchedule(data []byte, now time.Time, days int) (stationSchedule, e
 		return stationSchedule{}, err
 	}
 	type entry struct {
-		title, id             string
-		begin, end, dayOffset int
-		cancelled             bool
+		title, id, presenter, description string
+		begin, end, dayOffset             int
+		cancelled                         bool
 	}
 	grid := make(map[time.Weekday][]entry)
 	for group := range doc.Descendants() {
@@ -93,11 +93,15 @@ func parseWFMUSchedule(data []byte, now time.Time, days int) (stationSchedule, e
 				if !recognized {
 					continue
 				}
-				var title, clock, id string
+				var title, clock, id, presenter, description string
 				for field := range node.Descendants() {
 					switch htmlAttr(field, "class") {
 					case "programtitle":
 						title = strings.Join(strings.Fields(htmlNodeText(field)), " ")
+					case "programdj":
+						presenter = htmlNodeText(field)
+					case "programdescription":
+						description = htmlNodeText(field)
 					case "programtime":
 						clock = htmlNodeText(field)
 						for link := range field.Descendants() {
@@ -120,7 +124,7 @@ func parseWFMUSchedule(data []byte, now time.Time, days int) (stationSchedule, e
 				prior = begin
 				words := strings.FieldsFunc(strings.ToLower(title), func(r rune) bool { return !unicode.IsLetter(r) })
 				cancelled := slices.Contains(words, "cancelled") || slices.Contains(words, "canceled")
-				grid[day] = append(grid[day], entry{title, id, begin, end, overnight, cancelled})
+				grid[day] = append(grid[day], entry{title, id, presenter, description, begin, end, overnight, cancelled})
 			}
 		}
 	}
@@ -150,7 +154,10 @@ func parseWFMUSchedule(data []byte, now time.Time, days int) (stationSchedule, e
 			if start.IsZero() || end.IsZero() || !end.After(start) || !end.After(now) || !start.Before(until) {
 				continue
 			}
-			result.Programs = append(result.Programs, radioProgram{Title: show.title, ShowID: show.id, Cancelled: show.cancelled, Start: start, End: end})
+			result.Programs = append(result.Programs, radioProgram{
+				Title: show.title, ShowID: show.id, Presenter: show.presenter, Description: show.description,
+				Cancelled: show.cancelled, Start: start, End: end,
+			})
 		}
 	}
 	slices.SortStableFunc(result.Programs, func(a, b radioProgram) int { return a.Start.Compare(b.Start) })

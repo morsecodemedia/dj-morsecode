@@ -31,6 +31,7 @@ var broadcasterAdapters = []broadcasterAdapter{
 	{kexpScheduleURL, isKEXPURL, readKEXPSchedule},
 	{kutxScheduleURL, isKUTXURL, readKUTXSchedule},
 	{wfmuScheduleURL, isWFMUURL, readWFMUSchedule},
+	{wwozScheduleURL, isWWOZURL, readWWOZSchedule},
 }
 
 func scheduleAdapter(address string) *broadcasterAdapter {
@@ -116,6 +117,8 @@ func parseKUTXSchedule(data []byte, now time.Time, days int) (stationSchedule, e
 					program.Title = htmlNodeText(child)
 				case "kutx-schedule-list-desc":
 					program.Description = htmlNodeText(child)
+				case "kutx-schedule-list-host":
+					program.Presenter = htmlNodeText(child)
 				}
 			})
 			start, end, ok := strings.Cut(clock, "-")

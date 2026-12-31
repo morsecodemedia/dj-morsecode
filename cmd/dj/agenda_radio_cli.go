@@ -67,7 +67,7 @@ func agendaRadioCLI(ctx context.Context, args []string, out io.Writer, now time.
 			if program.Presenter != "" || program.Language != "" || program.Topic != "" {
 				fmt.Fprintf(out, "  Presenter %q · Language %q · Topic %q\n", program.Presenter, program.Language, program.Topic)
 			}
-			if program.Description != "" {
+			if program.Description != "" && program.Description != program.Presenter {
 				fmt.Fprintf(out, "  %q\n", program.Description)
 			}
 		}

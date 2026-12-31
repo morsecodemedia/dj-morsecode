@@ -101,10 +101,28 @@ var djStories = map[string]metadata.TrackNote{
 		Source: "Nonesuch album credits",
 		URL:    "https://www.nonesuch.com/albums/yankee-hotel-foxtrot",
 	},
+	"9aa2be7b-8fb0-4187-bce4-9bb4e84815fc": { // New Order — Blue Monday (original 12-inch)
+		Text:   "New Order began with an instrumental they hoped could play by itself after the band walked offstage.",
+		Source: "Peter Hook and Gillian Gilbert, Song Exploder",
+		URL:    "https://songexploder.net/wp-content/uploads/2023/05/Song-Exploder-New-Order-Transcript.pdf",
+	},
+	"883821fc-9bbc-4e04-be79-b4b12c4c4a4e": { // Tracy Chapman — Fast Car (1988 album recording)
+		Text:   "Tracy Chapman started with the guitar melody and wrote most of the song in one late-night session.",
+		Source: "Tracy Chapman interview for the Library of Congress",
+		URL:    "https://www.about-tracy-chapman.net/library-of-congress-picks-tracy-chapmans-debut-album-for-the-national-recording-registry/",
+	},
 }
 
 // These facts refer to the same confirmed recordings as their lead notes.
 var additionalDJStories = map[string][]metadata.TrackNote{
+	"9aa2be7b-8fb0-4187-bce4-9bb4e84815fc": {
+		{Text: "Peter Hook played the bass part on a six-string instrument tuned an octave below a guitar.", Source: "Peter Hook, Song Exploder", URL: "https://songexploder.net/wp-content/uploads/2023/05/Song-Exploder-New-Order-Transcript.pdf"},
+		{Text: "The band sent Bernard Sumner’s vocal through spring reverb, then recorded the result back through a speaker.", Source: "Peter Hook, Song Exploder", URL: "https://songexploder.net/wp-content/uploads/2023/05/Song-Exploder-New-Order-Transcript.pdf"},
+	},
+	"883821fc-9bbc-4e04-be79-b4b12c4c4a4e": {
+		{Text: "Elektra credits Chapman with acoustic guitar, electric guitar, and percussion. Ed Black played steel guitar.", Source: "Elektra Records track credits", URL: "https://www.youtube.com/watch?v=IJ8i49EqgYI"},
+		{Text: "The Library of Congress selected the 1988 debut album, including this lead single, for the National Recording Registry in 2025.", Source: "Library of Congress, National Recording Registry", URL: "https://www.loc.gov/programs/national-recording-preservation-board/recording-registry/registry-by-induction-years/2025/"},
+	},
 	"259f2ce9-e3a6-47f1-9c55-199d74d63661": {
 		{Text: "Peter Buck started this song on a dulcimer while experimenting with instruments beyond electric guitar.", Source: "Mike Mills, Song Exploder", URL: "https://songexploder.net/transcripts/rem-transcript.pdf"},
 		{Text: "Mike Mills designed the organ part as a conversation between his right and left hands.", Source: "Mike Mills, Song Exploder", URL: "https://songexploder.net/transcripts/rem-transcript.pdf"},

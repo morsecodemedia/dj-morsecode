@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -24,6 +25,10 @@ type migrationManifest struct {
 var migrationFiles = []string{"catalog.json", "state.json", "calibration.json", "editions.json", "subscriptions.opml"}
 
 func snapshotMigrationFile(dir, name string) (migrationArtifact, error) {
+	return copyMigrationFile(dir, name, io.Discard)
+}
+
+func copyMigrationFile(dir, name string, destination io.Writer) (migrationArtifact, error) {
 	path := filepath.Join(dir, name)
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -42,7 +47,7 @@ func snapshotMigrationFile(dir, name string) (migrationArtifact, error) {
 		return migrationArtifact{}, errStateChanged
 	}
 	hash := sha256.New()
-	count, err := io.Copy(hash, io.LimitReader(f, (32<<20)+1))
+	count, err := io.Copy(io.MultiWriter(hash, destination), io.LimitReader(f, (32<<20)+1))
 	if err != nil || count != info.Size() {
 		return migrationArtifact{}, errStateChanged
 	}
@@ -53,7 +58,7 @@ func snapshotMigrationFile(dir, name string) (migrationArtifact, error) {
 
 func migrationManifestCLI(args []string, out io.Writer) error {
 	if len(args) != 2 {
-		return fmt.Errorf("use migration-manifest export|preview BUNDLE_DIR")
+		return fmt.Errorf("use migration-manifest export|preview|apply|resume BUNDLE_DIR")
 	}
 	dir := args[1]
 	manifestPath := filepath.Join(dir, "manifest.json")
@@ -90,41 +95,69 @@ func migrationManifestCLI(args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintln(out, "Migration manifest saved for catalog, state, calibration, editions, and subscriptions.")
-	case "preview":
-		manifest, err := readOfflineAuditFile[migrationManifest](manifestPath, 64<<10)
+	case "apply", "resume":
+		root, err := appConfigPath(".")
 		if err != nil {
 			return err
 		}
-		if manifest.Version != 1 || len(manifest.Files) != len(migrationFiles) {
-			return fmt.Errorf("invalid migration manifest")
+		return runMigrationApplication(args[0], dir, root, os.Stdin, out, migrationImports())
+	case "preview":
+		manifest, err := readMigrationManifest(dir)
+		if err != nil {
+			return err
 		}
-		for i, name := range migrationFiles {
-			row, err := snapshotMigrationFile(dir, name)
-			if err != nil {
-				return err
-			}
-			if row != manifest.Files[i] {
-				return fmt.Errorf("migration artifact %q changed", name)
-			}
+		staged, err := stageMigrationFiles(dir, manifest)
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(staged)
+		for _, row := range manifest.Files {
 			fmt.Fprintf(out, "%s · %d verified bytes\n", row.Name, row.Bytes)
 		}
-		decline := func() io.Reader { return strings.NewReader("no\n") }
-		imports := []func(string) error{
-			func(p string) error { return importCatalog(p, decline(), out) },
-			func(p string) error { return importState(p, nil, out) },
-			func(p string) error { return transferCalibration(p, decline(), out) },
-			func(p string) error { return transferListeningEditions(p, decline(), out) },
-			func(p string) error { return importOPML(p, decline(), out) },
-		}
+		imports := migrationImports()
 		for i, name := range migrationFiles {
 			fmt.Fprintf(out, "Destination preview · %s\n", name)
-			if err := imports[i](filepath.Join(dir, name)); err != nil {
+			if err := imports[i](filepath.Join(staged, name), strings.NewReader("no\n"), out); err != nil {
 				return err
 			}
 		}
 	default:
-		return fmt.Errorf("choose export or preview")
+		return fmt.Errorf("choose export, preview, apply, or resume")
 	}
 	fmt.Fprintln(out, "Credentials, raw listening history, and offline audio are managed separately.")
 	return nil
+}
+
+func readMigrationManifest(dir string) (migrationManifest, error) {
+	manifest, err := readOfflineAuditFile[migrationManifest](filepath.Join(dir, "manifest.json"), 64<<10)
+	if err != nil {
+		return migrationManifest{}, err
+	}
+	if manifest.Version != 1 || len(manifest.Files) != len(migrationFiles) {
+		return migrationManifest{}, fmt.Errorf("invalid migration manifest")
+	}
+	for i, name := range migrationFiles {
+		if manifest.Files[i].Name != name {
+			return migrationManifest{}, fmt.Errorf("invalid migration artifact name")
+		}
+	}
+	return manifest, nil
+}
+
+type migrationImport func(string, io.Reader, io.Writer) error
+
+func migrationImports() []migrationImport {
+	return []migrationImport{
+		importCatalog,
+		func(path string, input io.Reader, out io.Writer) error { return importState(path, input, out) },
+		func(path string, input io.Reader, out io.Writer) error {
+			err := transferCalibration(path, input, out)
+			if errors.Is(err, errNoCalibrationMatches) {
+				_, err = fmt.Fprintln(out, "No calibration changes matched the destination.")
+			}
+			return err
+		},
+		transferListeningEditions,
+		importOPML,
+	}
 }

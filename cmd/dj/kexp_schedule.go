@@ -93,7 +93,8 @@ func parseKEXPSchedule(data []byte, firstDay time.Time) ([]radioProgram, error) 
 			case "ScheduleListItem-title":
 				p.Title = htmlNodeText(n)
 			case "ScheduleListItem-host":
-				p.Description = htmlNodeText(n)
+				p.Presenter = htmlNodeText(n)
+				p.Description = p.Presenter
 			}
 			if n.Data == "a" && p.ShowID == "" {
 				address, err := url.Parse(htmlAttr(n, "href"))

@@ -159,12 +159,16 @@ func TestKEXPScheduleRejectsWrongWeekdayAndKeepsOvernightTime(t *testing.T) {
 	monday := time.Date(2026, 12, 21, 0, 0, 0, 0, loc)
 	data := []byte(`<h2 id="weekday-header">Monday</h2>
 	<div class="ScheduleListItem"><div class="ScheduleListItem-time">10PM-1AM</div>
-	<h3 class="ScheduleListItem-title"><a href="https://www.kexp.org/shows/fixture/">Evening</a></h3></div>
+	<h3 class="ScheduleListItem-title"><a href="https://www.kexp.org/shows/fixture/">Evening</a></h3>
+	<span class="ScheduleListItem-host">Fixture Host</span></div>
 	<div class="ScheduleListItem"><div class="ScheduleListItem-time">1AM-5AM</div>
 	<h3 class="ScheduleListItem-title">Overnight</h3></div>`)
 	rows, err := parseKEXPSchedule(data, monday)
 	if err != nil || len(rows) != 2 || rows[0].ShowID != "/shows/fixture" || !rows[0].End.Equal(rows[1].Start) || rows[1].Start.Day() != 22 {
 		t.Fatalf("overnight schedule: %+v / %v", rows, err)
+	}
+	if rows[0].Presenter != "Fixture Host" {
+		t.Fatalf("publisher host was not mapped: %+v", rows[0])
 	}
 	if _, err := parseKEXPSchedule(data, monday.AddDate(0, 0, 1)); err == nil {
 		t.Fatal("accepted wrong-day schedule")

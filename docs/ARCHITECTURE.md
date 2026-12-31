@@ -280,7 +280,7 @@ A downloaded episode retains that identity. Downloads use a bounded HTTP transfe
 
 The app stores resume positions after attributed playback samples and seeks after the requested item confirms. Continue Listening projects in-progress podcasts and audiobooks. Saved Moments have their own source item and timestamp. The sleep timer uses wall-clock deadlines or the playing root and chapter boundary. End-of-item timers stop before queue advancement.
 
-Publisher transcripts are fetched on demand and parsed into shared cues. Timed cues can drive search, speaker filtering, seeking, and Saved Moments. Supported timed formats include WebVTT, SRT, Podcast Namespace JSON, HTML with cue timing, media-time TTML with parallel timing, and Podlove XML. Local M4B audiobooks use the embedded chapter list from mpv. Podcasts and audiobooks share a saved playback speed, and music and radio use normal speed.
+Publisher transcripts are fetched on demand and parsed into shared cues. Timed cues can drive search, speaker filtering, seeking, and Saved Moments. Supported timed formats include WebVTT, SRT, Podcast Namespace JSON, HTML with cue timing, media-time TTML with parallel timing, and Podlove XML. Podlove shortcode HTML can supply visible timestamps and speaker names. Reviewed transcript offsets can change at cue boundaries and are tied to the exact enclosure and transcript. Local M4B audiobooks use the embedded chapter list from mpv. Podcasts and audiobooks share a saved playback speed, and music and radio use normal speed.
 
 ## Listening History
 
@@ -314,7 +314,7 @@ The projection keeps navigation independent from listening chronology. Session p
 
 CLI schedule tools use the same cached publisher and imported calendar data as the followed-show calendar. Personal overrides are stored separately from those source listings. Imported audiobook part manifests classify and order sibling audio files at library scan time.
 
-Remote catalog refreshes keep an in-progress checkpoint apart from the completed comparison baseline. A checkpoint is reusable only for the same provider scan revision and prior baseline. The migration manifest groups component-specific exports and reviews. Offline migration verifies audio before passing it to the normal download installer, which enforces the destination storage rules.
+Remote catalog refreshes keep an in-progress checkpoint apart from the completed comparison baseline. A checkpoint is reusable only for the same provider scan revision and prior baseline. The migration manifest groups component-specific exports and reviews. A private destination receipt binds reviewed imports to the source bundle and records progress across component boundaries. Offline migration verifies audio before passing it to the normal download installer, which enforces the destination storage rules.
 
 The broadcast preflight tests the encoder and can check the destination connection. Armed output uses approved local audio, and the public schedule listing includes only the reviewed public fields. Broadcast credentials can come from the same optional OS store as other provider credentials.
 

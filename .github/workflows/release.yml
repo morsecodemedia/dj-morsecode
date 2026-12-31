@@ -89,13 +89,11 @@ jobs:
               python3 /tools/smoke_archive.py /pkg/*.tar.gz &&
               DJ_TEST_LIVE_MPV=1 /pkg/dj-mpv-smoke -test.run=TestLiveMPVQueueAndStationFallback -test.timeout=45s'
       - uses: actions/checkout@v6
-        if: matrix.runner == 'ubuntu-24.04' || matrix.runner == 'macos-26'
         with:
           ref: ${{ github.event.pull_request.base.sha || 'v1.0.0' }}
           path: previous-release-source
           persist-credentials: false
       - name: Package previous revision for upgrade rehearsal
-        if: matrix.runner == 'ubuntu-24.04' || matrix.runner == 'macos-26'
         shell: bash
         run: |
           baseline="$RUNNER_TEMP/dj-upgrade/dj-morsecode-previous"
@@ -104,22 +102,25 @@ jobs:
           cp previous-release-source/README.md previous-release-source/LICENSE "$baseline/"
           tar -C "$RUNNER_TEMP/dj-upgrade" -czf "$RUNNER_TEMP/dj-upgrade/previous.tar.gz" dj-morsecode-previous
       - name: Rehearse macOS archive upgrade
-        if: matrix.runner == 'macos-26'
+        if: runner.os == 'macOS'
         shell: bash
         run: |
           set -o pipefail
-          python3 -B tools/release/rehearse_upgrade.py "$RUNNER_TEMP/dj-upgrade/previous.tar.gz" dist/*.tar.gz | tee "$RUNNER_TEMP/dj-upgrade/report.txt"
+          options=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then options+=(--rollback); fi
+          python3 -B tools/release/rehearse_upgrade.py "$RUNNER_TEMP/dj-upgrade/previous.tar.gz" dist/*.tar.gz "${options[@]}" | tee "$RUNNER_TEMP/dj-upgrade/report.txt"
       - name: Rehearse Linux archive upgrade
-        if: matrix.runner == 'ubuntu-24.04'
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -o pipefail
+          options=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then options+=(--rollback); fi
           docker run --rm -v "$PWD/dist:/pkg:ro" -v "$PWD/tools/release:/tools:ro" \
             -v "$RUNNER_TEMP/dj-upgrade:/baseline:ro" debian:trixie-slim \
             sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends mpv python3 &&
-              python3 -B /tools/rehearse_upgrade.py /baseline/previous.tar.gz /pkg/*.tar.gz' | tee "$RUNNER_TEMP/dj-upgrade/report.txt"
+              python3 -B /tools/rehearse_upgrade.py /baseline/previous.tar.gz /pkg/*.tar.gz "$@"' rehearsal "${options[@]}" | tee "$RUNNER_TEMP/dj-upgrade/report.txt"
       - uses: actions/upload-artifact@v4
-        if: matrix.runner == 'ubuntu-24.04' || matrix.runner == 'macos-26'
         with:
           name: upgrade-report-${{ matrix.runner }}
           path: ${{ runner.temp }}/dj-upgrade/report.txt

@@ -194,6 +194,18 @@ func (s *ListeningSink) PreviewDeletionImpact(window HistoryRange) (HistoryDelet
 	if err != nil {
 		return HistoryDeletionImpact{}, err
 	}
+	return s.previewDeletionImpact(plan)
+}
+
+func (s *ListeningSink) PreviewRetentionImpact(rule HistoryRetention, now time.Time) (HistoryDeletionImpact, error) {
+	plan, err := s.PreviewRetention(rule, now)
+	if err != nil {
+		return HistoryDeletionImpact{}, err
+	}
+	return s.previewDeletionImpact(plan)
+}
+
+func (s *ListeningSink) previewDeletionImpact(plan HistoryDeletion) (HistoryDeletionImpact, error) {
 	if plan.Count == 0 {
 		counts := s.DeletionViewCounts()
 		return HistoryDeletionImpact{plan, counts, counts}, nil

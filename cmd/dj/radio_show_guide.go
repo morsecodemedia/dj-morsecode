@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -17,6 +18,7 @@ import (
 
 type radioProgram struct {
 	Title, Description               string
+	Presenter, Language, Topic       string
 	ShowID, AiringID, OriginalSeries string
 	OriginalStart                    time.Time
 	Start, End                       time.Time
@@ -74,6 +76,21 @@ func fetchPublisherSchedule(ctx context.Context, address string, week ...bool) (
 	if err != nil {
 		return stationSchedule{}, err
 	}
+	return decodeStationSchedule(document, response.Header.Get("Content-Type"), time.Now())
+}
+
+func decodeStationSchedule(document []byte, kind string, now time.Time) (stationSchedule, error) {
+	text := strings.TrimPrefix(strings.TrimSpace(string(document)), "\ufeff")
+	if strings.HasPrefix(text, "BEGIN:VCALENDAR") || strings.HasPrefix(strings.ToLower(kind), "text/calendar") {
+		schedule, err := importedCalendarScheduleRange(text, now.AddDate(0, 0, -1), now.AddDate(0, 0, 31))
+		if err != nil {
+			return stationSchedule{}, err
+		}
+		schedule.Publisher = "Publisher iCalendar"
+		schedule.TimeZone = now.Location().String()
+		schedule.UpdatedAt = now
+		return schedule, nil
+	}
 	var schedule stationSchedule
 	if err := json.Unmarshal(document, &schedule); err != nil {
 		return stationSchedule{}, errors.New("Invalid schedule JSON.")
@@ -85,7 +102,7 @@ func normalizeStationSchedule(schedule stationSchedule) (stationSchedule, error)
 	if _, err := time.LoadLocation(schedule.TimeZone); err != nil || schedule.TimeZone == "" {
 		return stationSchedule{}, errors.New("Schedule needs an IANA time zone.")
 	}
-	schedule.Programs = slices.DeleteFunc(schedule.Programs, func(p radioProgram) bool { return p.Cancelled || ui.PlainLine(p.Title) == "" || !p.Start.Before(p.End) })
+	schedule.Programs = slices.DeleteFunc(schedule.Programs, func(p radioProgram) bool { return ui.PlainLine(p.Title) == "" || !p.Start.Before(p.End) })
 	slices.SortStableFunc(schedule.Programs, func(a, b radioProgram) int { return a.Start.Compare(b.Start) })
 	return schedule, nil
 }

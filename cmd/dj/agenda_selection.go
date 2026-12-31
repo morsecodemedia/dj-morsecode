@@ -54,7 +54,7 @@ func agendaFilters(args []string) (positional []string, query, series string, er
 }
 
 func matchesAgenda(entry agendaEntry, query string, now time.Time) bool {
-	haystack := strings.ToLower(strings.Join([]string{entry.Title, entry.Source, entry.Description, entry.Kind,
+	haystack := strings.ToLower(strings.Join([]string{entry.Title, entry.Source, entry.Description, entry.Kind, entry.Presenter, entry.Language, entry.Topic,
 		entry.Start.In(now.Location()).Format("Monday 15:04"), entry.End.In(now.Location()).Format("15:04")}, " "))
 	for _, word := range strings.Fields(strings.ToLower(query)) {
 		if !strings.Contains(haystack, word) {
@@ -153,14 +153,17 @@ func reviewAgendaOverride(args []string, in io.Reader, out io.Writer) error {
 	})
 }
 
-// A publisher series ID identifies multiple weekly airings. Carry an origin
-// across refresh only for an unambiguous match on the same publisher-local day.
+// An explicit occurrence ID can survive a move across dates. Series-only
+// rows need an unambiguous match on the same publisher-local day.
 func preservePublisherAiringOrigins(previous, current stationSchedule) stationSchedule {
 	loc, err := time.LoadLocation(current.TimeZone)
 	if err != nil {
 		return current
 	}
 	key := func(p radioProgram) string {
+		if p.AiringID != "" {
+			return "event\x00" + p.AiringID
+		}
 		return p.Start.In(loc).Format(time.DateOnly) + "\x00" + strings.ToLower(agendaSeriesName(p))
 	}
 	old := make(map[string][]radioProgram)
@@ -173,7 +176,7 @@ func preservePublisherAiringOrigins(previous, current stationSchedule) stationSc
 	}
 	for i, p := range current.Programs {
 		id := key(p)
-		if count[id] != 1 || len(old[id]) != 1 || p.AiringID != "" {
+		if count[id] != 1 || len(old[id]) != 1 || !p.OriginalStart.IsZero() {
 			continue
 		}
 		prior := old[id][0]

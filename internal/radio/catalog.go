@@ -164,6 +164,12 @@ func ValidateStation(station Station) error {
 			return fmt.Errorf("station %q has invalid endpoint metadata", station.ID)
 		}
 	}
+	if station.Language != "" && StationLanguage(station.Language) != station.Language {
+		return fmt.Errorf("station %q: invalid canonical language tag", station.ID)
+	}
+	if station.Region != "" && StationRegion(station.Region) != station.Region {
+		return fmt.Errorf("station %q: invalid country code", station.ID)
+	}
 	if station.Energy < 0 || station.Energy > 5 {
 		return fmt.Errorf("station %q: energy must be between 0 and 5", station.ID)
 	}
@@ -291,7 +297,7 @@ func (c *Catalog) draftStationEdit(before, after Station) error {
 	}{
 		{"name", before.Name, after.Name}, {"homepage", before.Homepage, after.Homepage},
 		{"tags", before.Tags, after.Tags},
-		{"genre", before.Genre, after.Genre}, {"moods", before.Moods, after.Moods},
+		{"genre", before.Genre, after.Genre}, {"language", before.Language, after.Language}, {"region", before.Region, after.Region}, {"moods", before.Moods, after.Moods},
 		{"contexts", before.Contexts, after.Contexts}, {"energy", before.Energy, after.Energy},
 		{"classification_evidence", before.ClassificationEvidence, after.ClassificationEvidence}, {"stream_url", before.StreamURL, after.StreamURL},
 		{"backup_urls", before.BackupURLs, after.BackupURLs},

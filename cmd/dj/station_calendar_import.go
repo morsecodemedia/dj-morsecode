@@ -18,6 +18,7 @@ const localSchedulePrefix = "local-schedule:"
 
 type importedCalendarEvent struct {
 	title, uid, rule, description string
+	presenter, language, topic    string
 	start, end, recurrence        time.Time
 	excluded                      []time.Time
 	cancelled                     bool
@@ -84,6 +85,12 @@ func parseImportedCalendar(raw string) ([]importedCalendarEvent, error) {
 				event.title = ui.PlainLine(titles.Replace(value))
 			case "DESCRIPTION":
 				event.description = ui.PlainLine(titles.Replace(value))
+			case "CATEGORIES":
+				event.topic = ui.PlainLine(titles.Replace(value))
+			case "X-PRESENTER":
+				event.presenter = ui.PlainLine(titles.Replace(value))
+			case "X-LANGUAGE":
+				event.language = ui.PlainLine(titles.Replace(value))
 			case "UID":
 				event.uid = ui.PlainLine(value)
 			case "STATUS":
@@ -144,7 +151,7 @@ func importedCalendarScheduleRange(raw string, startAt, endAt time.Time) (statio
 		if !occurrence.IsZero() {
 			id += "\x00" + occurrence.UTC().Format(time.RFC3339)
 		}
-		result.Programs = append(result.Programs, radioProgram{Title: e.title, Description: e.description, ShowID: e.uid,
+		result.Programs = append(result.Programs, radioProgram{Title: e.title, Description: e.description, Presenter: e.presenter, Language: e.language, Topic: e.topic, ShowID: e.uid,
 			AiringID: id, OriginalStart: occurrence, Start: start, End: end, Cancelled: e.cancelled})
 	}
 	for _, e := range events {

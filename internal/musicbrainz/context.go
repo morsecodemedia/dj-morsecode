@@ -54,3 +54,8 @@ func RecordingReleaseEvidence(
 	return evidence
 
 }
+
+// RecordingConnections returns linked works and recordings from the supplied metadata.
+func RecordingConnections(recording Recording) []metadata.RecordingConnection {
+	return recordingConnections(recording)
+}

@@ -56,8 +56,14 @@ func renderBroadcastRundown(ctx context.Context, rundown broadcastRundown, root,
 			if _, err := temp.Seek(length, io.SeekCurrent); err != nil {
 				return err
 			}
-		} else if err := renderRehearsalPCM(ctx, ffmpeg, filepath.Join(root, segment.File), segment.Seconds, temp, length); err != nil {
-			return fmt.Errorf("segment %d: %w", i+1, err)
+		} else {
+			path, err := approvedBroadcastPath(segment, root)
+			if err != nil {
+				return fmt.Errorf("segment %d: %w", i+1, err)
+			}
+			if err := renderRehearsalPCM(ctx, ffmpeg, path, segment.Seconds, temp, length); err != nil {
+				return fmt.Errorf("segment %d: %w", i+1, err)
+			}
 		}
 	}
 	if err := ctx.Err(); err != nil {

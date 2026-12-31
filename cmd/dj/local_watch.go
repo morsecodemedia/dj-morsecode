@@ -51,7 +51,7 @@ func (m model) watchLocalLibrary(now time.Time) (model, tea.Cmd) {
 			}
 			seen[item.Ref.URI] = true
 			if prior, ok := cached[item.Ref.URI]; ok {
-				if prior.Version != localIndexVersion || info.ModTime().UnixNano() != prior.Modified || info.Size() != prior.Size {
+				if prior.Version != localIndexVersion || prior.Item.Kind != item.Kind || info.ModTime().UnixNano() != prior.Modified || info.Size() != prior.Size {
 					result.Changed++
 				}
 			} else {

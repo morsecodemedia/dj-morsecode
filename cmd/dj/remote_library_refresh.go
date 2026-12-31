@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/jellyfin"
 	"github.com/morsecodemedia/dj-morsecode/internal/navidrome"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
+	"golang.org/x/sys/unix"
 )
 
 type remoteCatalogPager interface {
@@ -116,7 +119,7 @@ type catalogRevisioner interface {
 }
 
 func refreshRemoteCatalog(ctx context.Context, client remoteCatalogPager, apply, skipUnchanged bool) (ReindexReport, bool, error) {
-	const pageSize, maxTracks = 100, 50000
+	const pageSize, maxTracks = 100, 200000
 	var report ReindexReport
 	identity, err := json.Marshal(client.CatalogSource())
 	if err != nil {
@@ -132,7 +135,7 @@ func refreshRemoteCatalog(ctx context.Context, client remoteCatalogPager, apply,
 	}
 	var revision string
 	revisionClient, _ := client.(catalogRevisioner)
-	if revisionClient != nil && (skipUnchanged || apply) {
+	if revisionClient != nil {
 		revision = revisionClient.CatalogRevision(ctx)
 		if skipUnchanged && revision != "" && revision == previous.Revision {
 			report.Unchanged = len(previous.Tracks)
@@ -140,10 +143,40 @@ func refreshRemoteCatalog(ctx context.Context, client remoteCatalogPager, apply,
 		}
 	}
 	next := make(map[string][32]byte, len(previous.Tracks))
-	for offset := 0; ; {
-		items, size, err := client.CatalogTrackPage(ctx, offset, pageSize)
+	checkpointPath := path + ".partial"
+	offset := 0
+	baselineJSON, _ := json.Marshal(previous.Tracks)
+	baselineDigest := sha256.Sum256(baselineJSON)
+	var owner *os.File
+	if revision != "" {
+		if err := os.MkdirAll(filepath.Dir(checkpointPath), 0700); err != nil {
+			return report, false, err
+		}
+		owner, err = os.OpenFile(checkpointPath+".running", os.O_CREATE|os.O_RDWR, 0600)
 		if err != nil {
 			return report, false, err
+		}
+		defer owner.Close()
+		if err := unix.Flock(int(owner.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+			return report, false, fmt.Errorf("a refresh is already running for this library")
+		}
+		defer unix.Flock(int(owner.Fd()), unix.LOCK_UN)
+		checkpoint, e := readOptionalJSON[remoteCatalogCheckpoint](checkpointPath)
+		if e == nil && checkpoint.Revision == revision && checkpoint.Baseline == baselineDigest &&
+			checkpoint.Offset > 0 && checkpoint.Offset <= maxTracks && len(checkpoint.Tracks) == checkpoint.Offset && checkpoint.Offset%pageSize == 0 {
+			offset, next = checkpoint.Offset, checkpoint.Tracks
+		}
+	}
+	saveCheckpoint := func() error {
+		if revision == "" || offset == 0 {
+			return nil
+		}
+		return saveStateJSON(checkpointPath, remoteCatalogCheckpoint{revision, baselineDigest, offset, next})
+	}
+	for {
+		items, size, err := client.CatalogTrackPage(ctx, offset, pageSize)
+		if err != nil {
+			return report, false, errors.Join(err, saveCheckpoint())
 		}
 		if size != len(items) || size > pageSize || offset+size > maxTracks {
 			return report, false, fmt.Errorf("remote catalog returned an invalid page or exceeded %d tracks", maxTracks)
@@ -165,6 +198,11 @@ func refreshRemoteCatalog(ctx context.Context, client remoteCatalogPager, apply,
 		offset += size
 		if size < pageSize {
 			break
+		}
+		if offset%(pageSize*25) == 0 {
+			if err := saveCheckpoint(); err != nil {
+				return report, false, err
+			}
 		}
 	}
 	for key, value := range next {
@@ -190,5 +228,17 @@ func refreshRemoteCatalog(ctx context.Context, client remoteCatalogPager, apply,
 		baseline := remoteCatalogBaseline{Tracks: next, Revision: revision}
 		err = saveReviewedPreference(path, func() (remoteCatalogBaseline, error) { return readOptionalJSON[remoteCatalogBaseline](path) }, previous, baseline)
 	}
+	if err == nil && revision != "" {
+		if e := os.Remove(checkpointPath); e != nil && !os.IsNotExist(e) {
+			err = e
+		}
+	}
 	return report, false, err
+}
+
+type remoteCatalogCheckpoint struct {
+	Revision string
+	Baseline [32]byte
+	Offset   int
+	Tracks   map[string][32]byte
 }

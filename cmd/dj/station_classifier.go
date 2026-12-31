@@ -79,7 +79,7 @@ func classifyStation(executable string, proposal *radio.StationProposal, review 
 		name = &radio.FieldEvidence{Value: value, Source: "Classifier via " + fact.Source, Text: fact.Text}
 		break
 	}
-	for _, field := range []string{"genre", "tags", "moods", "contexts", "energy"} {
+	for _, field := range []string{"genre", "tags", "moods", "contexts", "energy", "language", "region"} {
 		var values []string
 		for _, suggestion := range suggestions[field] {
 			value := strings.TrimSpace(suggestion.Value)
@@ -105,8 +105,12 @@ func classifyStation(executable string, proposal *radio.StationProposal, review 
 			}
 			values = append(values, value)
 			fact := clean[suggestion.Evidence]
+			if field == "language" && (fact.Source != "Publisher HTML language" || radio.StationLanguage(fact.Text) != value) || field == "region" && (!strings.HasSuffix(fact.Source, " country code") || radio.StationRegion(fact.Text) != value) {
+				values = values[:len(values)-1]
+				continue
+			}
 			review[field] = append(review[field], radio.FieldEvidence{Value: value, Source: "Classifier via " + fact.Source, Text: fact.Text})
-			if field == "energy" || field == "genre" {
+			if field == "energy" || field == "genre" || field == "language" || field == "region" {
 				break
 			}
 		}
@@ -116,6 +120,10 @@ func classifyStation(executable string, proposal *radio.StationProposal, review 
 		switch field {
 		case "genre":
 			proposal.Genre = values[0]
+		case "language":
+			proposal.Language = values[0]
+		case "region":
+			proposal.Region = values[0]
 		case "tags":
 			proposal.Tags = values
 		case "moods":

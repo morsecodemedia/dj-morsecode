@@ -43,12 +43,22 @@ func (c MediaCatalog) Items(ctx context.Context) ([]source.MediaItem, error) {
 	}
 
 	var items []source.MediaItem
+	partLists := make(map[string]map[string]int)
+	var manifestErr error
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, visitErr error) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if visitErr != nil {
 			return visitErr
+		}
+		if entry.IsDir() {
+			if manifest, err := AudiobookPartOrder(path); err == nil {
+				partLists[path] = manifest
+			} else if !errors.Is(err, os.ErrNotExist) {
+				manifestErr = errors.Join(manifestErr, err)
+			}
+			return nil
 		}
 		if !entry.Type().IsRegular() || !isAudioFile(path) {
 			return nil
@@ -59,7 +69,7 @@ func (c MediaCatalog) Items(ctx context.Context) ([]source.MediaItem, error) {
 		}
 		id := filepath.ToSlash(rel)
 		kind := source.MediaTrack
-		if strings.EqualFold(filepath.Ext(path), ".m4b") {
+		if strings.EqualFold(filepath.Ext(path), ".m4b") || partLists[filepath.Dir(path)][entry.Name()] > 0 {
 			kind = source.MediaAudiobook
 		}
 		items = append(items, source.MediaItem{
@@ -71,7 +81,7 @@ func (c MediaCatalog) Items(ctx context.Context) ([]source.MediaItem, error) {
 		})
 		return nil
 	})
-	return items, err
+	return items, errors.Join(err, manifestErr)
 }
 
 func (c MediaCatalog) PlaybackPath(item source.MediaItem) (string, error) {

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -74,7 +73,7 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 	if err != nil {
 		return err
 	}
-	password := os.Getenv(broadcastPasswordEnv)
+	password := providerCredential("broadcast")
 	if password == "" || len(password) > 4096 {
 		return fmt.Errorf("set %s before going live", broadcastPasswordEnv)
 	}
@@ -84,6 +83,9 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 	}
 	program.ffmpeg = ffmpeg
 	input := bufio.NewScanner(in)
+	if program.mixer.publicTitle != "" {
+		fmt.Fprintf(out, "Public on-air title %q\n", program.mixer.publicTitle)
+	}
 	fmt.Fprintf(out, "Connect the muted microphone to %s%s? Enter yes to continue.\n", address.Host, address.EscapedPath())
 	if !input.Scan() {
 		return input.Err()
@@ -168,7 +170,7 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 					interruptedSlot = 0
 				}
 				if len(program.segments) > 0 {
-					fmt.Fprintln(out, "Program commands: rundown, cue NUMBER, take [NUMBER], cue-stop, bed-stop, music 0–100, duck 0–100, auto, fallback NUMBER, host, return, next.")
+					fmt.Fprintln(out, "Program commands: rundown, cue NUMBER, take [NUMBER], crossfade NUMBER MILLISECONDS, cue-stop, bed-stop, music 0–100, duck 0–100, auto, fallback NUMBER, host, return, next.")
 				}
 			case line, open := <-commands:
 				if !open || strings.TrimSpace(line) == "stop" {
@@ -346,9 +348,14 @@ func streamLiveMic(ctx context.Context, ffmpeg string, captureArgs []string, mic
 	if err != nil {
 		return err
 	}
-	encode := exec.CommandContext(ctx, ffmpeg, "-nostdin", "-loglevel", "error",
-		"-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "pipe:0", "-map_metadata", "-1",
-		"-c:a", "libopus", "-b:a", "96k", "-vbr", "off", "-page_duration", "100000", "-flush_packets", "1", "-f", "ogg", "pipe:1")
+	title := ""
+	if mixer != nil {
+		title = mixer.publicTitle
+	}
+	args := []string{"-nostdin", "-loglevel", "error", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "pipe:0"}
+	args = append(args, broadcastTitleArgs(title)...)
+	args = append(args, "-c:a", "libopus", "-b:a", "96k", "-vbr", "off", "-page_duration", "100000", "-flush_packets", "1", "-f", "ogg", "pipe:1")
+	encode := exec.CommandContext(ctx, ffmpeg, args...)
 	encode.Env = broadcastEncoderEnvironment()
 	encode.Stdout = output
 	sink, err := encode.StdinPipe()

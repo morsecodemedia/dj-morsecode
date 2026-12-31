@@ -14,6 +14,8 @@ type Station struct {
 	StreamURL              string                      `json:"stream_url"`
 	ScheduleURL            string                      `json:"schedule_url,omitempty"`
 	Homepage               string                      `json:"homepage,omitempty"`
+	Language               string                      `json:"language,omitempty"`
+	Region                 string                      `json:"region,omitempty"`
 	Genre                  string                      `json:"genre,omitempty"`
 	Tags                   []string                    `json:"tags,omitempty"`
 	Moods                  []string                    `json:"moods,omitempty"`

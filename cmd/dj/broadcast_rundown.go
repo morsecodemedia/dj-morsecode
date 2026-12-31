@@ -9,6 +9,7 @@ import (
 )
 
 type broadcastRundown struct {
+	PublicTitle string `json:",omitempty"`
 	Name        string
 	SlotSeconds int
 	Segments    []broadcastSegment
@@ -31,6 +32,12 @@ func planBroadcastRundown(path string, out io.Writer) error {
 }
 
 func writeBroadcastRundown(rundown broadcastRundown, root string, out io.Writer) error {
+	if err := validateBroadcastPublicTitle(rundown.PublicTitle); err != nil {
+		return err
+	}
+	if rundown.PublicTitle != "" {
+		fmt.Fprintf(out, "Public on-air title %q\n", rundown.PublicTitle)
+	}
 	if strings.TrimSpace(rundown.Name) == "" || len([]rune(rundown.Name)) > 100 ||
 		rundown.SlotSeconds < 1 || rundown.SlotSeconds > 86400 || len(rundown.Segments) < 1 || len(rundown.Segments) > 250 {
 		return fmt.Errorf("provide a short show name, a slot of at most 24 hours, and 1–250 segments")

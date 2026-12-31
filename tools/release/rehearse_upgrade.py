@@ -9,7 +9,7 @@ import tempfile
 from smoke_archive import smoke
 
 
-def rehearse(previous, current):
+def rehearse(previous, current, rollback=False):
     with tempfile.TemporaryDirectory(prefix="dj-upgrade-") as directory:
         root = pathlib.Path(directory).resolve()
         old, new, shared = (root / name for name in ("previous", "current", "shared"))
@@ -45,12 +45,21 @@ def rehearse(previous, current):
         for name, data in before.items():
             if json.loads((configuration / name).read_bytes()) != json.loads(data):
                 raise RuntimeError(f"Upgraded build changed {name} during a read-only rehearsal")
-        print(json.dumps({"previous": previous.name, "current": current.name, "verified": list(before)}))
+        if rollback:
+            rollback_dir = root / "rollback"
+            rollback_dir.mkdir()
+            expected = {file.name: file.read_bytes() for file in configuration.iterdir() if file.is_file()}
+            smoke(previous, rollback_dir, shared=shared, require_inventory=False, check_state=True, launch_only=True)
+            for name, data in expected.items():
+                if (configuration / name).read_bytes() != data:
+                    raise RuntimeError(f"Older build changed {name} during rollback rehearsal")
+        print(json.dumps({"previous": previous.name, "current": current.name, "verified": list(before), "rollback": rollback}))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=pathlib.Path)
     parser.add_argument("current", type=pathlib.Path)
+    parser.add_argument("--rollback", action="store_true", help="check the older archive after the upgrade in isolated state")
     arguments = parser.parse_args()
-    rehearse(arguments.previous.resolve(), arguments.current.resolve())
+    rehearse(arguments.previous.resolve(), arguments.current.resolve(), arguments.rollback)

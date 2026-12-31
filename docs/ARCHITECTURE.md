@@ -310,6 +310,14 @@ Entries are sorted chronologically and revisits are preserved.
 
 The projection keeps navigation independent from listening chronology. Session pause suppresses new listening entries until resumed or the app relaunches. Reviewed date-and-type deletion checks for intervening journal writes before replacing the file. Optional retention applies the selected windows at startup. Tune failures and explicit bookmarks survive these listening-history operations.
 
+## CLI reviews, local transfers, and broadcasts
+
+CLI schedule tools use the same cached publisher and imported calendar data as the followed-show calendar. Personal overrides are stored separately from those source listings. Imported audiobook part manifests classify and order sibling audio files at library scan time.
+
+Remote catalog refreshes keep an in-progress checkpoint apart from the completed comparison baseline. A checkpoint is reusable only for the same provider scan revision and prior baseline. The migration manifest groups component-specific exports and reviews. Offline migration verifies audio before passing it to the normal download installer, which enforces the destination storage rules.
+
+The broadcast preflight tests the encoder and can check the destination connection. Armed output uses approved local audio, and the public schedule listing includes only the reviewed public fields. Broadcast credentials can come from the same optional OS store as other provider credentials.
+
 ## Lyrics and Enrichment
 
 Track initialization uses provider-normalized radio metadata or finite-media identity and available mpv tags. It starts independent enrichment and lyric paths.

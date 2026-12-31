@@ -26,13 +26,14 @@ type agendaYouTubeEvent struct {
 }
 
 type agendaEntry struct {
-	BroadcastStatus           string
-	Series, Description, Link string
-	OriginalStart             time.Time
-	Kind, Title, Source, ID   string
-	Start, End                time.Time
-	CachedAt                  time.Time
-	Cancelled                 bool
+	BroadcastStatus            string
+	Series, Description, Link  string
+	Presenter, Language, Topic string
+	OriginalStart              time.Time
+	Kind, Title, Source, ID    string
+	Start, End                 time.Time
+	CachedAt                   time.Time
+	Cancelled                  bool
 }
 
 func agendaYouTubeID(raw string) string {
@@ -237,7 +238,7 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 			for _, program := range schedule.Programs {
 				show := followedRadioShow{StationID: station.ID, ShowID: program.ShowID, Title: program.Title}
 				id := icalUID(show, program)
-				add(agendaEntry{Kind: "radio", Title: program.Title, Source: station.ID, Series: station.ID + "/" + agendaSeriesName(program), Description: station.Name + " " + program.Description, Link: agendaStationLink(station.ID, station.Homepage), ID: id, OriginalStart: program.OriginalStart, Start: program.Start, End: program.End, CachedAt: schedule.CachedAt, Cancelled: program.Cancelled})
+				add(agendaEntry{Kind: "radio", Title: program.Title, Source: station.ID, Series: station.ID + "/" + agendaSeriesName(program), Description: station.Name + " " + program.Description, Presenter: program.Presenter, Language: program.Language, Topic: program.Topic, Link: agendaStationLink(station.ID, station.Homepage), ID: id, OriginalStart: program.OriginalStart, Start: program.Start, End: program.End, CachedAt: schedule.CachedAt, Cancelled: program.Cancelled})
 			}
 		}
 	}

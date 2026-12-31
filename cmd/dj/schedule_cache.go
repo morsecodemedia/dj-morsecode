@@ -51,6 +51,9 @@ func fetchStationSchedule(ctx context.Context, address string, week ...bool) (st
 				if err != nil {
 					return err
 				}
+				if weekly && !prior.Checked.IsZero() {
+					fresh = preservePublisherAiringOrigins(prior.Data, fresh)
+				}
 				if weekly && !prior.Checked.IsZero() && !reflect.DeepEqual(prior.Data.Programs, fresh.Programs) {
 					if err := saveStateJSON(path+".previous", prior); err != nil {
 						return err

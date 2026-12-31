@@ -26,11 +26,13 @@ type agendaYouTubeEvent struct {
 }
 
 type agendaEntry struct {
-	BroadcastStatus         string
-	Kind, Title, Source, ID string
-	Start, End              time.Time
-	CachedAt                time.Time
-	Cancelled               bool
+	BroadcastStatus           string
+	Series, Description, Link string
+	OriginalStart             time.Time
+	Kind, Title, Source, ID   string
+	Start, End                time.Time
+	CachedAt                  time.Time
+	Cancelled                 bool
 }
 
 func agendaYouTubeID(raw string) string {
@@ -168,6 +170,10 @@ func readAgendaRadio(station radio.Station, start, end, now time.Time) (stationS
 }
 
 func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error) {
+	args, query, series, err := agendaFilters(args)
+	if err != nil {
+		return nil, 0, err
+	}
 	if len(args) > 3 {
 		return nil, 0, fmt.Errorf("use show-agenda [DATE [day|week|month [radio|youtube|broadcast]]]")
 	}
@@ -202,8 +208,14 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 	var rows []agendaEntry
 	unavailable := 0
 	var seen = make(map[string]bool)
+	overrides, err := readAgendaOverrides()
+	if err != nil {
+		return nil, 0, err
+	}
 	add := func(entry agendaEntry) {
-		if entry.End.After(start) && entry.Start.Before(end) && !seen[entry.ID] {
+		entry = applyAgendaOverride(entry, overrides)
+		if entry.End.After(start) && entry.Start.Before(end) && !seen[entry.ID] &&
+			(series == "" || strings.EqualFold(entry.Series, series)) && matchesAgenda(entry, query, now) {
 			seen[entry.ID] = true
 			rows = append(rows, entry)
 		}
@@ -217,7 +229,7 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 			if guideScheduleURL(station) == "" {
 				continue
 			}
-			schedule, err := readAgendaRadio(station, start, end, now)
+			schedule, err := readAgendaRadio(station, start.AddDate(0, 0, -7), end.AddDate(0, 0, 7), now)
 			if err != nil || (len(schedule.Programs) == 0 && schedule.CachedAt.IsZero()) {
 				unavailable++
 				continue
@@ -225,7 +237,7 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 			for _, program := range schedule.Programs {
 				show := followedRadioShow{StationID: station.ID, ShowID: program.ShowID, Title: program.Title}
 				id := icalUID(show, program)
-				add(agendaEntry{Kind: "radio", Title: program.Title, Source: station.ID, ID: id, Start: program.Start, End: program.End, CachedAt: schedule.CachedAt, Cancelled: program.Cancelled})
+				add(agendaEntry{Kind: "radio", Title: program.Title, Source: station.ID, Series: station.ID + "/" + agendaSeriesName(program), Description: station.Name + " " + program.Description, Link: agendaStationLink(station.ID, station.Homepage), ID: id, OriginalStart: program.OriginalStart, Start: program.Start, End: program.End, CachedAt: schedule.CachedAt, Cancelled: program.Cancelled})
 			}
 		}
 	}
@@ -240,7 +252,7 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 		}
 		for id, e := range events {
 			if agendaVideoID.MatchString(id) {
-				add(agendaEntry{Kind: "youtube", Title: e.Title, Source: e.Host, ID: id, Start: e.Start, End: e.End})
+				add(agendaEntry{Kind: "youtube", Title: e.Title, Source: e.Host, Series: id, ID: id, Start: e.Start, End: e.End})
 			}
 		}
 	}
@@ -263,12 +275,12 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 		}
 		for key, airing := range schedule {
 			add(agendaEntry{Kind: "broadcast", Title: airing.Title, Source: airing.Plan,
-				ID: "broadcast:" + key, Start: airing.Start, End: airing.End, BroadcastStatus: airing.Status, Cancelled: airing.Status == "canceled"})
+				Series: airing.Plan, ID: "broadcast:" + key, Start: airing.Start, End: airing.End, BroadcastStatus: airing.Status, Cancelled: airing.Status == "canceled"})
 		}
 		for name, plan := range plans {
 			key := broadcastAiringKey(broadcastAiring{Plan: name, Start: plan.Start})
 			if _, armed := schedule[key]; !armed {
-				add(agendaEntry{Kind: "broadcast", Title: plan.Title, Source: name, ID: "broadcast:" + key, Start: plan.Start, End: plan.End, BroadcastStatus: "draft"})
+				add(agendaEntry{Kind: "broadcast", Title: plan.Title, Source: name, Series: name, ID: "broadcast:draft:" + name, Start: plan.Start, End: plan.End, BroadcastStatus: "draft"})
 			}
 		}
 	}
@@ -297,8 +309,12 @@ func renderShowAgenda(args []string, out io.Writer, now time.Time) error {
 		}
 		fmt.Fprintf(out, "%s–%s · %s · %q · %q%s", row.Start.In(now.Location()).Format("Mon Jan 2 15:04 MST"), row.End.In(now.Location()).Format("15:04 MST"),
 			row.Kind, row.Title, row.Source, status)
-		if row.Kind == "youtube" {
-			fmt.Fprintf(out, " · %s", row.ID)
+		if !row.OriginalStart.IsZero() && !row.Start.Equal(row.OriginalStart) {
+			fmt.Fprintf(out, " · moved from %s", row.OriginalStart.In(now.Location()).Format("Mon Jan 2 15:04 MST"))
+		}
+		fmt.Fprintf(out, " · %s", row.ID)
+		if row.Series != row.ID {
+			fmt.Fprintf(out, " · series %q", row.Series)
 		}
 		fmt.Fprintln(out)
 	}
@@ -344,6 +360,9 @@ func writeShowAgendaICalendar(out io.Writer, rows []agendaEntry, now time.Time) 
 			lines = append(lines, "STATUS:CONFIRMED")
 		case entry.Kind == "broadcast" || entry.Kind == "youtube" || !entry.CachedAt.IsZero():
 			lines = append(lines, "STATUS:TENTATIVE")
+		}
+		if entry.Link != "" {
+			lines = append(lines, "URL:"+entry.Link)
 		}
 		if entry.Kind == "youtube" && agendaVideoID.MatchString(entry.ID) {
 			lines = append(lines, "URL:https://www.youtube.com/watch?v="+entry.ID)

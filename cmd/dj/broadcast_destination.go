@@ -189,7 +189,7 @@ func sendBroadcastSource(ctx context.Context, address *url.URL, user, password s
 	conn, reader, req := source.conn, source.reader, source.request
 	outgoing := deadlineBroadcastWriter{Conn: conn}
 	if _, err := io.CopyN(outgoing, body, length); err != nil {
-		return fmt.Errorf("broadcast source closed before all audio was sent")
+		return errBroadcastSourceInterrupted
 	}
 	if source.status == http.StatusContinue {
 		if err := conn.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {

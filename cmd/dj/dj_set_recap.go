@@ -20,10 +20,13 @@ type setVisit struct {
 }
 
 type setRecap struct {
-	Name       string
-	FinishedAt time.Time
-	Complete   bool
-	Visits     []setVisit
+	Name         string
+	FinishedAt   time.Time
+	Complete     bool
+	FinishReason string `json:",omitempty"`
+	Visits       []setVisit
+	Plan         [3]setStagePlan   `json:",omitzero"`
+	Results      [3]setStageResult `json:",omitzero"`
 }
 
 type setRecapView struct {
@@ -57,8 +60,8 @@ func (m model) readSetRecaps() ([]setRecap, error) {
 	return recaps, err
 }
 
-func (m model) finishSetRecap(complete bool) model {
-	if len(m.DJSet.Visits) == 0 || m.recapsPath() == "" {
+func (m model) finishSetRecap(complete bool, reason string) model {
+	if !m.DJSet.active() || m.recapsPath() == "" {
 		return m
 	}
 	recaps, err := m.readSetRecaps()
@@ -67,7 +70,7 @@ func (m model) finishSetRecap(complete bool) model {
 		if strings.TrimSpace(name) == "" {
 			name = m.DJSet.Intent.Name
 		}
-		recaps = append([]setRecap{{Name: name, FinishedAt: time.Now(), Complete: complete, Visits: m.DJSet.Visits}}, recaps...)
+		recaps = append([]setRecap{{Name: name, FinishedAt: time.Now(), Complete: complete, FinishReason: reason, Visits: m.DJSet.Visits, Plan: m.DJSet.recapPlan(), Results: m.DJSet.StageResults}}, recaps...)
 		err = saveStateJSON(m.recapsPath(), recaps[:min(len(recaps), 30)])
 	}
 	if err != nil {
@@ -90,6 +93,12 @@ func (m model) recordSetVisit() model {
 	visit := setVisit{StationID: station.ID, Name: station.Name, Phase: phase, Target: target, Energy: station.Energy,
 		Fallback: m.RecoveringStation || station.Energy != target || len(m.FailedStationIDs) > 0 ||
 			len(endpoints) > 0 && m.StationEndpoint != endpoints[0]}
+	result := &m.DJSet.StageResults[phase]
+	result.EndpointRecovery = result.EndpointRecovery || m.RecoveringStation || len(endpoints) > 0 && m.StationEndpoint != endpoints[0]
+	if m.DJSet.Custom[phase].ShowStation != "" {
+		result.FollowedShow = result.FollowedShow || m.DJSet.Custom[phase].BroadcastSeconds > 0
+		result.ShowUnavailable = result.ShowUnavailable || m.DJSet.Custom[phase].BroadcastSeconds == 0
+	}
 	if visits := m.DJSet.Visits; len(visits) == 0 || visits[len(visits)-1] != visit {
 		m.DJSet.Visits = append(slices.Clone(visits[max(0, len(visits)-39):]), visit)
 	}

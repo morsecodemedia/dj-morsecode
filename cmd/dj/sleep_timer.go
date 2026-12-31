@@ -118,7 +118,7 @@ func (m model) checkSleepTimer(snapshot playbackSnapshot, now time.Time) (model,
 			return m, false
 		}
 	}
-	m = m.checkpointMedia(snapshot, now, true).clearLoadedPlayback().cancelActiveDJSet().clearRadioInterlude()
+	m = m.checkpointMedia(snapshot, now, true).clearLoadedPlayback().cancelDJSetFor("Sleep timer stopped playback.").clearRadioInterlude()
 	m.SleepTimer = sleepTimer{Open: s.Open}
 	m.LastPlayback = playbackSnapshot{IsIdle: true}
 	m.ActiveIntent = radio.Intent{}

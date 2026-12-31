@@ -47,13 +47,13 @@ func rehearseLiveRundown(ctx context.Context, args []string, in io.Reader, out i
 	defer cancel()
 	defer program.stopProgramAudio()
 	defer program.endCue()
-	now := time.Now()
-	record, err := openBroadcastRecording(args[0], now)
+	started := time.Now()
+	record, err := openBroadcastRecording(args[0], started)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, record.close(out)) }()
-	if err := record.event("local-rehearsal", 0, now); err != nil {
+	if err := record.event("local-rehearsal", 0, started); err != nil {
 		return err
 	}
 	fmt.Fprintln(out, "Local rehearsal with a silent microphone. Commands: auto, fallback NUMBER, host, return, next, cue NUMBER, take NUMBER, stop.")
@@ -80,7 +80,13 @@ func rehearseLiveRundown(ctx context.Context, args []string, in io.Reader, out i
 		case <-ctx.Done():
 			return record.event("stopped", slot, time.Now())
 		case now := <-frames.C:
+			running := !program.clock.started.IsZero()
 			program.tickHybrid(ctx, mic, now, out)
+			if running && program.clock.started.IsZero() {
+				if err := record.event("rundown-complete", slot, now); err != nil {
+					return err
+				}
+			}
 			if slot != program.clock.index {
 				slot = program.clock.index
 				if err := record.event("cue", slot, now); err != nil {
@@ -101,12 +107,24 @@ func rehearseLiveRundown(ctx context.Context, args []string, in io.Reader, out i
 					return err
 				}
 			}
-			if !program.hybridCommand(ctx, mic, line, true, time.Now(), out) && !program.command(ctx, line, true, out) {
+			wasRunning := !program.clock.started.IsZero()
+			now := time.Now()
+			handled := program.hybridCommand(ctx, mic, line, true, now, out)
+			if !wasRunning && !program.clock.started.IsZero() {
+				slot = program.clock.index
+				if err := record.event("automation-start", slot, now); err != nil {
+					return err
+				}
+				if err := record.event("cue", slot, now); err != nil {
+					return err
+				}
+			}
+			if !handled && !program.command(ctx, line, true, out) {
 				if strings.TrimSpace(line) == "unmute" && !program.clock.started.IsZero() && !program.clock.hosting {
 					fmt.Fprintln(out, "Use host at a live cue while the rundown is active.")
 					continue
 				}
-				applyLiveMicCommand(mic, line, true, time.Since(now), out)
+				applyLiveMicCommand(mic, line, true, time.Since(started), out)
 			}
 		case cueErr := <-program.cueDone:
 			program.stopCue, program.cueDone = nil, nil

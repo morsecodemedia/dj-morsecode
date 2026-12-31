@@ -403,7 +403,7 @@ func (m model) applyControlAction(
 			return m, nil
 		}
 		m = m.checkpointMedia(m.LastPlayback, time.Now(), true)
-		m = m.clearLoadedPlayback().cancelActiveDJSet()
+		m = m.clearLoadedPlayback().cancelDJSetFor("Stopped by listener.")
 		m.LastPlayback = playbackSnapshot{IsIdle: true}
 		m.ActiveIntent = radio.Intent{}
 		m.FailedStationIDs = nil

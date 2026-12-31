@@ -906,6 +906,54 @@ dj broadcast-live DESTINATION.json MICROPHONE --rundown template.json --record a
 
 Recording is optional. It writes the outgoing program mix to a new private WAV and records source acceptance, interruptions, rundown cues, microphone state changes, actual program audio starts, and operator requests in `airing.wav.events.jsonl`. The log uses elapsed milliseconds so you can see breaks in transmission where the WAV contains only captured PCM. It does not verify what listeners heard.
 
+## Search, reminders, and calendar export
+
+```bash
+dj show-agenda --search 'jazz Friday'
+dj show-agenda 2027-01-08 day radio --search 'morning 09:00'
+dj show-agenda-export selected.ics 2027-01-08 week --series 'STATION_ID/SHOW_ID'
+dj agenda-override move AIRING_ID 2027-01-08T10:00:00-05:00 2027-01-08T11:00:00-05:00
+dj agenda-override cancel AIRING_ID
+dj agenda-override clear AIRING_ID
+dj agenda-alerts set 'STATION_ID/SHOW_ID' 30
+dj agenda-alerts
+```
+
+The agenda prints airing and series IDs. When an entry has a single ID, use it for either purpose. Search matches all words across labels, available descriptions, source names, and local day and time. The agenda uses saved and cached listings and shows when a station schedule is unavailable. Refresh a publisher through the show guide or followed-show calendar. Calendar export can select a series and includes public links for saved YouTube events and matching built-in station homepages.
+
+An imported event keeps its identity through iCalendar UID and recurrence ID. Publisher entries without occurrence IDs keep their identity across unambiguous same-day changes in the publisher time zone. A saved YouTube event uses its video ID. Personal overrides change your agenda and followed radio lineup without editing the original source. A manually saved YouTube event can also be moved by saving the same link with new times.
+
+Use `agenda-alerts` interactively or run it periodically from your system scheduler to receive upcoming, moved, or canceled notices for subscribed series. It respects quiet hours in `show-reminders.json`, remembers reminders across invocations, and reports overlaps with your own broadcasts. Set the lead time to zero to remove a series. Alerts reflect the current local listings. A missing or unavailable schedule entry does not count as a cancellation.
+
+## Review a broadcast or DJ Set
+
+```bash
+dj broadcast-review rehearsal.wav rundown.json
+dj broadcast-review airing.wav --clip 30s 2m15s excerpt.wav
+dj set-comparison 'Friday Drive'
+```
+
+The rehearsal scorecard compares the recorded cues and durations with the source rundown. It reports digital silence in prerecorded segments when the event log has PCM offsets. Review a clip's offsets and duration before confirming export to a new private WAV. Offsets refer to the recorded audio timeline. The event log records elapsed wall time separately, including interruptions.
+
+Set comparison uses the latest saved run with the requested name. New recaps include planned stages, radio visits, queue starts, and recorded fallbacks. Older recaps remain available in the original recap view.
+
+For broadcast recovery, add `"Recovery": "stop"`, `"Recovery": "skip"`, or `"Recovery": "fallback"` to a segment. For fallback, set `"RecoveryFallback"` to the one-based index of approved local audio in the rundown. Live recovery keeps the microphone muted and advances on the existing rundown clock. To use a recovery policy in unattended mode, re-arm the draft so the scheduler can retain the approved segment boundaries. It uses only the prepared archive and attempts recovery at most twice. Recovery can take time to prepare on longer shows.
+
+## Recover an offline episode or select an audio output
+
+```bash
+dj offline-audit
+dj offline-recover DOWNLOAD_ID
+dj offline-recover DOWNLOAD_ID --apply EXPECTED_SHA256
+dj audio-output
+dj audio-output set DEVICE
+dj audio-output reset
+```
+
+Offline recovery previews on-disk audio and the locally known episode identity. Use a trusted checksum for the exact enclosure to confirm a relink or promote a complete file left as a partial. Recovering an episode keeps its bookmarks and protection marker. Resume an incomplete download through the offline job commands.
+
+Audio output selection takes effect on the next launch. DJ MorseCode uses the system default if the saved device is missing at launch or disappears from mpv's available device list during playback. The preference is retained for the next launch.
+
 ## ASCII video preview
 
 Run `dj ascii-video --demo` to see an original nighttime radio station scene with layered terrain, moving fog, and rain. The demo renders up to 240 columns at a target of 18 frames per second. Local video can render up to 360 columns, depending on the source aspect ratio and terminal size. It ranks glyphs by measured ink coverage, uses the source color in each cell, and preserves prominent edges with directional glyphs. The measured-density approach was inspired by [ASCII-generator](https://github.com/vietnh1009/ASCII-generator). Run `dj ascii-video FILE` with FFmpeg installed to render a local video. Playback is silent and fits the terminal as it resizes. On terminals with 256-color or true-color support, playback starts in colored ASCII glyph mode. Press **b** to switch to and from Unicode blocks, which can show two colors across four quadrants in each cell. Press **c** for monochrome ASCII and back. Other terminals use monochrome ASCII. Local files retain their source aspect ratio, including portrait clips. Press **Space** or **p** to pause or resume, and **q** or **Esc** to quit.

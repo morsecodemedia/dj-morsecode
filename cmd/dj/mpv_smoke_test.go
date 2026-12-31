@@ -91,6 +91,13 @@ func TestLiveMPVQueueAndStationFallback(t *testing.T) {
 		t.Fatalf("restored queue: %+v %v", state, err)
 	}
 	m := model{Player: launch(filepath.Join(dir, "ipc")), MusicDirectory: dir, MediaQueuePath: path, MediaQueue: state.Upcoming}
+	devices, err := m.Player.AudioDevices()
+	if err != nil || len(devices) == 0 {
+		t.Fatalf("mpv device enumeration: %v, %v", devices, err)
+	}
+	if err := m.Player.SetAudioDevice("auto"); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Remove(filepath.Join(dir, "first.wav")); err != nil {
 		t.Fatal(err)
 	}

@@ -26,6 +26,7 @@ type broadcastAiring struct {
 	Destination         broadcastDestination
 	Artifact            string
 	Digest              [32]byte
+	Recovery            []broadcastRecoverySlot `json:",omitempty"`
 }
 
 func broadcastOccurrences(plan broadcastPlan, zone string, weeks int) ([]broadcastAiring, error) {
@@ -139,6 +140,7 @@ func armBroadcast(ctx context.Context, args []string, in io.Reader, out io.Write
 	for i := range airings {
 		airings[i].Plan, airings[i].Status = args[0], "scheduled"
 		airings[i].Destination, airings[i].Artifact, airings[i].Digest = destination, filepath.Base(dir), digest
+		airings[i].Recovery = broadcastRecoveryPlan(rundown.Segments)
 	}
 	keepErr := withStateLock(path, func() error {
 		state, err := readOptionalJSON[map[string]broadcastAiring](path)
@@ -370,5 +372,7 @@ func sendArmedBroadcast(ctx context.Context, airing broadcastAiring, password st
 	if err != nil {
 		return err
 	}
-	return sendPreparedBroadcast(ctx, address, destination.Username, password, path, airing.End.Sub(airing.Start), out)
+	return sendRecoverableBroadcast(ctx, path, airing, out, func(ctx context.Context, path string, duration time.Duration) error {
+		return sendPreparedBroadcast(ctx, address, destination.Username, password, path, duration, out)
+	})
 }

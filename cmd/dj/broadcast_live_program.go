@@ -420,8 +420,8 @@ func (p *liveProgram) handleBedError(ctx context.Context, err error, out io.Writ
 	if p.clock.started.IsZero() || p.clock.hosting {
 		return
 	}
-	if p.bedIndex == p.clock.fallback {
-		p.clock.fallback = 0
+	if p.bedIndex == p.clock.fallback || p.bedIndex == p.clock.recoveryFallback {
+		p.clock.fallback, p.clock.recoveryFallback = 0, 0
 		p.stopProgramAudio()
 		fmt.Fprintln(out, "Fallback disabled after a decoder failure.")
 		return

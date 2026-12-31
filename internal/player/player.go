@@ -295,3 +295,6 @@ func (p *Player) AudioState() (bool, float64, bool) {
 func (p *Player) SetAudioLeveling(level int) error {
 	return p.client.SetAudioLeveling(level)
 }
+
+func (p *Player) AudioDevices() ([]mpv.AudioDevice, error) { return p.client.AudioDevices() }
+func (p *Player) SetAudioDevice(name string) error         { return p.client.SetAudioDevice(name) }

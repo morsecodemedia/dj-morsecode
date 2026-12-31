@@ -7,7 +7,6 @@ Start with live-radio lyric verification and timing, then use the findings to gu
 ## Live-radio lyrics and recording identity
 
 - [ ] **Previously identified · Verify more live stations.** Run the live listening checklist against additional stations and confirm actual cue timing and recording agreement. See the [verification matrix and checklist](docs/USER-MANUAL.md#verify-live-radio-lyrics).
-- [ ] **Proposed · Test more stream conditions.** Expand the synthetic ICY coverage beyond WAV and UTF-8. Add alternate audio codecs and sustained stalls, and check that an old cue cannot leak into a new airing.
 - [ ] **Previously identified · Expand publisher and lyric-source coverage.** Add timestamped publisher metadata for stations where it improves track identity or timing. Evaluate authorized sources for plain and synced lyrics wherever current coverage is weak. Require credible version evidence before displaying synced lines.
 
 ## Radio discovery, catalog, and station reliability
@@ -16,14 +15,11 @@ Start with live-radio lyric verification and timing, then use the findings to gu
 - [ ] **Previously identified · Extend reviewable classification.** Let the optional classifier suggest additional catalog fields, such as language or region, when the source supports them. Validate accepted values against the catalog schema and preserve listener edits.
 - [ ] **Proposed · Expand directory coverage selectively.** Add sources that fill language, region, or community-radio gaps. Measure overlap with the existing directory adapters and preserve attribution and existing station IDs.
 - [ ] **Proposed · Review directory and publisher conflicts together.** Group competing names, classifications, and endpoints into one field-level decision. Explain why a conflict was surfaced and recheck the reviewed baseline before saving.
-- [ ] **Proposed · Verify metadata on backup streams.** Check whether a backup actually carries the same program, title format, and timing as the primary. Retain dated evidence so a station-wide timing adapter can be enabled or suppressed per endpoint.
 
 ## Schedules, DJ Sets, and session programming
 
 - [ ] **Proposed · Add more publisher schedule adapters.** Prioritize stations with reliable first-party listings and unmet guide coverage. Record schedule freshness and test cancellations, time zone changes, and daylight-saving boundaries.
 - [ ] **Proposed · Add show-level discovery.** Browse upcoming programs across stations by topic, presenter, language, or time. Indicate which matches come from incomplete or stale listings.
-- [ ] **Proposed · Finish managing one-off schedule changes.** Extend same-start conflict reporting to overlapping set durations and cover cases where the terminal slept or playback was already active at the scheduled start.
-- [ ] **Proposed · Restore suspended programming across restarts.** Add show-aware return from the persisted radio interlude when the interrupted program has moved or ended.
 - [ ] **Proposed · Match actual set playback against its plan.** Compare a rehearsal with the resulting recap and explain deviations caused by endpoint failures, unavailable queues, schedule changes, or deliberate listener actions.
 
 ## Host and broadcast your own show
@@ -31,14 +27,12 @@ Start with live-radio lyric verification and timing, then use the findings to gu
 Build a separate broadcast workflow that reuses DJ Sets, queues, and scheduling for show production. Support unattended scheduled shows, live shows, and scheduled shows with live segments.
 
 - [ ] **Proposed · Set up a broadcast destination.** Extend prerecorded Icecast sending with a connection and format preflight and secure credential-store integration. Verify interoperability with a real self-hosted mount.
-- [ ] **Proposed · Build a show rundown.** Turn the local rundown preview into reusable show templates with editable segment order and verified media durations.
 - [ ] **Proposed · Review broadcast sources.** Apply the rundown preview’s local-media approval checks at playback and enforce them for live and automated output. Exclude listening streams and subscription sources from broadcast inputs.
 - [ ] **Proposed · Host a live show.** Extend private cueing and voice-triggered music ducking with crossfades, a full rundown display, and configurable duck timing and thresholds. Verify physical microphone capture on supported platforms and streaming against a real Icecast mount.
-- [ ] **Proposed · Mix live and scheduled segments.** Anchor live breaks and prerecorded segments to a countdown or a fixed airtime. Let the host take over and return to automation at a previewed cue. Play a configured fallback if a live segment is missed or ends early.
-- [ ] **Proposed · Rehearse before going on air.** Extend the local WAV rehearsal to interactive countdowns, input checks, backup audio, and cue handoffs. Report missing devices, unintended silence, clipping, and timing errors.
-- [ ] **Proposed · Recover an interrupted broadcast.** Detect output loss, missing inputs, and stalled playback. Use bounded reconnects and a configured fallback when possible. Give the host an emergency stop and make the resume policy explicit for each slot.
+- [ ] **Proposed · Compare rehearsal timing with the rundown.** Use the interactive rehearsal’s actual cue times and program audio to flag late handoffs and unexpected silence within individual segments.
+- [ ] **Proposed · Configure recovery by rundown slot.** Build on the live source’s bounded reconnect and default muted resume. Let producers choose whether to skip a lost segment, use a specific fallback, or end the show. Extend recovery policy to unattended senders.
 - [ ] **Proposed · Publish show and now-playing information.** Send verified on-air metadata to the broadcast server and generate optional show listings with listening links, upcoming times, and schedule changes. Keep producer notes and connection details private.
-- [ ] **Proposed · Record and review an airing.** Offer an opt-in local recording of the program mix and an as-aired rundown with cue times, transitions, overruns, and disconnects. Let the host explicitly export approved segments for replay or podcast publication.
+- [ ] **Proposed · Review and export selected parts of an airing.** Use the private program recording and as-aired event log to flag underruns and overruns. Let the host preview and explicitly export approved segments for replay or podcast publication.
 
 ## Unified show calendar
 
@@ -51,7 +45,6 @@ Extend the existing followed-show calendar so listeners can see external program
 - [ ] **Proposed · Handle schedule changes across sources.** Keep stable event identities across refreshes, account for time zones and daylight-saving changes, and surface moves and cancellations. Allow personal overrides without changing the original publisher listing.
 - [ ] **Proposed · Set reminders and review conflicts.** Choose reminder lead times per series or event, respect quiet hours, and show conflicts between listening plans and hosting commitments. Notify the listener when a followed event they saved moves or is canceled.
 - [ ] **Proposed · Play Schedule.** Bring the reviewed lineup into the unified agenda and offer explicit YouTube Live handoffs at the scheduled time.
-- [ ] **Proposed · Configure schedule playback transitions.** Reconcile schedule changes against an active lineup, including moved or canceled shows, and explain the next handoff when an event changes.
 - [ ] **Proposed · DJ MorseCode Blind Blocks.** Add agenda editing, previews, and source selections for one-off and recurring Blind Blocks. Extend the local-library and station mix to eligible remote libraries.
 - [ ] **Proposed · Export selected shows to other calendars.** Add individual series selection and verified public tune links to the source- and date-filtered iCalendar export. Preserve event identities when publisher listings move.
 

@@ -91,7 +91,7 @@ func (m model) cancelRadioPublisherLookup() model {
 
 func (m model) lookupRadioPublisherLyrics() (model, tea.Cmd) {
 	station, ok := m.CurrentStation()
-	if !ok || !m.PlaybackItem.HasTrackIdentity() || m.RadioPublisherCancel != nil {
+	if !ok || !m.PlaybackItem.HasTrackIdentity() || m.RadioPublisherCancel != nil || m.RadioLyricsClock.backupMismatch {
 		return m, nil
 	}
 	address, scope, read := radioPublisherAdapter(*station, m.StationEndpoint)
@@ -144,7 +144,7 @@ func (m model) applyRadioPublisherLyrics(result radioPublisherLyricsMsg, now tim
 		return m, nil
 	}
 	m = m.cancelRadioPublisherLookup()
-	if !result.ok {
+	if !result.ok || m.RadioLyricsClock.backupMismatch {
 		return m, nil
 	}
 	if result.play.LivePerformance {

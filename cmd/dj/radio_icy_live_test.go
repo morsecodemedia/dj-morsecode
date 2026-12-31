@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/binary"
 	"fmt"
 	"net/http"
@@ -17,6 +18,11 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/player/mpv"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 )
+
+// Authored silence, generated with FFmpeg anullsrc at 8 kHz mono.
+//
+//go:embed testdata/synthetic-radio.mp3
+var radioSilenceMP3 []byte
 
 func TestLiveMPVICYTitleTransitions(t *testing.T) {
 	if os.Getenv("DJ_TEST_LIVE_MPV") != "1" {
@@ -49,7 +55,8 @@ func TestLiveMPVICYTitleTransitions(t *testing.T) {
 	var phase, backupRequests atomic.Int32
 	defer phase.Store(10)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		interval := 1024
+		interval, byteRate := 1024, 16000
+		mp3 := false
 		w.Header().Set("Content-Type", "audio/wav")
 		w.Header().Set("icy-name", "Synthetic fixture")
 		titles := []string{"Alpha", "Beta", "Alpha", "Gamma"}
@@ -57,7 +64,8 @@ func TestLiveMPVICYTitleTransitions(t *testing.T) {
 		if r.URL.Path == "/backup" {
 			backupRequests.Add(1)
 			titles = []string{"Delta", "Épsilon"}
-			interval = 2048
+			interval, byteRate, mp3 = 256, 2000, true
+			w.Header().Set("Content-Type", "audio/mpeg")
 			first = 4
 		}
 
@@ -66,9 +74,23 @@ func TestLiveMPVICYTitleTransitions(t *testing.T) {
 		copy(block, smokeWAV()[:44])
 		binary.LittleEndian.PutUint32(block[4:], 0xffffffff)
 		binary.LittleEndian.PutUint32(block[40:], 0xffffffff)
+		position := 0
 		for index, title := range titles {
 			stage := first + int32(index)
 			for packet := 0; phase.Load() <= stage; packet++ {
+				if stage == 5 && packet == 0 {
+					select {
+					case <-r.Context().Done():
+						return
+					case <-time.After(3250 * time.Millisecond):
+					}
+				}
+				if mp3 {
+					for i := range block {
+						block[i] = radioSilenceMP3[position]
+						position = (position + 1) % len(radioSilenceMP3)
+					}
+				}
 				if _, err := w.Write(block); err != nil {
 					return
 				}
@@ -92,7 +114,7 @@ func TestLiveMPVICYTitleTransitions(t *testing.T) {
 				select {
 				case <-r.Context().Done():
 					return
-				case <-time.After(time.Duration(interval) * time.Second / 16000):
+				case <-time.After(time.Duration(interval) * time.Second / time.Duration(byteRate)):
 				}
 			}
 		}
@@ -105,7 +127,7 @@ func TestLiveMPVICYTitleTransitions(t *testing.T) {
 	}
 	var titles []string
 	var last playbackSnapshot
-	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(25 * time.Millisecond) {
+	for end := time.Now().Add(38 * time.Second); time.Now().Before(end); time.Sleep(25 * time.Millisecond) {
 		snapshot := snapshotPlayback(client)
 		last = snapshot
 		next, _ := m.updatePlaybackSample(playbackSampleMsg{Generation: m.PlaybackGeneration, Snapshot: snapshot})

@@ -55,7 +55,7 @@ func TestLiveMicPipelineEncodesSyntheticPCM(t *testing.T) {
 	err = streamLiveMic(ctx, ffmpeg, []string{
 		"-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
 		"-t", "0.3", "-f", "s16le", "pipe:1",
-	}, mic, nil, &output)
+	}, mic, nil, &output, nil)
 	if err == nil || !bytes.HasPrefix(output.Bytes(), []byte("OggS")) ||
 		!bytes.Contains(output.Bytes(), []byte("OpusHead")) {
 		t.Fatalf("expected a completed synthetic mic stream, got %d bytes, %v", output.Len(), err)

@@ -20,10 +20,11 @@ type djScheduleRule struct {
 }
 
 type djScheduleView struct {
-	Open    bool
-	Offset  int
-	Rows    []string
-	Checked string
+	Open        bool
+	Offset      int
+	Rows        []string
+	Checked     string
+	LastChecked time.Time
 }
 
 func nextDJOccurrence(rule djScheduleRule, now time.Time) (time.Time, bool) {
@@ -123,12 +124,22 @@ func (m model) tickDJSchedule(now time.Time) model {
 	if m.DJSchedule.Checked == key || m.Player == nil {
 		return m
 	}
-	m.DJSchedule.Checked = key
-	if !m.homeActive() || m.DJSet.active() || m.Palette.Open || m.SleepTimer.Open {
-		return m
-	}
+	previous := m.DJSchedule.LastChecked
+	m.DJSchedule.Checked, m.DJSchedule.LastChecked = key, now
+	busy := !m.homeActive() || m.DJSet.active() || m.Palette.Open || m.SleepTimer.Open ||
+		m.PlayingEntryID != 0 || m.PendingEntryID != 0
 	rules, err := readDJSchedule()
 	if err != nil {
+		return m
+	}
+	if rule, at, ok := missedScheduledStart(rules, previous, now, busy); ok {
+		name := rule.Set
+		if name == "" {
+			name = rule.Profile
+		}
+		m.PlaybackStatus = fmt.Sprintf("Missed scheduled start %q at %s.", name, at.Format("15:04"))
+	}
+	if busy {
 		return m
 	}
 	for _, rule := range rules {

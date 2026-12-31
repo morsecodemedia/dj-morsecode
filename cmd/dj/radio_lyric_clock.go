@@ -9,6 +9,7 @@ import (
 
 type radioLyricClock struct {
 	track, endpoint, anchorSource, calibrationSource string
+	backupMismatch                                   bool
 	publisherCompared                                bool
 	publisherGap                                     time.Duration
 	lostAnchor, recoveryAttempted                    bool
@@ -79,6 +80,14 @@ func (m model) updateRadioLyricClock(snapshot playbackSnapshot, resolved playbac
 			clock.anchorSource = "observed track change"
 		}
 	}
+	if clock.calibrationChecked.IsZero() || now.Sub(clock.calibrationChecked) >= 3*time.Second {
+		if station, ok := m.CurrentStation(); ok {
+			clock.backupMismatch = endpointBackupEvidence(*station, m.StationEndpoint).blocksTiming(now)
+			if clock.backupMismatch && clock.publisherAnchor {
+				clock.publisherAnchor, clock.anchored, clock.anchorSource = false, false, ""
+			}
+		}
+	}
 	clock.refreshCalibration(m.CurrentStationID, now)
 	clock.samplePlayback(snapshot, now)
 	return m
@@ -117,7 +126,7 @@ func (c *radioLyricClock) samplePlayback(snapshot playbackSnapshot, now time.Tim
 
 func (m model) playbackLyricsSong() music.Song {
 	song := m.Song
-	if m.CurrentStationID != "" && (m.RadioLyricsLiveVersion || !m.RadioLyricsClock.anchored || m.RadioLyricsClock.track != m.LastTrack) {
+	if m.CurrentStationID != "" && (m.RadioLyricsLiveVersion || m.RadioLyricsClock.backupMismatch || !m.RadioLyricsClock.anchored || m.RadioLyricsClock.track != m.LastTrack) {
 		song.Timeline = nil
 	}
 	return song

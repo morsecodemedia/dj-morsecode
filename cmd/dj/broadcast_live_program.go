@@ -22,9 +22,11 @@ const (
 )
 
 type liveBed struct {
-	title  string
-	frames chan []byte
-	cancel context.CancelFunc
+	segment int
+	started atomic.Bool
+	title   string
+	frames  chan []byte
+	cancel  context.CancelFunc
 }
 
 type liveProgramMixer struct {
@@ -86,6 +88,9 @@ func (m *liveProgramMixer) mix(pcm []byte, micPeak int64) {
 			m.bed.CompareAndSwap(bed, nil)
 		}
 		music = frame
+		if len(frame) > 0 {
+			bed.started.Store(true)
+		}
 	default:
 	}
 	n := min(len(pcm), len(music)) / 4
@@ -105,9 +110,11 @@ func (m *liveProgramMixer) mix(pcm []byte, micPeak int64) {
 }
 
 type liveProgram struct {
+	clock                  broadcastRunClock
 	bedDone                <-chan error
+	bedIndex               int
 	mixer                  *liveProgramMixer
-	root                   string
+	root, recordPath       string
 	segments               []broadcastSegment
 	cueDevice, mpv, ffmpeg string
 	cued                   int
@@ -120,9 +127,11 @@ func newLiveProgram(ctx context.Context, args []string) (*liveProgram, error) {
 	var rundown string
 	for len(args) > 0 {
 		if len(args) < 2 {
-			return nil, fmt.Errorf("use --rundown FILE.json and optional --cue-device MPV_DEVICE")
+			return nil, fmt.Errorf("use --rundown FILE.json, --cue-device MPV_DEVICE, or --record OUTPUT.wav")
 		}
 		switch {
+		case args[0] == "--record" && p.recordPath == "" && args[1] != "":
+			p.recordPath = args[1]
 		case args[0] == "--rundown" && rundown == "":
 			rundown = args[1]
 		case args[0] == "--cue-device" && p.cueDevice == "":
@@ -131,7 +140,7 @@ func newLiveProgram(ctx context.Context, args []string) (*liveProgram, error) {
 				return nil, fmt.Errorf("choose an explicit private mpv audio device")
 			}
 		default:
-			return nil, fmt.Errorf("use --rundown FILE.json and optional --cue-device MPV_DEVICE")
+			return nil, fmt.Errorf("use --rundown FILE.json, --cue-device MPV_DEVICE, or --record OUTPUT.wav")
 		}
 		args = args[2:]
 	}
@@ -276,9 +285,9 @@ func (p *liveProgram) take(ctx context.Context, index int) (broadcastSegment, er
 		p.endCue()
 		p.cued = 0
 	}
-	bed := &liveBed{title: segment.Title, frames: make(chan []byte, 12), cancel: cancel}
+	bed := &liveBed{segment: index, title: segment.Title, frames: make(chan []byte, 12), cancel: cancel}
 	done := make(chan error, 1)
-	p.bedDone = done
+	p.bedDone, p.bedIndex = done, index
 	p.mixer.replaceBed(bed)
 	go func() {
 		defer close(bed.frames)
@@ -354,8 +363,7 @@ func (p *liveProgram) command(ctx context.Context, command string, onAir bool, o
 		p.cued = 0
 		fmt.Fprintln(out, "Private cue stopped.")
 	case "bed-stop":
-		p.mixer.replaceBed(nil)
-		p.bedDone = nil
+		p.stopProgramAudio()
 		fmt.Fprintln(out, "Program music stopped.")
 	case "music", "duck":
 		if len(fields) != 2 {
@@ -401,4 +409,22 @@ func broadcastAudioIssue(item broadcastSegment, root string) string {
 		return "local media is missing or unreadable"
 	}
 	return ""
+}
+
+func (p *liveProgram) handleBedError(ctx context.Context, err error, out io.Writer) {
+	p.bedDone = nil
+	if err == nil {
+		return
+	}
+	fmt.Fprintln(out, err)
+	if p.clock.started.IsZero() || p.clock.hosting {
+		return
+	}
+	if p.bedIndex == p.clock.fallback {
+		p.clock.fallback = 0
+		p.stopProgramAudio()
+		fmt.Fprintln(out, "Fallback disabled after a decoder failure.")
+		return
+	}
+	p.startHybridFallback(ctx, out)
 }

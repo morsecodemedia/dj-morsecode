@@ -24,10 +24,10 @@ type scheduleBlindBlock struct {
 }
 
 type scheduledListen struct {
-	Start, End       time.Time
-	Title, StationID string
-	Set              *savedDJSet
-	Blind            *scheduleBlindBlock
+	Start, End               time.Time
+	Title, StationID, ShowID string
+	Set                      *savedDJSet
+	Blind                    *scheduleBlindBlock
 }
 
 type playScheduleState struct {
@@ -55,7 +55,7 @@ func (m model) preparePlaySchedule(now time.Time) (playScheduleState, error) {
 	for _, e := range m.ShowCalendar.Entries {
 		p := e.Program
 		if !p.Cancelled && p.End.After(now) && p.Start.Before(until) {
-			slots = append(slots, scheduledListen{Start: p.Start, End: p.End, Title: p.Title, StationID: e.Show.StationID})
+			slots = append(slots, scheduledListen{Start: p.Start, End: p.End, Title: p.Title, StationID: e.Show.StationID, ShowID: p.ShowID})
 		}
 	}
 	rules, err := readDJSchedule()

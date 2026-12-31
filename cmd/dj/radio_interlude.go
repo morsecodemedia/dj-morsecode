@@ -14,6 +14,7 @@ type radioInterlude struct {
 	Intent    radio.Intent
 	Set       djSetProgress
 	Ready     bool
+	Show      *radioProgram `json:",omitempty"`
 }
 
 func (m model) finishRadioInterlude() model {
@@ -33,15 +34,25 @@ func (m model) resumeRadioInterlude() model {
 		return m
 	}
 	m = m.leaveCommandMode()
+	showStatus := ""
+	if station, ok := radio.Find(interlude.StationID); ok {
+		showStatus = interludeShowStatus(*station, interlude.Show, time.Now())
+	}
 	if interlude.Set.valid() {
 		next := m.resumeDJSetProgress(time.Now(), interlude.Set)
 		if !next.DJSet.active() {
 			next.RadioInterlude = interlude
+		} else if next.PendingStationID == interlude.StationID && showStatus != "" {
+			next.PlaybackStatus = appendPlaybackStatus(next.PlaybackStatus, showStatus)
 		}
 		return next
 	}
 	if interlude.Intent.Active() {
-		return m.startIntent(interlude.Intent, interlude.StationID)
+		next := m.startIntent(interlude.Intent, interlude.StationID)
+		if next.PendingStationID == interlude.StationID && showStatus != "" {
+			next.PlaybackStatus = appendPlaybackStatus(next.PlaybackStatus, showStatus)
+		}
+		return next
 	}
 	station, ok := radio.Find(interlude.StationID)
 	if !ok {
@@ -49,7 +60,10 @@ func (m model) resumeRadioInterlude() model {
 		m = m.clearRadioInterlude()
 		return m
 	}
-	next, _ := m.loadStation(*station)
+	next, started := m.loadStation(*station)
+	if started && showStatus != "" {
+		next.PlaybackStatus = appendPlaybackStatus(next.PlaybackStatus, showStatus)
+	}
 	return next
 }
 

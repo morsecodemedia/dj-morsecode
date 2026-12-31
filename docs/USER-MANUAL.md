@@ -857,3 +857,9 @@ dj broadcast-live DESTINATION.json MICROPHONE --rundown RUNDOWN.json --cue-devic
 | `status` | Check mic state, program audio, and the latest audio peaks. |
 
 Private playback uses a separate monitor process. It never enters the program mix unless you explicitly take a segment. The music level drops when the unmuted mic detects speech, stays down across brief gaps, and rises gradually after you stop speaking. Ending a private cue does not control the audio on air.
+
+## ASCII video preview
+
+Run `dj ascii-video --demo` to try the built-in animation. Run `dj ascii-video FILE` with FFmpeg installed to render a local video. Playback is silent and fits the terminal as it resizes. Press **Space** or **p** to pause or resume, and **q** or **Esc** to quit.
+
+Run `dj ascii-video --open YOUTUBE_URL` to open a YouTube video in the browser. Rendering YouTube frames in the terminal remains pending an authorized frame-access path. [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) · [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies)

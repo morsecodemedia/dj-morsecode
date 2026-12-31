@@ -45,7 +45,7 @@ func TestXiphSearchCachesAcrossQueriesAndRetainsLastGoodListing(t *testing.T) {
 	if len(genres.Stations) != 1 || genres.Stations[0].Name != "Jazz West" || requests.Load() != 1 {
 		t.Fatalf("unexpected cached genre results %+v after %d requests", genres, requests.Load())
 	}
-	older := time.Now().Add(-2 * xiphCacheTTL)
+	older := time.Now().Add(-2 * directoryCacheTTL)
 	if err := os.Chtimes(path, older, older); err != nil {
 		t.Fatal(err)
 	}

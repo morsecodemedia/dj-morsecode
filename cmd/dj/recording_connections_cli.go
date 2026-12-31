@@ -9,14 +9,20 @@ import (
 	"strings"
 	"time"
 
+	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
 	"github.com/morsecodemedia/dj-morsecode/internal/musicbrainz"
+	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
 var recordingConnectionID = regexp.MustCompile(`^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$`)
 
 func recordingConnectionsCLI(args []string, in io.Reader, out io.Writer) error {
+	useRemote := len(args) > 1 && args[1] == "--remote"
+	if useRemote {
+		args = append([]string{args[0]}, args[2:]...)
+	}
 	if len(args) != 1 && len(args) != 3 || len(args) > 0 && !recordingConnectionID.MatchString(args[0]) {
-		return fmt.Errorf("use recording-connections MUSICBRAINZ_ID [--open NUMBER]")
+		return fmt.Errorf("use recording-connections MUSICBRAINZ_ID [--remote] [--open NUMBER]")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -25,6 +31,12 @@ func recordingConnectionsCLI(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("could not read recording metadata")
 	}
 	connections := musicbrainz.RecordingConnections(recording)
+	var remoteCopies map[string][]source.MediaItem
+	if useRemote && len(connections) > 0 {
+		remoteCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		remoteCopies = loadRemoteRecordingCopies(remoteCtx, connections, out)
+	}
 	roots, err := configuredLocalLibraries()
 	if err != nil {
 		return err
@@ -33,9 +45,12 @@ func recordingConnectionsCLI(args []string, in io.Reader, out io.Writer) error {
 	indexed := local.cachedMusic(loadLocalIndex(localIndexPath()))
 	for i, entry := range connections {
 		fmt.Fprintf(out, "%d · %q · %q · %q\n", i+1, entry.Relation, entry.Name, entry.Artist)
-		id, hasRecording := strings.CutPrefix(entry.URL, "https://musicbrainz.org/recording/")
-		if !hasRecording || !recordingConnectionID.MatchString(id) {
+		id := relationshipRecordingID(entry)
+		if id == "" {
 			continue
+		}
+		for _, item := range remoteCopies[id] {
+			fmt.Fprintf(out, "  Available remote copy · %s · library %q · item %q\n", item.Ref.Source.Kind, item.Ref.Source.ID, item.Ref.ID)
 		}
 		for _, item := range indexed {
 			if strings.EqualFold(item.RecordingID, id) {
@@ -65,4 +80,12 @@ func recordingConnectionsCLI(args []string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	return openInBrowser(address)
+}
+
+func relationshipRecordingID(entry metadata.RecordingConnection) string {
+	id, ok := strings.CutPrefix(entry.URL, "https://musicbrainz.org/recording/")
+	if !ok || !recordingConnectionID.MatchString(id) {
+		return ""
+	}
+	return strings.ToLower(id)
 }

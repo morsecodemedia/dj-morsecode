@@ -152,7 +152,7 @@ func importedCalendarScheduleRange(raw string, startAt, endAt time.Time) (statio
 			id += "\x00" + occurrence.UTC().Format(time.RFC3339)
 		}
 		result.Programs = append(result.Programs, radioProgram{Title: e.title, Description: e.description, Presenter: e.presenter, Language: e.language, Topic: e.topic, ShowID: e.uid,
-			AiringID: id, OriginalStart: occurrence, Start: start, End: end, Cancelled: e.cancelled})
+			AiringID: id, OriginalStart: occurrence, Start: start, End: end, Cancelled: e.cancelled, PublisherDated: e.rule == ""})
 	}
 	for _, e := range events {
 		if !e.recurrence.IsZero() {

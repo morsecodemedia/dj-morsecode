@@ -26,7 +26,7 @@ func TestScheduledSetMatchesLocalDayAndAvoidsPastOccurrences(t *testing.T) {
 func TestKUTXScheduleAcrossMidnight(t *testing.T) {
 	var data strings.Builder
 	for i := range 7 {
-		fmt.Fprintf(&data, `<ul class="kutx-weekday-container" id="kutx-%s"><li class="kutx-schedule-list-item"><span class="kutx-schedule-list-time">11:00 pm - 1:00 am</span><span class="kutx-schedule-list-title">Night show</span></li></ul>`, strings.ToLower(time.Weekday(i).String()))
+		fmt.Fprintf(&data, `<ul class="kutx-weekday-container" id="kutx-%s"><li class="kutx-schedule-list-item"><span class="kutx-schedule-list-time">11:00 pm - 1:00 am</span><span class="kutx-schedule-list-title">Night show</span><a class="kutx-schedule-list-host">Fixture Host</a></li></ul>`, strings.ToLower(time.Weekday(i).String()))
 	}
 	now := time.Date(2026, time.December, 24, 17, 0, 0, 0, time.UTC)
 	parsed, err := parseKUTXSchedule([]byte(data.String()), now, 7)
@@ -36,6 +36,9 @@ func TestKUTXScheduleAcrossMidnight(t *testing.T) {
 	for _, program := range parsed.Programs {
 		if program.End.Sub(program.Start) != 2*time.Hour || program.End.Day() == program.Start.Day() {
 			t.Fatalf("bad overnight program time: %+v", program)
+		}
+		if program.Presenter != "Fixture Host" {
+			t.Fatalf("publisher host was not mapped: %+v", program)
 		}
 	}
 }

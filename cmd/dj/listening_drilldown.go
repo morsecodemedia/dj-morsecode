@@ -36,6 +36,16 @@ func listeningDrilldown(args []string, out io.Writer) error {
 		count, copies int
 	}
 	rows := make(map[string]tally)
+	var airings historicalAirings
+	showCounts := make(map[historicalAiring]int)
+	countShow := func(station string, at time.Time) {
+		if airings == nil {
+			airings = loadHistoricalAirings()
+		}
+		if show, ok := airings.match(station, at); ok {
+			showCounts[show]++
+		}
+	}
 	recordingCopies := make(map[string]int)
 	for _, cached := range loadLocalIndex(localIndexPath()) {
 		item := cached.Item
@@ -57,6 +67,7 @@ func listeningDrilldown(args []string, out io.Writer) error {
 		row.copies = recordingCopies[track.RecordingID]
 		row.count++
 		rows[key] = row
+		countShow(track.StationID, track.PlayedAt)
 	}
 	for _, event := range stations {
 		if event.Kind != observation.StationTuneConfirmed || !inside(event.ObservedAt) ||
@@ -69,6 +80,7 @@ func listeningDrilldown(args []string, out io.Writer) error {
 		row.name = "Confirmed tunes"
 		row.count++
 		rows[key] = row
+		countShow(event.StationID, event.ObservedAt)
 	}
 	for _, event := range media {
 		if !inside(event.ObservedAt) || filter == "station" || filter == "session" && event.SessionID != value || filter == "source" && string(event.Item.Ref.Source.Kind) != value {
@@ -93,6 +105,10 @@ func listeningDrilldown(args []string, out io.Writer) error {
 	}
 	if len(keys) > 200 {
 		fmt.Fprintf(out, "Showing 200 of %d groups.\n", len(keys))
+	}
+	for _, show := range slices.SortedFunc(maps.Keys(showCounts), compareHistoricalAirings) {
+		fmt.Fprintf(out, "%d radio observations · %q · %q · %s · publisher schedule\n",
+			showCounts[show], show.station, show.title, show.start.Format(time.RFC3339))
 	}
 	return nil
 }

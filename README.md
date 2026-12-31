@@ -240,6 +240,8 @@ In the terminal app, press `t`, then `b` to search radio directories. Press Ctrl
 
 From the CLI, run `go run ./cmd/dj find-station name "KEXP"` for Radio Browser, or add `--directory xiph`, `--directory openstations`, or `--directory all` before the field. Name and genre work across all three. Use a two-letter country code such as `US` to search Radio Browser and OpenStations by country. Combined search groups matching stream URLs and lists their directories. A directory outage leaves results from the other directories available. The Xiph index refreshes on demand after an hour and retains its last usable cache.
 
+Use `dj find-station --directory iprd language spanish` to search the International Public Radio Directory by language, or use `name`, `genre`, or `country`. IPRD searches use a separately cached directory and the same reviewed import workflow. [International Public Radio Directory](https://iprd-org.github.io/iprd/api/)
+
 DJ MorseCode uses a filtered version of the [OpenStations station list](https://github.com/niftyopen/OpenStations), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ### Assisted Station Import

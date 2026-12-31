@@ -136,6 +136,7 @@ type item struct {
 	Genres                             []string
 	ID, Name, Type, Album, AlbumArtist string
 	Artists                            []string
+	ProviderIDs                        map[string]string `json:"ProviderIds"`
 	IndexNumber, ParentIndexNumber     int
 }
 
@@ -186,8 +187,18 @@ func (c *Client) items(entries []item) []source.MediaItem {
 		if artist == "" {
 			artist = entry.AlbumArtist
 		}
+		var recordingID string
+		if kind == source.MediaTrack {
+			for key, value := range entry.ProviderIDs {
+				if strings.EqualFold(key, "MusicBrainzRecording") {
+					recordingID = strings.ToLower(value)
+					break
+				}
+			}
+		}
 		items = append(items, source.MediaItem{Kind: kind, Title: entry.Name, Artist: artist, Album: entry.Album, AlbumArtist: entry.AlbumArtist,
-			Duration: time.Duration(max(0, min(entry.RunTimeTicks, 1000000000000000))) * 100, Genre: strings.Join(entry.Genres, ", "),
+			RecordingID: recordingID,
+			Duration:    time.Duration(max(0, min(entry.RunTimeTicks, 1000000000000000))) * 100, Genre: strings.Join(entry.Genres, ", "),
 			DiscNumber: entry.ParentIndexNumber, TrackNumber: entry.IndexNumber, Ref: source.ItemRef{
 				Source: source.Source{Kind: source.KindJellyfin, URI: c.base, ID: c.sourceID()}, ID: entry.ID, Name: entry.Name,
 			}})
@@ -215,6 +226,25 @@ func (c *Client) CatalogTrackPage(ctx context.Context, offset, limit int) ([]sou
 
 func (c *Client) Search(ctx context.Context, query string) ([]source.MediaItem, error) {
 	return c.search(ctx, query, "Audio")
+}
+
+// FindRecording narrows the server request by title and requires a distinct
+// recording identifier in the returned metadata. MusicBrainzTrack can identify
+// a release track and cannot be used to verify a recording copy.
+func (c *Client) FindRecording(ctx context.Context, title, id string) ([]source.MediaItem, error) {
+	if strings.TrimSpace(title) == "" || id == "" {
+		return nil, errors.New("choose a recording title and identifier")
+	}
+	result, err := c.query(ctx, url.Values{
+		"SearchTerm": {title}, "IncludeItemTypes": {"Audio"}, "Recursive": {"true"},
+		"Fields": {"ProviderIds"}, "Limit": {"100"}, "EnableTotalRecordCount": {"false"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(c.items(result.Items), func(item source.MediaItem) bool {
+		return !c.owns(item) || item.Kind != source.MediaTrack || !strings.EqualFold(item.RecordingID, id)
+	}), nil
 }
 
 func (c *Client) Browse(ctx context.Context, query string) ([]source.MediaItem, error) {

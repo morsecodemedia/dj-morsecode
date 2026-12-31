@@ -269,7 +269,7 @@ Set variables before starting `dj`. A shell export applies to programs launched 
 | Command | Purpose |
 | --- | --- |
 | `dj`, `dj doctor` | Start the app or check dependencies and paths |
-| `dj find-station [--directory PROVIDER] FIELD QUERY` | Search Radio Browser, `xiph`, `openstations`, `all`, `homepage`, or `catalog`. Fields include `name`, `genre`, `country`, `url`, and `location` depending on provider |
+| `dj find-station [--directory PROVIDER] FIELD QUERY` | Search Radio Browser, `xiph`, `openstations`, `iprd`, `all`, `homepage`, or `catalog`. Fields include `name`, `genre`, `country`, `language`, `url`, and `location` depending on provider |
 | `dj import-station URL [HOMEPAGE]` | Review a single stream and optional homepage |
 | `dj import-m3u FILE`, `dj refresh-m3u FILE_OR_URL` | Review a station feed import or refresh |
 | `dj audit-stations [STATION_ID]`, `dj audit-stations --audio STATION_ID` | Check endpoints or run a bounded audio probe |
@@ -501,6 +501,8 @@ WebVTT and SRT links published under alternate MIME names are eligible. SRT cue 
 
 SomaFM playlist timing is available for supported direct channel endpoints. For a calibrated endpoint, the app can use the latest matching playlist timestamp as an approximate anchor. It checks the channel and recording metadata and rejects stale or ambiguous playlist entries. [SomaFM playlists](https://somafm.com/playlist/)
 
+The five 24seven.FM stations expose timestamped now-playing metadata for their documented `/live` endpoints. DJ MorseCode checks the station, active track, and timestamp before using that evidence. Synced lyrics still require recording agreement and a calibrated transport delay. [24seven.FM developer documentation](https://24seven.fm/developers.php)
+
 The **More from the Recording** edition includes companion facts for Semisonic, The Dream Academy, Peggy Lee, Fleetwood Mac, and R.E.M. Each fact keeps its source in the detail view.
 
 Publisher HTML can provide cue starts through duration values on `time` elements, and explicit starts, ends, and speaker labels through cue attributes. [HTML time element](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-time-element)
@@ -668,7 +670,7 @@ Transcript import supports local VTT, SRT, and text. Press `v` in the transcript
 
 An approved offline pack keeps the remaining unscheduled episodes if scheduling is interrupted. Resume checks estimated space again. Episode identity review keeps the original local identity for approved feed changes so existing status and bookmarks still resolve. Audiobook rehearsal compares ordered parts and reports where the book checkpoint, completion markers, and moments would map. Queue import review accepts an optional JSON object mapping original playlist rows to reviewed local replacement paths. Use `--apply` to confirm and save the resulting queue.
 
-Release upgrade rehearsal takes two locally built archives and uses a shared temporary state directory. It launches the old build and checks that the new build can read the seeded queue, progress, and preferences before exercising synthetic playback.
+Release upgrade rehearsal takes two locally built archives and uses a shared temporary state directory. It launches the old build and checks that the new build can read the seeded queue, progress, preferences, station catalog, endpoint correction, and offline transcript and chapter metadata before exercising synthetic playback.
 
 ```sh
 python3 -B tools/release/rehearse_upgrade.py previous.tar.gz current.tar.gz
@@ -743,7 +745,7 @@ The pack list counts shared episodes once in its estimated space total. You can 
 
 A listening edition export contains local transcripts, the reviewed DJ Notes edition, and passage collections with the moments they reference. Keep the bundle private. Restore previews the files and reports library and episode dependencies.
 
-Release CI rehearses an archive upgrade on Linux and Apple Silicon and retains the rehearsal report. The diagnostic redaction check uses synthetic URLs, paths, and provider errors.
+Release CI rehearses an archive upgrade on Linux and macOS, on both Arm and Intel, and retains one report per target. Pull requests also reopen the upgraded fixture with the base-branch binary. The diagnostic redaction check uses synthetic URLs, paths, and provider errors.
 
 ## Verify live-radio lyrics
 
@@ -799,7 +801,7 @@ A broadcast rundown preview uses declared durations, flags gaps and overruns, an
 
 Open **Followed show calendar**, refresh if needed, and press **P** to start today's schedule in the current terminal. It uses followed radio airings shown in the calendar, the saved-set rules in `dj-schedule.json`, and any configured Blind Blocks. Press **P** again to pause schedule transitions, **S** to skip the current slot, or **X** to stop automation. Playback already in progress can continue after pausing or stopping the schedule. Saved YouTube events remain browser handoffs, and broadcast drafts remain private plans.
 
-To add radio discovery between scheduled airings, put `schedule-blind-blocks.json` in the app configuration directory. Use RFC3339 `Start` and `End` for a dated block, or local `Weekdays`, `From`, and `Until` for a same-day recurring block. Station selection uses the optional `Genre`, `Mood`, `Collection`, `MinEnergy`, and `MaxEnergy` filters. `RepeatWindow` asks the chooser to avoid recent stations where eligible alternatives exist. Set `RotateMinutes` to zero to keep a station until the block is interrupted or ends. Set `MusicPercent` from 0 to 100 to mix in tracks from the local library index. `MusicLibraries` optionally restricts eligible library IDs. Genre and repeat limits apply to local tracks as well. Mood and energy apply to radio picks. A completed track triggers another pick within the active block. Scheduled stations or sets take precedence whenever they are due.
+To add radio discovery between scheduled airings, put `schedule-blind-blocks.json` in the app configuration directory. Use RFC3339 `Start` and `End` for a dated block, or local `Weekdays`, `From`, and `Until` for a same-day recurring block. Station selection uses the optional `Genre`, `Mood`, `Collection`, `MinEnergy`, and `MaxEnergy` filters. `RepeatWindow` asks the chooser to avoid recent stations where eligible alternatives exist. Set `RotateMinutes` to zero to keep a station until the block is interrupted or ends. Set `MusicPercent` from 0 to 100 to mix in music. With no `MusicLibraries` IDs, music comes from the local index. List configured Jellyfin or Navidrome library IDs explicitly to include their music. Play Schedule loads up to 300 catalog entries per selected remote library and applies genre and repeat limits to eligible tracks. Mood and energy apply to radio picks. A completed track triggers another pick within the active block. Scheduled stations or sets take precedence whenever they are due.
 
 ```json
 [
@@ -970,6 +972,8 @@ dj transcript-search 'show:My Show' 'interview phrase'
 
 Open or refresh the podcast feed first. The transcript cache fetches up to ten selected transcripts per invocation and stores up to 100 episodes separately from audio. Cached transcripts are available for CLI search and playback. If the enclosure changes or published cue times exceed the episode duration, DJ MorseCode can display the text without timed cues. Verify an offset yourself before entering it. Each offset applies only to the reviewed audio and transcript combination. Dynamic ad changes can still affect timing when publisher metadata stays the same.
 
+When timing changes at several points in the same episode, supply an initial offset in seconds followed by reviewed segment starts and offsets in Go duration syntax. For example, `dj transcript-edition FEED_URL EPISODE_ID 0 15m=+4.5s 35m=-2s` leaves the opening in place, adds 4.5 seconds from the original 15-minute point, and subtracts two seconds from the original 35-minute point. Choose boundaries between cues and confirm the preview against the audio. A changed transcript or enclosure requires a new review. Podlove publisher HTML can retain speaker names and visible cue times, with a readable fallback when the page publishes text alone.
+
 ```bash
 dj offline-show-limit FEED_URL 512
 dj offline-packs preview 'Morning shows'
@@ -1003,9 +1007,11 @@ Review explicit exports before sharing them outside your own devices.
 
 For a station that publishes a direct iCalendar feed, set its schedule URL to the feed URL and run `agenda-radio refresh`. The CLI uses explicit publisher occurrence identifiers to preserve moves, including across calendar days. Unambiguous same-day matching is available for publisher rows with series identity alone.
 
+WWOZ's dated schedule uses Central time and the current published week. The adapter rejects an out-of-date week when refreshing. KEXP, KUTX, and WFMU expose presenter information where their listings separate it from the show title. [WWOZ schedule](https://www.wwoz.org/schedule)
+
 Run `python3 -B tools/check_performance.py` to check playback sampling, large history projection, and library search latency and allocations.
 
-For a local release check, pass `--rollback` to `tools/release/rehearse_upgrade.py` with the installed-platform archives. The older archive needs the `state-check` command for this verification.
+For a local release check, pass `--rollback` to `tools/release/rehearse_upgrade.py` with archives for your platform. The older build reopens the catalog, calibration, and offline metadata using `state-check`, `radio-lyric-calibrate`, and `offline-audit`. Use a baseline archive that has these commands.
 
 | Command | Use |
 | --- | --- |
@@ -1015,7 +1021,7 @@ For a local release check, pass `--rollback` to `tools/release/rehearse_upgrade.
 | `dj blind-blocks` | List configured blocks. Use `preview` for today's windows, `add FILE.json` for a reviewed addition, and `remove NUMBER` for a reviewed removal. The JSON uses the same block fields as `schedule-blind-blocks.json`. |
 | `dj library-editions local QUERY` | Browse artist and album matches in local files. The `jellyfin` and `navidrome` scopes show a preview over the first 1,000 tracks of the configured default library. |
 | `dj music-handoff preview URL` | See the canonical browser destination and existing saved link. Use `save` to review a new link or a changed playlist context, `import FILE` to review a batch, or `open` to confirm opening it. Use `group NAME ORDERED_LINKS.txt` to review and save a collection in playlist order. |
-| `dj recording-connections MUSICBRAINZ_ID` | View sourced relationships and matching indexed local copies for a known recording ID. Use `--open NUMBER` for a reviewed browser handoff. |
+| `dj recording-connections MUSICBRAINZ_ID` | View sourced relationships and indexed local copies. Add `--remote` to check configured Jellyfin and Navidrome libraries for exact recording IDs. Use `--open NUMBER` for a reviewed browser handoff. |
 
 For an existing remote catalog, an interrupted refresh can resume from saved pages when the server reports the same completed scan revision. A changed revision or comparison baseline invalidates those pages. The comparison baseline advances only after a complete successful refresh with `--apply`. Servers without a completed revision start a fresh scan.
 
@@ -1048,6 +1054,8 @@ Station import can review classifier language and country suggestions when suppo
 ```bash
 dj migration-manifest export private-bundle
 dj migration-manifest preview private-bundle
+dj migration-manifest apply private-bundle
+dj migration-manifest resume private-bundle
 dj offline-migration export private-audio DOWNLOAD_ID
 dj offline-migration preview private-audio
 dj offline-migration import private-audio
@@ -1055,11 +1063,11 @@ dj history-retention-preview 365 365 180
 dj listening-drilldown 2026-12-01 2026-12-31 station:STATION_ID
 ```
 
-The migration manifest records verified fingerprints for catalog, state, calibration, listening editions and subscriptions. Preview verifies the bundle and checks the destination using the existing import reviews. Apply the component imports in the printed order. Keep migration directories private.
+The migration manifest records verified fingerprints for catalog, state, calibration, listening editions and subscriptions. Preview verifies the bundle and checks the destination using the existing import reviews. Use `apply` to review and confirm each component in order. Decline a component to pause. Use `resume` with the same bundle and destination to skip completed components and review the pending one again. An interrupted component may already have made some changes. Keep the bundle and the destination's migration receipts private.
 
 Offline migration carries selected completed episodes, their metadata and protection flags. Preview checks the audio against the manifest and reports space needed. Import checks the destination budget and available disk space, asks for confirmation, and keeps existing downloads. Progress and bookmarks travel with the state and listening editions exports.
 
-The retention preview shows journal and derived-view counts before and after the proposed limits. The drilldown groups activity by station and recording or media item. It can filter by station, source or session and reports indexed local copies when recording IDs match.
+The retention preview shows journal and derived-view counts before and after the proposed limits. The drilldown groups activity by station and recording or media item. It can filter by station, source or session and reports indexed local copies when recording IDs match. Its publisher schedule rows count matching radio observations only when an explicitly dated station schedule was checked at or after the airing ended. Refresh supported publisher schedules after upgrading to cache dated occurrences. Ambiguous, cancelled, or rescheduled occurrences can be omitted. The count includes confirmed tunes and qualified track listens.
 
 ## ASCII video preview
 

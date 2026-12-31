@@ -17,9 +17,9 @@ import (
 )
 
 const (
-	xiphFeedURL   = "https://dir.xiph.org/yp.xml"
-	xiphCacheTTL  = time.Hour
-	xiphSizeLimit = 24 << 20
+	xiphFeedURL       = "https://dir.xiph.org/yp.xml"
+	directoryCacheTTL = time.Hour
+	xiphSizeLimit     = 24 << 20
 )
 
 type xiphEntry struct {
@@ -41,20 +41,24 @@ func searchXiphDirectory(ctx context.Context, field, query string) (directoryRes
 }
 
 func findXiphStations(ctx context.Context, client *http.Client, feed, path, field, query string) (directoryResults, error) {
-	stations, updated := loadXiphCache(path)
+	return findCachedDirectoryStations(ctx, client, feed, path, field, query, "Icecast / Xiph", downloadXiphDirectory)
+}
+
+func findCachedDirectoryStations(ctx context.Context, client *http.Client, feed, path, field, query, name string, download func(context.Context, *http.Client, string) ([]directoryStation, error)) (directoryResults, error) {
+	stations, updated := loadDirectoryCache(path)
 	var notice string
 	age := time.Since(updated)
-	if len(stations) == 0 || age < 0 || age >= xiphCacheTTL {
-		fresh, err := downloadXiphDirectory(ctx, client, feed)
+	if len(stations) == 0 || age < 0 || age >= directoryCacheTTL {
+		fresh, err := download(ctx, client, feed)
 		if err != nil {
 			if ctx.Err() != nil || len(stations) == 0 {
 				return directoryResults{}, err
 			}
-			notice = "Icecast / Xiph refresh failed. Showing cached stations."
+			notice = name + " refresh failed. Showing cached stations."
 		} else {
 			stations = fresh
-			if path != "" && storeXiphCache(path, stations) != nil {
-				notice = "Could not cache the Icecast / Xiph directory."
+			if path != "" && storeDirectoryCache(path, stations) != nil {
+				notice = "Could not cache the " + name + " directory."
 			}
 		}
 	}
@@ -72,6 +76,11 @@ func filterDirectoryStations(stations []directoryStation, field, query string) [
 			value = station.Tags
 		case "country":
 			value = station.Country
+			if len(query) == 2 && station.CountryCode != "" {
+				value = station.CountryCode
+			}
+		case "language":
+			value = station.Language
 		}
 		value = strings.ToLower(value)
 		if value == query && len(exact) < directoryResultLimit {
@@ -133,7 +142,7 @@ func downloadXiphDirectory(ctx context.Context, client *http.Client, feed string
 	return stations, nil
 }
 
-func loadXiphCache(path string) ([]directoryStation, time.Time) {
+func loadDirectoryCache(path string) ([]directoryStation, time.Time) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, time.Time{}
@@ -154,12 +163,12 @@ func loadXiphCache(path string) ([]directoryStation, time.Time) {
 	return stations, info.ModTime()
 }
 
-func storeXiphCache(path string, stations []directoryStation) error {
+func storeDirectoryCache(path string, stations []directoryStation) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(dir, ".xiph-*.json")
+	file, err := os.CreateTemp(dir, ".directory-*.json")
 	if err != nil {
 		return err
 	}

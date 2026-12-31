@@ -14,6 +14,9 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 	if err != nil {
 		return Transcript{}, err
 	}
+	if result := parsePodloveHTMLTranscript(doc); len(result.Cues) > 0 {
+		return result, nil
+	}
 	result := Transcript{}
 	var start, end time.Duration
 	var hasTime bool
@@ -100,6 +103,52 @@ func parseHTMLTranscript(content string) (Transcript, error) {
 		}
 	}
 	return result, nil
+}
+
+// Podlove Publisher's transcript shortcode emits speaker groups and individual
+// spoken lines, as seen in the Forschergeist publisher's episode pages.
+func parsePodloveHTMLTranscript(doc *html.Node) Transcript {
+	var result Transcript
+	for element := range doc.Descendants() {
+		if !transcriptHTMLClass(element, "ts-group") {
+			continue
+		}
+		var speaker string
+		var at time.Duration
+		var timed bool
+		for node := range element.Descendants() {
+			switch {
+			case transcriptHTMLClass(node, "ts-speaker"):
+				speaker = strings.TrimSuffix(strings.TrimSpace(transcriptNodeText(node)), ":")
+			case transcriptHTMLClass(node, "ts-time"):
+				at, timed = parseHTMLMediaTime(transcriptNodeText(node), false)
+			case transcriptHTMLClass(node, "ts-line"):
+				line := strings.Join(strings.Fields(transcriptNodeText(node)), " ")
+				if line != "" {
+					result.Cues = append(result.Cues, Cue{Start: at, Text: line, Speaker: speaker, Untimed: !timed})
+					result.Timed = result.Timed || timed
+				}
+				at, timed = 0, false
+			}
+		}
+	}
+	return result
+}
+
+func transcriptHTMLClass(node *html.Node, name string) bool {
+	if node.Type != html.ElementNode {
+		return false
+	}
+	for _, attr := range node.Attr {
+		if attr.Key == "class" {
+			for class := range strings.FieldsSeq(attr.Val) {
+				if class == name {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 var htmlDurationPattern = regexp.MustCompile(`^PT(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+(?:\.[0-9]+)?)S)?$`)

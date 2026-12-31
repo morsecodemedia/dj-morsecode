@@ -91,7 +91,7 @@ func showTranscriptCollection(name string, args []string, in io.Reader, out io.W
 	}
 	var hits []transcriptSearchHit
 	for _, item := range items {
-		t := readOfflineEpisodeMetadata(item).Transcript
+		t, _, _ := availablePublisherTranscript(item)
 		show := false
 		for i, cue := range t.Cues {
 			if len(hits) >= 50 {

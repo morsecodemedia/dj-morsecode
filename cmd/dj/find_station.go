@@ -29,6 +29,7 @@ type directoryStation struct {
 	Homepage        string
 	Country         string
 	CountryCode     string
+	Language        string
 	Tags            string
 	Codec           string
 	Bitrate         int
@@ -77,7 +78,7 @@ func (s directoryStation) resultDetails() string {
 
 func (s directoryStation) details() string {
 	var details []string
-	for _, value := range []string{s.Country, s.Tags, s.Codec} {
+	for _, value := range []string{s.Country, s.Language, s.Tags, s.Codec} {
 		if cleaned := ui.PlainLine(value); cleaned != "" {
 			details = append(details, cleaned)
 		}
@@ -108,6 +109,7 @@ var radioDirectories = []directoryProvider{
 var stationDirectories = append(slices.Clone(radioDirectories),
 	directoryProvider{"all", "All radio directories", "", []string{"name", "genre", "country"}, searchAllDirectories},
 	directoryProvider{"homepage", "Station homepage", "", []string{"url"}, searchStationHomepage},
+	directoryProvider{"iprd", "International Public Radio Directory", "https://iprd-org.github.io/iprd/", []string{"name", "genre", "country", "language"}, searchIPRDDirectory},
 	directoryProvider{"catalog", "External catalog", "", []string{"location", "name"}, searchExternalCatalog})
 
 func (p directoryProvider) search(ctx context.Context, field, query string) (directoryResults, error) {
@@ -253,7 +255,7 @@ func searchRadioBrowser(ctx context.Context, field, query string) (directoryResu
 func findStation(directory, field, query string, input io.Reader, out io.Writer) error {
 	i := slices.IndexFunc(stationDirectories, func(p directoryProvider) bool { return p.ID == directory })
 	if i < 0 {
-		return fmt.Errorf("unknown station directory %q. Choose radio-browser, xiph, openstations, all, or homepage", directory)
+		return fmt.Errorf("unknown station directory %q. Choose radio-browser, xiph, openstations, iprd, all, homepage, or catalog", directory)
 	}
 	provider := stationDirectories[i]
 	result, err := provider.search(context.Background(), field, query)

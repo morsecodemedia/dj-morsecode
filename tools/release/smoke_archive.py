@@ -57,7 +57,8 @@ def verify_archive_inventory(archive):
         raise RuntimeError("Invalid CycloneDX dependency inventory")
 
 
-def smoke(archive, work, shared=None, require_inventory=True, check_state=False, launch_only=False):
+def smoke(archive, work, shared=None, require_inventory=True, check_state=False, launch_only=False,
+          upgrade_fixture=None):
     if require_inventory:
         verify_archive_inventory(archive)
     with tarfile.open(archive, "r:gz") as package:
@@ -98,6 +99,17 @@ def smoke(archive, work, shared=None, require_inventory=True, check_state=False,
         subprocess.run(["dj", "doctor"], env=env, check=True, timeout=20)
     if check_state:
         subprocess.run(["dj", "state-check", "--strict"], env=env, check=True, timeout=20)
+    if upgrade_fixture is not None:
+        station_id, episode_id = upgrade_fixture
+        calibration = subprocess.check_output(
+            ["dj", "radio-lyric-calibrate", "list", station_id], env=env, timeout=20
+        )
+        if b"+350 ms endpoint offset" not in calibration:
+            raise RuntimeError("Packaged app did not reopen the fixture catalog and calibration")
+        audit = json.loads(subprocess.check_output(["dj", "offline-audit", "--json"], env=env, timeout=20))
+        if not any(row["ID"] == episode_id and row["Complete"] and row["Transcript"] and row["Chapters"]
+                   and not row.get("Issues") for row in audit["Episodes"]):
+            raise RuntimeError("Packaged app did not reopen offline publisher metadata")
     journal_dir = home / "Library" / "Application Support" if sys.platform == "darwin" else state / "config"
     journal = journal_dir / "dj-morsecode" / "listening-history.jsonl"
     journal_offset = journal.stat().st_size if journal.exists() else 0

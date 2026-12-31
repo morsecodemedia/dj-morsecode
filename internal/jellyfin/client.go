@@ -299,3 +299,11 @@ func (c *Client) PlaybackURL(item source.MediaItem) (string, error) {
 		return err
 	})
 }
+
+// StreamFailureStatus reports the most recent upstream error for the current relay route.
+func (c *Client) StreamFailureStatus() int {
+	if c == nil {
+		return 0
+	}
+	return c.relay.FailureStatus()
+}

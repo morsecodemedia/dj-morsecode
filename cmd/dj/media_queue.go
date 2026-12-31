@@ -141,6 +141,7 @@ func (m *model) takeQueueHead() (source.MediaItem, bool, error) {
 }
 
 func (m *model) recordFailedQueuePlayback(item source.MediaItem, reason string) bool {
+	*m = m.notePlaybackIncident(time.Now(), incidentQueueSkip, time.Time{})
 	entry := skippedMedia{Item: item, Reason: reason}
 	if m.MediaQueuePath == "" {
 		m.SkippedMedia = append(slices.Clone(m.SkippedMedia), entry)
@@ -160,6 +161,7 @@ func (m *model) recordFailedQueuePlayback(item source.MediaItem, reason string) 
 	})
 	if err != nil {
 		m.PlaybackStatus = "Save skipped item: " + err.Error()
+		*m = m.notePlaybackIncident(time.Now(), incidentQueueStorage, time.Time{})
 	}
 	return err == nil
 }
@@ -424,6 +426,14 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 	fromQueue, pending := m.PlayingFromQueue, m.PendingEntryID == end.RootID
 	bookmark := m.SavedTrackPlayback
 	book := m.PlayingBook
+	failure := m.sourceMediaFailure(item, classifyMediaFailure(end.FileError))
+	offset := max(m.PendingMediaOffset, m.mediaPosition(item))
+	if end.Reason == "error" {
+		m = m.notePlaybackIncident(time.Now(), incidentForFailure(failure), m.PendingSince)
+		if next, retried := m.retryFiniteMedia(item, failure, time.Now()); retried {
+			return next, true
+		}
+	}
 	if end.Reason == "error" || end.Reason == "eof" && pending && !end.Played {
 		m = m.notePlaybackIncident(time.Now(), incidentFailed, m.PendingSince)
 	} else if pending && end.Reason == "eof" && end.Played {
@@ -438,10 +448,10 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 		return next, true
 	}
 	if bookmark != nil && (end.Reason == "error" || end.Reason == "eof" && pending && !end.Played) {
-		return m.offerSavedAlternates(bookmark), true
+		return m.offerSavedAlternatesAt(bookmark, offset), true
 	}
 	if fromQueue && (end.Reason == "error" || end.Reason == "eof" && pending && !end.Played) {
-		if !m.recordFailedQueuePlayback(item, "Playback failed to produce audio.") {
+		if !m.recordFailedQueuePlayback(item, "Playback failed to produce audio ("+string(failure)+").") {
 			return m, true
 		}
 	}
@@ -485,7 +495,7 @@ func (m model) reconcileMediaEnd(snapshot playbackSnapshot) (model, bool) {
 			return m, true
 		}
 		if len(m.MediaQueue) == 0 {
-			m.PlaybackStatus = "Could not play " + item.Ref.Name + "."
+			m.PlaybackStatus = "Could not play " + item.Ref.Name + " (" + string(failure) + ")."
 			if fromQueue {
 				m.PlaybackStatus += " See skipped items in the media queue."
 				m = m.finishRadioInterlude()

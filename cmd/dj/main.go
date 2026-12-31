@@ -77,6 +77,7 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
+	FiniteMediaRetried         bool
 	PlaybackOutput             playbackOutput
 	PlaybackOutputChecked      time.Time
 	PlaybackOutputCheckPending bool
@@ -1233,6 +1234,8 @@ func main() {
 				stationImportUsage()
 			}
 			err = selectiveQueueRestore(os.Args[2], os.Stdin, os.Stdout)
+		case "queue-revisions":
+			err = queueRevisionHistory(os.Args[2:], os.Stdout)
 		case "queue-snapshots":
 			err = manageNamedQueueSnapshots(os.Args[2:], os.Stdin, os.Stdout)
 		case "moment-collection-play":
@@ -1413,6 +1416,8 @@ func main() {
 				stationImportUsage()
 			}
 			err = planOrStageOfflinePack(os.Args[2], os.Args[3:], os.Stdin, os.Stdout, time.Now())
+		case "offline-show-limit":
+			err = manageOfflineShowLimit(os.Args[2:], os.Stdout)
 		case "offline-packs":
 			err = manageStagedOfflinePacks(os.Args[2:], os.Stdin, os.Stdout, time.Now())
 		case "offline-pack":
@@ -1456,6 +1461,10 @@ func main() {
 				stationImportUsage()
 			}
 			err = auditOfflineDownloads(structured, os.Stdout)
+		case "transcript-cache":
+			err = cachePublisherTranscripts(context.Background(), os.Args[2:], os.Stdout)
+		case "transcript-edition":
+			err = reviewTranscriptEdition(os.Args[2:], os.Stdin, os.Stdout)
 		case "transcript-list":
 			if len(os.Args) != 2 {
 				stationImportUsage()
@@ -1685,6 +1694,8 @@ func main() {
 				stationImportUsage()
 			}
 			err = exportListeningPack(os.Args[2], os.Args[3])
+		case "catalog-conflicts":
+			err = reviewCatalogConflicts(os.Args[2:], os.Stdin, os.Stdout)
 		case "catalog-evidence-status":
 			err = reportCatalogEvidence(os.Args[2:], os.Stdout)
 		case "catalog-evidence-rereview":
@@ -1973,6 +1984,7 @@ Radio and catalog
   dj station-maintenance-audit
   dj station-endpoint-risks
   dj station-maintenance
+  dj catalog-conflicts STATION_ID SOURCES.json
   dj catalog-evidence-status [STATION_ID...]
   dj directory-coverage FIELD QUERY
   dj catalog-export FILE
@@ -1992,6 +2004,7 @@ Programming and listening
   dj audiobook-replacement list
   dj audiobook-replacement OLD_ID NEW_ID [--apply]
   dj queue-snapshot-select SNAPSHOT
+  dj queue-revisions NAME [BEFORE AFTER]
   dj queue-snapshots [--diff] [SNAPSHOT]
   dj playback-incidents
   dj credential-sources
@@ -2020,6 +2033,7 @@ Programming and listening
   dj offline-resume JOB_ID
   dj offline-schedule FEED_URL EPISODE_ID RFC3339_TIME
   dj offline-pack-stage NAME FEED_URL EPISODE_ID...
+  dj offline-show-limit FEED_URL [MIB]
   dj offline-packs [pause|resume|run NAME | move NAME POSITION]
   dj offline-pack-pending
   dj offline-pack-resume
@@ -2108,6 +2122,8 @@ Podcasts
   dj transcript-plan-apply FILE
   dj transcript-collect NAME QUERY...
   dj transcript-compare EPISODE
+  dj transcript-cache FEED_URL [EPISODE_ID...]
+  dj transcript-edition FEED_URL EPISODE_ID [OFFSET_SECONDS]
   dj transcript-search [show:NAME] [speaker:NAME] PHRASE
   dj opml-import FILE
   dj opml-export FILE

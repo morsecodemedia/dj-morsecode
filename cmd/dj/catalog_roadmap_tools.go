@@ -59,31 +59,8 @@ func reviewBatchStationEvidence(ids []string, input io.Reader, out io.Writer) er
 			page, _ := inspectStationHomepage(before.Homepage, "")
 			evidence = append(evidence, page...)
 		}
-		if address := guideScheduleURL(before); address != "" {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			schedule, err := fetchStationSchedule(ctx, address)
-			cancel()
-			if err == nil && schedule.CachedAt.IsZero() {
-				for _, p := range schedule.Programs[:min(8, len(schedule.Programs))] {
-					if p.Cancelled {
-						continue
-					}
-					evidence = append(evidence, stationEvidence{"Publisher schedule", p.Title + " " + p.Description})
-				}
-			}
-		}
-		artists := make(map[string]int)
-		for _, listen := range sink.RadioListens() {
-			if listen.StationID == id && listen.RecordingID != "" && listen.Artist != "" &&
-				listen.PlayedAt.After(time.Now().AddDate(0, -3, 0)) {
-				artists[listen.Artist]++
-			}
-		}
-		for _, artist := range slices.Sorted(maps.Keys(artists)) {
-			if artists[artist] >= 2 {
-				fmt.Fprintf(out, "%s · recent qualified listens · %s (%d)\n", before.Name, ui.PlainLine(artist), artists[artist])
-			}
-		}
+		evidence = append(evidence, scheduledStationEvidence(before)...)
+		printStationRecordingEvidence(out, id, sink.RadioListens(), time.Now())
 		after := applyBatchEvidence(before, evidence, tags, moods, contexts, genres, scanner, out)
 		edits = append(edits, radio.StationEdit{Before: before, After: after})
 	}
@@ -143,7 +120,7 @@ func applyBatchEvidence(station radio.Station, evidence []stationEvidence, tags,
 				if verb == "verify" && position >= 0 && entries[position].VerifiedOn == today && entries[position].Text == text {
 					continue
 				}
-				fmt.Fprintf(out, "%s · %s %s %q from %s? [y/N]\n", station.Name, verb, field.name, term, item.source)
+				fmt.Fprintf(out, "%s · %s %s %q from %s · observed %s · matching catalog term? [y/N]\n", station.Name, verb, field.name, term, item.source, today)
 				if !input.Scan() {
 					return next
 				}
@@ -157,7 +134,7 @@ func applyBatchEvidence(station radio.Station, evidence []stationEvidence, tags,
 				} else if verb == "add" {
 					*field.current = append(slices.Clone(*field.current), term)
 				}
-				fact := radio.FieldEvidence{Value: term, Source: item.source, Text: text, VerifiedOn: today}
+				fact := radio.FieldEvidence{Value: term, Source: item.source, Text: text, VerifiedOn: today, ObservedOn: today, Reason: "Publisher evidence contains a matching catalog term."}
 				if position >= 0 {
 					entries = slices.Clone(entries)
 					entries[position] = fact

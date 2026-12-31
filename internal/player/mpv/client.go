@@ -35,6 +35,7 @@ type message struct {
 	Error       string          `json:"error"`
 	Event       string          `json:"event"`
 	Reason      string          `json:"reason"`
+	FileError   string          `json:"file_error"`
 	EntryID     int64           `json:"playlist_entry_id"`
 	InsertID    int64           `json:"playlist_insert_id"`
 	InsertCount int64           `json:"playlist_insert_num_entries"`
@@ -123,9 +124,10 @@ func (c *Client) ioError(command any, err error) error {
 }
 
 type PlaybackEnd struct {
-	RootID int64
-	Reason string
-	Played bool
+	RootID    int64
+	Reason    string
+	FileError string
+	Played    bool
 }
 
 func (c *Client) PlaybackEnd() PlaybackEnd {
@@ -146,7 +148,7 @@ func (c *Client) observeEvent(event message) {
 			root = parent
 		}
 		if event.Reason != "redirect" {
-			c.playbackEnd = PlaybackEnd{RootID: root, Reason: event.Reason, Played: c.activeEntry == event.EntryID && c.entryPlayed}
+			c.playbackEnd = PlaybackEnd{RootID: root, Reason: event.Reason, FileError: event.FileError, Played: c.activeEntry == event.EntryID && c.entryPlayed}
 			return
 		}
 		if event.InsertID <= 0 || root != c.loadRoot {

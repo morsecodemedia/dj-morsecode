@@ -954,6 +954,51 @@ Offline recovery previews on-disk audio and the locally known episode identity. 
 
 Audio output selection takes effect on the next launch. DJ MorseCode uses the system default if the saved device is missing at launch or disappears from mpv's available device list during playback. The preference is retained for the next launch.
 
+## Review station sources and listening recovery
+
+Assisted Station Import and classification refresh show the source, observation date, and reason for catalog suggestions. Publisher descriptions and schedules can support classification. Recent qualified recording matches appear as supporting context in refresh and batch evidence reviews.
+
+Use `dj catalog-conflicts STATION_ID SOURCES.json` to compare two or more directory or publisher candidates against an existing station. In the JSON array, provide `Source` and `ObservedOn` in YYYY-MM-DD format, plus the available `Name`, `Genre`, `Tags`, `Moods`, `Contexts`, or `StreamURL` values. Choose a source for each changed field or press Enter to keep your current value. The command previews all changes, asks for final confirmation, and checks that the catalog still matches the reviewed version. When you change the primary stream, the previous stream becomes a backup.
+
+```bash
+dj transcript-cache FEED_URL
+dj transcript-cache FEED_URL EPISODE_ID
+dj transcript-edition FEED_URL EPISODE_ID
+dj transcript-edition FEED_URL EPISODE_ID -12
+dj transcript-search 'show:My Show' 'interview phrase'
+```
+
+Open or refresh the podcast feed first. The transcript cache fetches up to ten selected transcripts per invocation and stores up to 100 episodes separately from audio. Cached transcripts are available for CLI search and playback. If the enclosure changes or published cue times exceed the episode duration, DJ MorseCode can display the text without timed cues. Verify an offset yourself before entering it. Each offset applies only to the reviewed audio and transcript combination. Dynamic ad changes can still affect timing when publisher metadata stays the same.
+
+```bash
+dj offline-show-limit FEED_URL 512
+dj offline-packs preview 'Morning shows'
+dj offline-packs run-next
+dj queue-revisions 'Friday mix'
+dj queue-revisions 'Friday mix' SNAPSHOT.json current
+dj queue-snapshot-select SNAPSHOT.json
+```
+
+Offline show limits are in MiB. Set zero to use the global limit alone. Pack previews count partial files, protected episodes, and scheduled reservations. Use `offline-packs move` to set pack priority. `run-next` schedules the first active pack in that order. The downloader rechecks the show limit before installing audio.
+
+The library watcher uses unique matches by filename, size, and modification time to suggest moves. Open **Batch file relink** to see affected queues, Saved Tracks, resume positions, or moments before approving replacements. Named queue revision comparison reads the versions on disk. In selective restore, enter change numbers or `group:NAME` as shown in the preview. The reviewed queue must still match when you save.
+
+Eligible remote finite media gets one retry after a recognized transient failure or startup timeout. A saved alternate you choose can carry a checkpoint when the recording ID or ISRC matches and the advertised durations differ by at most two seconds.
+
+## Sharing reports and exports
+
+Set `DJ_MORSECODE_PLAYBACK_INCIDENTS=1` to keep a bounded local capture for `dj playback-incidents`. The export uses relative time and fixed event and source categories, including queue skips, storage failures, and provider check activity. The private capture on disk includes absolute event times.
+
+| Output | What it contains |
+| --- | --- |
+| Copyable diagnostics, playback incident export, radio lyric trace | Playback state and timing, event categories, and counts. |
+| Catalog provenance and maintenance output | Station identifiers, source descriptions, and endpoint hosts or paths depending on the command. Provenance strips user info, URL queries, and fragments. |
+| Listening and history CSV, backup and migration bundles | Listening timestamps, preferences, and potentially private paths or source URLs. |
+| Playlist exports, transcript editions, broadcast recordings and clip exports | File references, publisher text, or recorded audio. |
+| Agenda iCalendar | Scheduled show titles and times, with supported public links. |
+
+Review explicit exports before sharing them outside your own devices.
+
 ## ASCII video preview
 
 Run `dj ascii-video --demo` to see an original nighttime radio station scene with layered terrain, moving fog, and rain. The demo renders up to 240 columns at a target of 18 frames per second. Local video can render up to 360 columns, depending on the source aspect ratio and terminal size. It ranks glyphs by measured ink coverage, uses the source color in each cell, and preserves prominent edges with directional glyphs. The measured-density approach was inspired by [ASCII-generator](https://github.com/vietnh1009/ASCII-generator). Run `dj ascii-video FILE` with FFmpeg installed to render a local video. Playback is silent and fits the terminal as it resizes. On terminals with 256-color or true-color support, playback starts in colored ASCII glyph mode. Press **b** to switch to and from Unicode blocks, which can show two colors across four quadrants in each cell. Press **c** for monochrome ASCII and back. Other terminals use monochrome ASCII. Local files retain their source aspect ratio, including portrait clips. Press **Space** or **p** to pause or resume, and **q** or **Esc** to quit.

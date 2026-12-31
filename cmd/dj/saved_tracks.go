@@ -143,6 +143,10 @@ func (m model) renderSavedTracks() string {
 }
 
 func (m model) offerSavedAlternates(track *observation.SavedTrack) model {
+	return m.offerSavedAlternatesAt(track, 0)
+}
+
+func (m model) offerSavedAlternatesAt(track *observation.SavedTrack, offset time.Duration) model {
 	if track == nil {
 		return m
 	}
@@ -151,5 +155,6 @@ func (m model) offerSavedAlternates(track *observation.SavedTrack) model {
 		m.LibraryPicker.Index = 1
 	}
 	m.LibraryPicker.Status = "Primary copy unavailable. Choose an alternate."
+	m.LibraryPicker.AlternateCheckpoint = offset
 	return m
 }

@@ -79,6 +79,19 @@ func installEpisodeDownload(temp, path string, size int64, item source.MediaItem
 		if strings.HasSuffix(temp, ".audio.partial") {
 			usage -= size
 		}
+		showLimit, err := offlineShowLimit(item.Ref.Source.URI)
+		if err != nil {
+			return err
+		}
+		if showLimit > 0 {
+			space, err := inspectShowSpace(dir, item.Ref.Source.URI, path, false)
+			if err != nil {
+				return err
+			}
+			if space.Used+size > showLimit {
+				return fmt.Errorf("offline storage limit for this show reached")
+			}
+		}
 		if usage+size > podcastBudget() {
 			return fmt.Errorf("offline storage budget reached; review downloads to free space")
 		}

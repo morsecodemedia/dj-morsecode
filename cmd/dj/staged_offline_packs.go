@@ -65,6 +65,9 @@ func manageStagedOfflinePacks(args []string, in io.Reader, out io.Writer, now ti
 		_, err = fmt.Fprintf(out, "%d estimated unique pending bytes\n", bytes)
 		return err
 	}
+	if len(args) == 1 && args[0] == "run-next" {
+		return runFirstOfflinePack(in, out, now)
+	}
 	if len(args) < 2 || len(args) > 3 {
 		return fmt.Errorf("use dj offline-packs [pause|resume|run NAME | move NAME POSITION]")
 	}
@@ -78,6 +81,8 @@ func manageStagedOfflinePacks(args []string, in io.Reader, out io.Writer, now ti
 			return fmt.Errorf("pack is unavailable")
 		}
 		switch args[0] {
+		case "preview":
+			return previewOfflinePackSpace(packs[i].Pack, out)
 		case "pause", "resume":
 			if len(args) != 2 {
 				return fmt.Errorf("provide a pack name")

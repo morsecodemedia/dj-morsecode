@@ -19,9 +19,10 @@ import (
 const offlineMetadataLimit = 3 << 20
 
 type offlineEpisodeMetadata struct {
-	Transcript        podcast.Transcript
-	TranscriptVersion int
-	Chapters          []podcast.Chapter
+	Transcript          podcast.Transcript
+	TranscriptVersion   int
+	TranscriptEnclosure [32]byte `json:",omitzero"`
+	Chapters            []podcast.Chapter
 }
 
 func readOfflineEpisodeMetadata(item source.MediaItem) offlineEpisodeMetadata {
@@ -61,7 +62,7 @@ func saveOfflineEpisodeMetadata(ctx context.Context, item source.MediaItem) {
 	defer cancel()
 	if item.TranscriptURL != "" && len(prior.Transcript.Cues) == 0 {
 		if transcript, version, err := podcast.ReadTranscriptVersion(ctx, item, 0); err == nil {
-			prior.Transcript, prior.TranscriptVersion = transcript, version
+			prior.Transcript, prior.TranscriptVersion, prior.TranscriptEnclosure = transcript, version, enclosureIdentity(item)
 		}
 	}
 	if item.ChaptersURL != "" && len(prior.Chapters) == 0 {
@@ -78,7 +79,7 @@ func saveOfflineEpisodeMetadata(ctx context.Context, item source.MediaItem) {
 		}
 		existing := readOfflineEpisodeMetadata(item)
 		if len(existing.Transcript.Cues) > 0 {
-			prior.Transcript, prior.TranscriptVersion = existing.Transcript, existing.TranscriptVersion
+			prior.Transcript, prior.TranscriptVersion, prior.TranscriptEnclosure = existing.Transcript, existing.TranscriptVersion, existing.TranscriptEnclosure
 		}
 		if len(existing.Chapters) > 0 {
 			prior.Chapters = existing.Chapters
@@ -96,7 +97,7 @@ func storeRefreshedTranscript(item source.MediaItem, path string, prior offlineE
 		if existing.TranscriptVersion != prior.TranscriptVersion || !reflect.DeepEqual(existing.Transcript, prior.Transcript) {
 			return errors.New("transcript changed during refresh; retry")
 		}
-		existing.Transcript, existing.TranscriptVersion = transcript, version
+		existing.Transcript, existing.TranscriptVersion, existing.TranscriptEnclosure = transcript, version, enclosureIdentity(item)
 		return writeOfflineEpisodeMetadata(path, existing)
 	})
 }

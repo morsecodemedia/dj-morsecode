@@ -1,13 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -15,27 +15,36 @@ import (
 )
 
 const (
-	asciiFrameWidth  = 160
-	asciiFrameHeight = 96
-	asciiFrameRate   = 12
+	asciiFrameWidth  = 480
+	asciiFrameHeight = 288
+	asciiFrameRate   = 18
+	asciiFrameBytes  = asciiFrameWidth * asciiFrameHeight * 3
+	asciiDecodeLimit = 720
 )
 
 type asciiFrame []byte
 
 type asciiVideoFrameMsg struct {
-	pixels asciiFrame
-	err    error
+	pixels        asciiFrame
+	width, height int
+	err           error
 }
 
-type asciiVideoTick struct{}
+type asciiVideoTick struct{ playlist *asciiPlaylist }
 
 type asciiVideoModel struct {
-	width, height int
-	paused, ended bool
-	frame         asciiFrame
-	failure       error
-	frames        <-chan asciiVideoFrameMsg
-	demoFrame     int
+	playlist                *asciiPlaylist
+	embedded                bool
+	width, height           int
+	paused, ended, received bool
+	frame                   asciiFrame
+	frameWidth, frameHeight int
+	blocks                  bool
+	failure                 error
+	frames                  <-chan asciiVideoFrameMsg
+	demoFrame               int
+	colorMode               asciiColorMode
+	colorSupport            asciiColorMode
 }
 
 func playASCIIVideo(ctx context.Context, args []string) error {
@@ -46,36 +55,35 @@ func playASCIIVideo(ctx context.Context, args []string) error {
 		}
 		return openInBrowser("https://www.youtube.com/watch?v=" + id)
 	}
+	loop := len(args) == 2 && args[0] == "--loop"
+	if loop {
+		args = args[1:]
+	}
 	if len(args) != 1 {
-		return fmt.Errorf("use dj ascii-video --demo, dj ascii-video FILE, or dj ascii-video --open YOUTUBE_URL")
+		return fmt.Errorf("use dj ascii-video --demo, dj ascii-video [--loop] FILE_OR_FOLDER, or dj ascii-video --open YOUTUBE_URL")
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	m := asciiVideoModel{width: 80, height: 24}
+	support := asciiTerminalColor(os.Getenv("TERM"), os.Getenv("COLORTERM"))
+	m := asciiVideoModel{width: 80, height: 24, colorSupport: support, colorMode: support}
 	if args[0] == "--demo" {
 		m.frame = asciiDemoFrame(0)
 	} else {
 		if agendaYouTubeID(args[0]) != "" {
 			return fmt.Errorf("YouTube frame access is pending platform validation. Use dj ascii-video --open YOUTUBE_URL for browser playback")
 		}
-		if strings.Contains(args[0], "://") {
-			return fmt.Errorf("ASCII playback requires a local video file")
-		}
-		path, err := filepath.Abs(args[0])
+		paths, err := localAnimationPaths(args[0])
 		if err != nil {
 			return err
 		}
-		info, err := os.Stat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			return fmt.Errorf("choose a readable regular video file")
+		m.playlist = &asciiPlaylist{ctx: ctx, paths: paths, loop: loop}
+		m = m.selectAnimation(0)
+		defer m.playlist.stop()
+		if m.failure != nil {
+			return m.failure
 		}
-		frames, done, err := startASCIIVideoDecoder(ctx, path)
-		if err != nil {
-			return err
-		}
-		defer func() { cancel(); <-done }()
-		m.frames = frames
 	}
+
 	final, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithAltScreen()).Run()
 	if err != nil {
 		return err
@@ -93,12 +101,12 @@ func startASCIIVideoDecoder(ctx context.Context, path string) (<-chan asciiVideo
 	}
 	// Use the display aspect ratio (including source pixel aspect) so
 	// widescreen and anamorphic video retain their proportions.
-	filter := fmt.Sprintf("fps=%d,scale='max(1,min(%d,%d*dar))':'max(1,min(%d,%d/dar))':eval=init,setsar=1,format=gray,pad=%d:%d:(ow-iw)/2:(oh-ih)/2",
-		asciiFrameRate, asciiFrameWidth, asciiFrameHeight, asciiFrameHeight, asciiFrameWidth, asciiFrameWidth, asciiFrameHeight)
+	filter := fmt.Sprintf("fps=%d,scale='max(2,min(%d,%d*dar))':'max(2,min(%d,%d/dar))':eval=init,setsar=1,format=rgb24",
+		asciiFrameRate, asciiDecodeLimit, asciiDecodeLimit, asciiDecodeLimit, asciiDecodeLimit)
 	cmd := exec.CommandContext(ctx, ffmpeg, "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file,pipe",
 		"-format_whitelist", "mov,matroska,webm,avi,ogg,mpeg,mpegts,gif",
 		"-i", path, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf", filter,
-		"-c:v", "rawvideo", "-threads:v", "1", "-f", "rawvideo", "pipe:1")
+		"-c:v", "ppm", "-threads:v", "1", "-f", "image2pipe", "pipe:1")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, nil, err
@@ -120,15 +128,17 @@ func startASCIIVideoDecoder(ctx context.Context, path string) (<-chan asciiVideo
 				return false
 			}
 		}
+		reader := bufio.NewReaderSize(stdout, 1024)
 		for {
-			pixels := make(asciiFrame, asciiFrameWidth*asciiFrameHeight)
-			if _, err := io.ReadFull(stdout, pixels); err != nil {
+			frame, err := readASCIIImage(reader)
+			if err != nil {
+				_ = stdout.Close()
 				if waitErr := cmd.Wait(); ctx.Err() == nil && (waitErr != nil || !errors.Is(err, io.EOF)) {
 					send(asciiVideoFrameMsg{err: fmt.Errorf("could not decode this local video")})
 				}
 				return
 			}
-			if !send(asciiVideoFrameMsg{pixels: pixels}) {
+			if !send(frame) {
 				_ = stdout.Close()
 				_ = cmd.Wait()
 				return
@@ -138,11 +148,40 @@ func startASCIIVideoDecoder(ctx context.Context, path string) (<-chan asciiVideo
 	return frames, done, nil
 }
 
-func tickASCIIVideo() tea.Cmd {
-	return tea.Tick(time.Second/asciiFrameRate, func(time.Time) tea.Msg { return asciiVideoTick{} })
+func readASCIIImage(reader *bufio.Reader) (asciiVideoFrameMsg, error) {
+	magic, err := reader.ReadSlice('\n')
+	if err != nil {
+		if len(magic) != 0 && errors.Is(err, io.EOF) {
+			err = io.ErrUnexpectedEOF
+		}
+		return asciiVideoFrameMsg{}, err
+	}
+	if string(magic) != "P6\n" {
+		return asciiVideoFrameMsg{}, fmt.Errorf("invalid video frame header")
+	}
+	dimensions, err := reader.ReadSlice('\n')
+	if err != nil {
+		return asciiVideoFrameMsg{}, io.ErrUnexpectedEOF
+	}
+	var width, height int
+	if _, err := fmt.Sscan(string(dimensions), &width, &height); err != nil ||
+		width < 2 || height < 2 || width > asciiDecodeLimit || height > asciiDecodeLimit {
+		return asciiVideoFrameMsg{}, fmt.Errorf("invalid video frame dimensions")
+	}
+	depth, err := reader.ReadSlice('\n')
+	if err != nil || string(depth) != "255\n" {
+		return asciiVideoFrameMsg{}, fmt.Errorf("invalid video frame depth")
+	}
+	pixels := make(asciiFrame, width*height*3)
+	if _, err := io.ReadFull(reader, pixels); err != nil {
+		return asciiVideoFrameMsg{}, io.ErrUnexpectedEOF
+	}
+	return asciiVideoFrameMsg{pixels: pixels, width: width, height: height}, nil
 }
 
-func (m asciiVideoModel) Init() tea.Cmd { return tickASCIIVideo() }
+func (m asciiVideoModel) Init() tea.Cmd {
+	return tea.Tick(time.Second/asciiFrameRate, func(time.Time) tea.Msg { return asciiVideoTick{playlist: m.playlist} })
+}
 
 func (m asciiVideoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -154,28 +193,51 @@ func (m asciiVideoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case " ", "p":
 			m.paused = !m.paused
+		case "n", "right":
+			m = m.stepAnimation(1)
+		case "left":
+			m = m.stepAnimation(-1)
+		case "l":
+			if m.playlist != nil {
+				m.playlist.loop = !m.playlist.loop
+				if m.ended && m.playlist.loop {
+					m = m.stepAnimation(0)
+				}
+			}
+		case "b":
+			if m.colorSupport != asciiMono {
+				m.blocks = !m.blocks
+				m.colorMode = m.colorSupport
+			}
+		case "c":
+			if m.colorMode == asciiMono {
+				m.colorMode = m.colorSupport
+			} else {
+				m.colorMode = asciiMono
+			}
 		}
 	case asciiVideoTick:
+		if msg.playlist != m.playlist {
+			return m, nil
+		}
 		if !m.paused && !m.ended {
 			if m.frames == nil {
-				m.demoFrame = (m.demoFrame + 1) % 240
+				m.demoFrame = (m.demoFrame + 1) % asciiDemoLoop
 				m.frame = asciiDemoFrame(m.demoFrame)
 			} else {
 				select {
 				case frame, ok := <-m.frames:
 					if !ok || frame.err != nil {
-						m.ended, m.failure = true, frame.err
-						if !ok && m.frame == nil {
-							m.failure = fmt.Errorf("no video frames decoded")
-						}
+						m = m.finishAnimation(frame.err)
 					} else {
-						m.frame = frame.pixels
+						m.frame, m.frameWidth, m.frameHeight = frame.pixels, frame.width, frame.height
+						m.received = true
 					}
 				default:
 				}
 			}
 		}
-		return m, tickASCIIVideo()
+		return m, m.Init()
 	}
 	return m, nil
 }
@@ -192,60 +254,45 @@ func (m asciiVideoModel) View() string {
 	case m.frame == nil:
 		status = "Loading video · q quit"
 	}
+	if m.colorSupport != asciiMono && m.failure == nil && !m.ended {
+		switch {
+		case m.colorMode == asciiMono:
+			status += " · c color"
+		case m.blocks:
+			status += " · b glyphs · c mono"
+		default:
+			status += " · b blocks · c mono"
+		}
+	}
+	if p := m.playlist; p != nil {
+		if m.embedded {
+			status = strings.ReplaceAll(status, "q quit", "Esc back")
+		}
+		if len(p.paths) > 1 {
+			status += fmt.Sprintf(" · %d/%d · n next", p.index+1, len(p.paths))
+		}
+		if p.loop {
+			status += " · l loop on"
+		} else {
+			status += " · l loop off"
+		}
+		if m.embedded {
+			if p.onSongChange {
+				status += " · s song sync on"
+			} else {
+				status += " · s song sync off"
+			}
+		}
+	}
 	if m.width < len([]rune(status)) {
 		status = string([]rune(status)[:max(0, m.width)])
 	}
 	if m.frame == nil || m.height < 2 {
 		return status
 	}
-	return renderASCIIFrame(m.frame, m.width, m.height-1) + "\n" + status
-}
-
-func renderASCIIFrame(frame asciiFrame, columns, rows int) string {
-	if len(frame) != asciiFrameWidth*asciiFrameHeight || columns < 1 || rows < 1 {
-		return ""
+	width, height := m.frameWidth, m.frameHeight
+	if width == 0 {
+		width, height = asciiFrameWidth, asciiFrameHeight
 	}
-	// Terminal cells are approximately twice as tall as they are wide.
-	columns = min(columns, asciiFrameWidth)
-	rows = min(rows, asciiFrameHeight/2)
-	width := min(columns, max(1, rows*asciiFrameWidth*2/asciiFrameHeight))
-	height := min(rows, max(1, width*asciiFrameHeight/(asciiFrameWidth*2)))
-	const shades = " .:-=+*#%@"
-	var out strings.Builder
-	for y := range height {
-		for x := range width {
-			x0, x1 := x*asciiFrameWidth/width, (x+1)*asciiFrameWidth/width
-			y0, y1 := y*asciiFrameHeight/height, (y+1)*asciiFrameHeight/height
-			sum := 0
-			for row := y0; row < y1; row++ {
-				for col := x0; col < x1; col++ {
-					sum += int(frame[row*asciiFrameWidth+col])
-				}
-			}
-			out.WriteByte(shades[sum*(len(shades)-1)/(255*(x1-x0)*(y1-y0))])
-		}
-		if y+1 < height {
-			out.WriteByte('\n')
-		}
-	}
-	return out.String()
-}
-
-func asciiDemoFrame(step int) asciiFrame {
-	frame := make(asciiFrame, asciiFrameWidth*asciiFrameHeight)
-	cx := 20 + min(step, 240-step)
-	for y := range asciiFrameHeight {
-		for x := range asciiFrameWidth {
-			dx, dy := x-cx, y-asciiFrameHeight/2
-			r := dx*dx + dy*dy
-			shade := 20 + x/5 + y/4
-			if r < 275 {
-				shade = 255 - r/2
-			} else if (x+step)%24 < 2 || y%16 < 2 {
-				shade += 42
-			}
-			frame[y*asciiFrameWidth+x] = byte(shade)
-		}
-	}
-	return frame
+	return renderTerminalFrame(m.frame, width, height, m.width, m.height-1, m.colorMode, m.blocks) + "\n" + status
 }

@@ -29,6 +29,10 @@ func (m model) startTrack(
 		m.PersonalNoteEditor = personalDJNoteEditor{}
 	}
 	track := resolved.Track
+	if m.ASCIIVisualizer != nil && (!isRadio || resolved.Observed) {
+		visual := m.ASCIIVisualizer.followSong(m.animationSongKey(isRadio, resolved.TrackID, track.Artist, track.Title))
+		m.ASCIIVisualizer = &visual
+	}
 
 	m.Song = music.Song{
 		Title:    track.Title,

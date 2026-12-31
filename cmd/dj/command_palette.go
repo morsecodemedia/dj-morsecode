@@ -35,6 +35,7 @@ func (m model) paletteCommands() []paletteCommand {
 		{Label: "Keyboard help", Shortcut: "?"},
 		{Label: "Customize Home", Shortcut: "H"},
 		{Label: "Audio leveling"},
+		{Label: "ASCII visualizer"},
 		{Label: "Radio show guide"},
 		{Label: "Followed radio shows"},
 		{Label: "Followed show calendar"},
@@ -159,6 +160,9 @@ func (m model) updatePalette(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if command.Label == "Radio show guide" {
 			return m.openRadioShowGuide()
+		}
+		if command.Label == "ASCII visualizer" {
+			return m.openASCIIVisualizer()
 		}
 		if command.Label == "Audio leveling" {
 			m.AudioLevelOpen = true

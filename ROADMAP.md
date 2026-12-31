@@ -19,8 +19,7 @@ Start with live-radio lyric verification and timing, then use the findings to gu
 ## Schedules, DJ Sets, and session programming
 
 - [ ] **Proposed · Add more publisher schedule adapters.** Prioritize stations with reliable first-party listings and unmet guide coverage. Record schedule freshness and test cancellations, time zone changes, and daylight-saving boundaries.
-- [ ] **Proposed · Add show-level discovery.** Browse upcoming programs across stations by topic, presenter, language, or time. Indicate which matches come from incomplete or stale listings.
-- [ ] **Proposed · Match actual set playback against its plan.** Compare a rehearsal with the resulting recap and explain deviations caused by endpoint failures, unavailable queues, schedule changes, or deliberate listener actions.
+- [ ] **Proposed · Expand show discovery metadata.** Build on CLI agenda search by collecting structured topic, presenter, and language fields where publisher schedules supply them.
 
 ## Host and broadcast your own show
 
@@ -29,10 +28,7 @@ Build a separate broadcast workflow that reuses DJ Sets, queues, and scheduling 
 - [ ] **Proposed · Set up a broadcast destination.** Extend prerecorded Icecast sending with a connection and format preflight and secure credential-store integration. Verify interoperability with a real self-hosted mount.
 - [ ] **Proposed · Review broadcast sources.** Apply the rundown preview’s local-media approval checks at playback and enforce them for live and automated output. Exclude listening streams and subscription sources from broadcast inputs.
 - [ ] **Proposed · Host a live show.** Extend private cueing and voice-triggered music ducking with crossfades, a full rundown display, and configurable duck timing and thresholds. Verify physical microphone capture on supported platforms and streaming against a real Icecast mount.
-- [ ] **Proposed · Compare rehearsal timing with the rundown.** Use the interactive rehearsal’s actual cue times and program audio to flag late handoffs and unexpected silence within individual segments.
-- [ ] **Proposed · Configure recovery by rundown slot.** Build on the live source’s bounded reconnect and default muted resume. Let producers choose whether to skip a lost segment, use a specific fallback, or end the show. Extend recovery policy to unattended senders.
 - [ ] **Proposed · Publish show and now-playing information.** Send verified on-air metadata to the broadcast server and generate optional show listings with listening links, upcoming times, and schedule changes. Keep producer notes and connection details private.
-- [ ] **Proposed · Review and export selected parts of an airing.** Use the private program recording and as-aired event log to flag underruns and overruns. Let the host preview and explicitly export approved segments for replay or podcast publication.
 
 ## Unified show calendar
 
@@ -42,11 +38,9 @@ Extend the existing followed-show calendar so listeners can see external program
 - [ ] **Proposed · Bring in radio station schedules.** Build on the cached and imported listings in the agenda. Filter followed shows, refresh selected publishers, open program details, and tune from an entry.
 - [ ] **Depends on approved metadata access · Refresh YouTube event times automatically.** Verify an official metadata route before adding channel subscriptions or automatic status updates. Track rescheduled, canceled, live, and ended events where the source provides that information. Keep manually entered events usable on their own.
 - [ ] **Proposed · Manage your broadcast schedule from the calendar.** Add in-calendar editing for rundown drafts and armed broadcasts, and open rehearsal and live controls from the event.
-- [ ] **Proposed · Handle schedule changes across sources.** Keep stable event identities across refreshes, account for time zones and daylight-saving changes, and surface moves and cancellations. Allow personal overrides without changing the original publisher listing.
-- [ ] **Proposed · Set reminders and review conflicts.** Choose reminder lead times per series or event, respect quiet hours, and show conflicts between listening plans and hosting commitments. Notify the listener when a followed event they saved moves or is canceled.
+- [ ] **Proposed · Track publisher moves across calendar days.** Extend stable airing identities to cross-day moves when a publisher provides suitable occurrence IDs. Keep ambiguous entries separate.
 - [ ] **Proposed · Play Schedule.** Bring the reviewed lineup into the unified agenda and offer explicit YouTube Live handoffs at the scheduled time.
 - [ ] **Proposed · DJ MorseCode Blind Blocks.** Add agenda editing, previews, and source selections for one-off and recurring Blind Blocks. Extend the local-library and station mix to eligible remote libraries.
-- [ ] **Proposed · Export selected shows to other calendars.** Add individual series selection and verified public tune links to the source- and date-filtered iCalendar export. Preserve event identities when publisher listings move.
 
 ## DJ Notes, credits, and music discovery
 
@@ -60,7 +54,6 @@ Extend the existing followed-show calendar so listeners can see external program
 - [ ] **Proposed · Detect local library moves during normal indexing.** Report moved roots and files with evidence, consolidate related repairs for bookmarks and queues, and require review before changing references.
 - [ ] **Proposed · Add named queue revision history.** Compare revisions and restore selected entries or groups with a baseline check. Include edits made in another terminal.
 - [ ] **Proposed · Recover deliberately from finite-media failures.** Distinguish temporary network failures, missing media, and authorization issues. Expose a bounded retry policy and allow an approved alternate to inherit the checkpoint only when its recording and duration are compatible.
-- [ ] **Proposed · Add explicit output-device selection.** List available mpv outputs, save a preference, and recover to a working default when the preferred device disappears.
 - [ ] **Needs account verification · Validate remote-library integrations.** Exercise real Jellyfin and Navidrome accounts for setup, multiple libraries, search, playback and seek, credential changes, and recovery. Document differences seen on the server versions tested.
 
 ## Spotify and YouTube Music backlog
@@ -82,7 +75,6 @@ Extend the existing followed-show calendar so listeners can see external program
 - [ ] **Proposed · Verify which audio edition a transcript describes.** Flag timing risks from dynamically inserted ads, replaced enclosures, and alternate editions. Offer separately saved alignment when the listener can verify the match.
 - [ ] **Proposed · Search publisher transcripts before downloading audio.** Let listeners explicitly fetch and index selected show transcripts for text search. Show access and cache status and keep fetches bounded.
 - [ ] **Proposed · Make offline download policies work across shows.** Add pack priorities, per-show storage limits, and plan previews that account for existing downloads, partials, protected episodes, and concurrent jobs.
-- [ ] **Proposed · Recover interrupted offline transactions.** Identify interrupted installs and orphaned media, then offer a reviewable path to recover, relink, or remove affected files without losing protected downloads or moments.
 - [ ] **Proposed · Expand audiobook library formats.** Recognize ordered multi-file books beyond M4B through explicit grouping or dependable tags. Preserve chapter and part mapping for progress and bookmarks.
 - [ ] **Proposed · Add book-level navigation.** Seek by chapter or whole-book position across parts with known durations, and carry the chapter and book context into saved moments and resume.
 - [ ] **Proposed · Support bookmarked ranges that span parts.** Play a reviewed passage across audiobook files and retain a valid checkpoint within the passage after restart.

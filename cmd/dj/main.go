@@ -77,34 +77,37 @@ func (s lyricsState) String() string {
 }
 
 type model struct {
-	ASCIIVisualizer      *asciiVideoModel
-	PlaySchedule         playScheduleState
-	QueueOwnerID         string
-	QueueHandoffPending  bool
-	CompactSchedule      compactSchedule
-	ExtraRemoteLibraries remoteLibraries
-	StationRandom        func(int) int
-	RadioMetadataOrder   radioMetadataOrder
-	CatalogMaintenance   catalogMaintenanceView
-	CatalogConflicts     map[string][]string
-	ListeningReport      listeningReportView
-	RecordingConnections recordingConnectionView
-	AudiobookShelf       audiobookShelf
-	SpokenItemPreference spokenPreference
-	SpokenOutroSkipped   bool
-	ExcerptRoot          int64
-	ExcerptEnd           time.Duration
-	TranscriptLibrary    transcriptLibrary
-	BatchRelink          batchRelinkView
-	LibraryChangeScan    libraryChangeScan
-	ProgrammingControls  programmingControls
-	RotationPreview      bool
-	MixedStage           mixedSetStage
-	DJSchedule           djScheduleView
-	ShowCalendar         showCalendar
-	CustomShortcuts      map[string]controls.Action
-	LastPlaybackTick     time.Time
-	LastStationRetry     time.Time
+	PlaybackOutput             playbackOutput
+	PlaybackOutputChecked      time.Time
+	PlaybackOutputCheckPending bool
+	ASCIIVisualizer            *asciiVideoModel
+	PlaySchedule               playScheduleState
+	QueueOwnerID               string
+	QueueHandoffPending        bool
+	CompactSchedule            compactSchedule
+	ExtraRemoteLibraries       remoteLibraries
+	StationRandom              func(int) int
+	RadioMetadataOrder         radioMetadataOrder
+	CatalogMaintenance         catalogMaintenanceView
+	CatalogConflicts           map[string][]string
+	ListeningReport            listeningReportView
+	RecordingConnections       recordingConnectionView
+	AudiobookShelf             audiobookShelf
+	SpokenItemPreference       spokenPreference
+	SpokenOutroSkipped         bool
+	ExcerptRoot                int64
+	ExcerptEnd                 time.Duration
+	TranscriptLibrary          transcriptLibrary
+	BatchRelink                batchRelinkView
+	LibraryChangeScan          libraryChangeScan
+	ProgrammingControls        programmingControls
+	RotationPreview            bool
+	MixedStage                 mixedSetStage
+	DJSchedule                 djScheduleView
+	ShowCalendar               showCalendar
+	CustomShortcuts            map[string]controls.Action
+	LastPlaybackTick           time.Time
+	LastStationRetry           time.Time
 
 	QueueUndo                    queueRemovalUndo
 	TrackUndo                    savedTrackUndo
@@ -736,7 +739,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m = m.tickDJSchedule(time.Time(msg))
 		}
 		m, libraryUpdate := m.watchLocalLibrary(time.Time(msg))
-		return m, tea.Batch(m.samplePlayback(), reminder, libraryUpdate)
+		m, outputUpdate := m.watchPlaybackOutput(time.Time(msg))
+		return m, tea.Batch(m.samplePlayback(), reminder, libraryUpdate, outputUpdate)
+	case playbackOutputResult:
+		m.PlaybackOutputCheckPending = false
+		if msg.message != "" {
+			m.PlaybackOutput = playbackOutput{}
+			m.PlaybackStatus = msg.message
+		}
+		return m, nil
 	case playbackSampleMsg:
 		return m.updatePlaybackSample(msg)
 
@@ -1345,6 +1356,11 @@ func main() {
 			}
 			err = simulateSavedSet(os.Args[2], os.Args[3], os.Stdout, at)
 
+		case "set-comparison":
+			if len(os.Args) != 3 {
+				stationImportUsage()
+			}
+			err = compareDJSetRecap(os.Args[2], os.Stdout)
 		case "set-rehearsal":
 			if len(os.Args) != 3 {
 				stationImportUsage()
@@ -1432,6 +1448,8 @@ func main() {
 				stationImportUsage()
 			}
 			err = verifyOfflineDownloads(os.Stdout)
+		case "offline-recover":
+			err = recoverOfflineDownload(os.Args[2:], os.Stdin, os.Stdout)
 		case "offline-audit":
 			structured := len(os.Args) == 3 && os.Args[2] == "--json"
 			if len(os.Args) != 2 && !structured {
@@ -1515,8 +1533,14 @@ func main() {
 			err = exportShowAgenda(os.Args[2:], time.Now())
 		case "ascii-video":
 			err = playASCIIVideo(context.Background(), os.Args[2:])
+		case "audio-output":
+			err = managePlaybackOutput(os.Args[2:], os.Stdout)
 		case "show-agenda":
 			err = renderShowAgenda(os.Args[2:], os.Stdout, time.Now())
+		case "agenda-override":
+			err = reviewAgendaOverride(os.Args[2:], os.Stdin, os.Stdout)
+		case "agenda-alerts":
+			err = agendaAlerts(os.Args[2:], os.Stdout, time.Now())
 		case "agenda-youtube":
 			err = manageAgendaYouTube(os.Args[2:], os.Stdin, os.Stdout)
 		case "broadcast-rehearse-live":
@@ -1561,6 +1585,8 @@ func main() {
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 			err = rehearseBroadcast(ctx, os.Args[2], os.Args[3], os.Stdout)
 			cancel()
+		case "broadcast-review":
+			err = reviewAiring(os.Args[2:], os.Stdin, os.Stdout)
 		case "broadcast-template":
 			err = reviewBroadcastTemplate(context.Background(), os.Args[2:], os.Stdin, os.Stdout)
 		case "broadcast-rundown":
@@ -1979,6 +2005,7 @@ Programming and listening
   dj podcast-episode-identities FEED_URL
   dj podcast-episode-aliases FEED_URL [--undo NEW_GUID]
   dj set-rehearsal NAME
+  dj set-comparison NAME
   dj set-simulate NAME SEED [RFC3339_START]
   dj station-dry-run VIBE [EXCLUDED_STATION_ID...]
   dj schedule-rehearsal
@@ -2044,16 +2071,21 @@ Programming and listening
   dj station-backup-metadata STATION_ID [--review ENDPOINT FILE.json]
   dj saved-station-changes [--baseline]
   dj ascii-video --demo | [--loop] FILE_OR_FOLDER | --open YOUTUBE_URL
-  dj show-agenda [DATE [day|week|month [radio|youtube|broadcast]]]
+  dj show-agenda [DATE [day|week|month [radio|youtube|broadcast]]] [--search QUERY] [--series SERIES]
+  dj agenda-override cancel|clear ID
+  dj agenda-override move ID START END
+  dj agenda-alerts [set SERIES MINUTES]
   dj agenda-youtube save URL START END TITLE [HOST]
   dj agenda-youtube open|remove VIDEO_ID
-  dj show-agenda-export FILE.ics [DATE [day|week|month [radio|youtube|broadcast]]]
+  dj show-agenda-export FILE.ics [DATE [day|week|month [radio|youtube|broadcast]]] [--series SERIES]
   dj broadcast-plan NAME RFC3339 RUNDOWN.json
   dj broadcast-arm NAME DESTINATION.json [--weekly ZONE COUNT]
   dj broadcast-schedule [cancel NAME]
   dj broadcast-run [--watch]
   dj broadcast-rundown FILE.json
   dj broadcast-template INPUT OUTPUT [--measure] [SEGMENT_NUMBERS...]
+  dj broadcast-review AIRING.wav RUNDOWN.json
+  dj broadcast-review AIRING.wav --clip START END OUTPUT.wav
   dj broadcast-rehearse RUNDOWN.json OUTPUT.wav
   dj broadcast-destination DESTINATION.json
   dj broadcast-send DESTINATION.json RUNDOWN.json
@@ -2065,6 +2097,8 @@ Programming and listening
 
 Podcasts
   dj offline-audit [--json]
+  dj offline-recover ID [--apply EXPECTED_SHA256]
+  dj audio-output [set DEVICE|reset]
   dj transcript-list
   dj transcript-export EPISODE FILE
   dj transcript-refresh EPISODE
@@ -2184,6 +2218,7 @@ func runDJ(catalogStatus string) error {
 	}
 
 	defer playback.Close()
+	playbackOutput, playbackOutputWarning := startPlaybackOutput(playback)
 	favorites, favoritesErr := radio.OpenUserFavorites()
 	hidden, hiddenErr := radio.OpenUserHiddenStations()
 	pinned, pinnedErr := radio.OpenUserPinnedIntents()
@@ -2243,7 +2278,11 @@ func runDJ(catalogStatus string) error {
 	if interludeErr != nil {
 		catalogStatus = appendPlaybackStatus(catalogStatus, "Could not recover saved radio return.")
 	}
+	if playbackOutputWarning != "" {
+		catalogStatus = appendPlaybackStatus(catalogStatus, playbackOutputWarning)
+	}
 	p := tea.NewProgram(model{
+		PlaybackOutput:         playbackOutput,
 		RadioInterlude:         interlude.Interlude,
 		RadioInterludeRevision: interlude.Revision,
 		RadioLyricTrace:        lyricTrace,

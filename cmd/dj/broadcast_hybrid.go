@@ -10,11 +10,13 @@ import (
 )
 
 type broadcastRunClock struct {
-	started  time.Time
-	index    int
-	hosting  bool
-	warned   int
-	fallback int
+	started          time.Time
+	index            int
+	hosting          bool
+	warned           int
+	fallback         int
+	recoveryFallback int
+	recoverySkip     bool
 }
 
 type broadcastSlot struct {
@@ -114,12 +116,12 @@ func (p *liveProgram) tickHybrid(ctx context.Context, mic *liveMicControls, now 
 			p.clock.warned = slot.index
 			fmt.Fprintf(out, "Next cue in %s · %q.\n", (slot.end - now.Sub(p.clock.started)).Round(time.Second), p.segments[slot.index].Title)
 		}
-		if p.segments[slot.index-1].Kind == "live" && !p.clock.hosting && p.clock.fallback > 0 && p.mixer.bed.Load() == nil {
+		if p.segments[slot.index-1].Kind == "live" && !p.clock.hosting && !p.clock.recoverySkip && (p.clock.recoveryFallback > 0 || p.clock.fallback > 0) && p.mixer.bed.Load() == nil {
 			p.startHybridFallback(ctx, out)
 		}
 		return
 	}
-	p.clock.index, p.clock.hosting = slot.index, false
+	p.clock.index, p.clock.hosting, p.clock.recoveryFallback, p.clock.recoverySkip = slot.index, false, 0, false
 	mic.muted.Store(true)
 	p.stopProgramAudio()
 	segment := p.segments[slot.index-1]
@@ -136,12 +138,16 @@ func (p *liveProgram) tickHybrid(ctx context.Context, mic *liveMicControls, now 
 }
 
 func (p *liveProgram) startHybridFallback(ctx context.Context, out io.Writer) {
-	if p.clock.fallback == 0 {
+	index := p.clock.fallback
+	if p.clock.recoveryFallback > 0 {
+		index = p.clock.recoveryFallback
+	}
+	if index == 0 {
 		return
 	}
-	if _, err := p.take(ctx, p.clock.fallback); err != nil {
+	if _, err := p.take(ctx, index); err != nil {
 		fmt.Fprintln(out, "Fallback audio unavailable. Continuing with silence.")
-		p.clock.fallback = 0
+		p.clock.fallback, p.clock.recoveryFallback = 0, 0
 	}
 }
 

@@ -24,7 +24,8 @@ type djSetProgress struct {
 	Stages                  [3]int
 	Custom                  [3]djSetStage `json:",omitzero"`
 	Visits                  []setVisit
-	Mixed                   mixedSetStage `json:",omitzero"`
+	StageResults            [3]setStageResult `json:",omitzero"`
+	Mixed                   mixedSetStage     `json:",omitzero"`
 }
 
 func (p djSetProgress) valid() bool {
@@ -110,7 +111,7 @@ func (m model) currentDJSetProgress(now time.Time) djSetProgress {
 	if id == "" {
 		id = m.SavedDJSetProgress.StationID
 	}
-	progress := djSetProgress{VibeID: set.Intent.ID, Name: set.Name, StationID: id, Duration: duration, Elapsed: elapsed, Phase: set.Phase, Visits: slices.Clone(set.Visits), Custom: set.Custom}
+	progress := djSetProgress{VibeID: set.Intent.ID, Name: set.Name, StationID: id, Duration: duration, Elapsed: elapsed, Phase: set.Phase, Visits: slices.Clone(set.Visits), Custom: set.Custom, StageResults: set.StageResults}
 	progress.Mixed = m.MixedStage
 	progress.Mixed.Remaining = slices.Clone(m.MixedStage.Remaining)
 	if progress.Mixed.Active && m.LastPlayback.Valid && m.LastPlayback.RootID == m.PlayingEntryID && m.PlayingEntryID != 0 {
@@ -154,8 +155,12 @@ func (m model) clearDJSetProgress() model {
 }
 
 func (m model) cancelActiveDJSet() model {
+	return m.cancelDJSetFor("Another playback source replaced the set.")
+}
+
+func (m model) cancelDJSetFor(reason string) model {
 	if m.DJSet.active() {
-		m = m.finishSetRecap(false).clearDJSetProgress()
+		m = m.finishSetRecap(false, reason).clearDJSetProgress()
 		m.MixedStage = mixedSetStage{}
 		m.DJSet = djSet{}
 	}
@@ -173,7 +178,7 @@ func (m model) resumeDJSetProgress(now time.Time, saved djSetProgress) model {
 	}
 	vibe := slices.IndexFunc(radio.Presets, func(p radio.Preset) bool { return p.ID == saved.VibeID })
 	set := djSet{Vibe: vibe, Duration: slices.Index(setDurations, saved.Duration), Phase: saved.Phase,
-		Stages: saved.Stages, Custom: saved.Custom, Visits: saved.Visits, Name: saved.Name, Intent: radio.VibeIntent(radio.Presets[vibe])}
+		Stages: saved.Stages, Custom: saved.Custom, Visits: saved.Visits, StageResults: saved.StageResults, Name: saved.Name, Intent: radio.VibeIntent(radio.Presets[vibe])}
 	if saved.Custom != ([3]djSetStage{}) {
 		set.Phase = set.phaseAt(saved.Elapsed)
 	}

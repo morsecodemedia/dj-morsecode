@@ -19,7 +19,14 @@ func reconcilePlaySchedule(state playScheduleState, refreshed []showAiring, now 
 		var candidates []radioProgram
 		for _, airing := range refreshed {
 			program := airing.Program
-			if airing.Cached || airing.Show.StationID != slot.StationID || !sameScheduledShow(slot, program) ||
+			if airing.Cached || airing.Show.StationID != slot.StationID {
+				continue
+			}
+			if id := icalUID(airing.Show, program); slot.AiringID != "" && slot.AiringID == id {
+				candidates = []radioProgram{program}
+				break
+			}
+			if !sameScheduledShow(slot, program) ||
 				program.Start.In(now.Location()).Format(time.DateOnly) != slot.Start.In(now.Location()).Format(time.DateOnly) {
 				continue
 			}

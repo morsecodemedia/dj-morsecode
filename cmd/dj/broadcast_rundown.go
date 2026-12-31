@@ -18,6 +18,8 @@ type broadcastSegment struct {
 	Kind, Title, File, Cue string
 	Seconds                int
 	ApprovedForBroadcast   bool
+	Recovery               string `json:",omitempty"`
+	RecoveryFallback       int    `json:",omitempty"`
 }
 
 func planBroadcastRundown(path string, out io.Writer) error {
@@ -40,6 +42,9 @@ func writeBroadcastRundown(rundown broadcastRundown, root string, out io.Writer)
 		if item.Seconds < 1 || item.Seconds > 86400 || len([]rune(item.Cue)) > 500 ||
 			strings.TrimSpace(item.Title) == "" || len([]rune(item.Title)) > 100 {
 			return fmt.Errorf("invalid title, cue, or duration for segment %d", i+1)
+		}
+		if !validBroadcastSlotPolicy(item, rundown.Segments) {
+			return fmt.Errorf("invalid recovery policy or fallback for segment %d", i+1)
 		}
 		duration := time.Duration(item.Seconds) * time.Second
 		var issue string

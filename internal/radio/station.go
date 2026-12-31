@@ -126,6 +126,16 @@ func (s Station) SpokenWord() bool {
 
 var Stations = slices.Clone(builtinStations)
 
+// BuiltInHomepage returns the public homepage shipped with a station.
+func BuiltInHomepage(id string) string {
+	for _, entry := range builtinStations {
+		if entry.ID == id {
+			return entry.Homepage
+		}
+	}
+	return ""
+}
+
 var builtinStations = []Station{
 	{
 		ID: "kqed-radio", Name: "KQED Radio", Genre: "News / Talk", Energy: 2,

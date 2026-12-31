@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -59,6 +58,10 @@ func showCalendarCommand(shows []followedRadioShow, request uint64, now time.Tim
 		defer cancel()
 		result := showCalendarResult{Request: request}
 		end := now.Local().AddDate(0, 0, 7)
+		overrides, overrideErr := readAgendaOverrides()
+		if overrideErr != nil {
+			result.Failures++
+		}
 		for _, address := range slices.Sorted(maps.Keys(byURL)) {
 			schedule, err := fetchStationSchedule(ctx, address, true)
 			if err != nil {
@@ -66,12 +69,16 @@ func showCalendarCommand(shows []followedRadioShow, request uint64, now time.Tim
 				continue
 			}
 			for _, program := range schedule.Programs {
-				if !program.End.After(now) || !program.Start.Before(end) {
-					continue
-				}
 				for _, show := range byURL[address] {
-					if showMatches(show, program) {
-						result.Entries = append(result.Entries, showAiring{show, program, !schedule.CachedAt.IsZero()})
+					if !showMatches(show, program) {
+						continue
+					}
+					adjusted := program
+					row := applyAgendaOverride(agendaEntry{ID: icalUID(followedRadioShow{StationID: show.StationID, ShowID: program.ShowID, Title: program.Title}, program), Kind: "radio",
+						Start: program.Start, End: program.End, OriginalStart: program.OriginalStart, Cancelled: program.Cancelled}, overrides)
+					adjusted.Start, adjusted.End, adjusted.Cancelled, adjusted.OriginalStart = row.Start, row.End, row.Cancelled, row.OriginalStart
+					if adjusted.End.After(now) && adjusted.Start.Before(end) {
+						result.Entries = append(result.Entries, showAiring{show, adjusted, !schedule.CachedAt.IsZero()})
 					}
 				}
 			}
@@ -256,7 +263,7 @@ func (m model) showReminders(now time.Time) (model, tea.Cmd) {
 				now.Before(entry.Program.Start.Add(-time.Duration(entry.Show.ReminderMinutes)*time.Minute)) {
 				continue
 			}
-			id := strings.Join([]string{entry.Show.StationID, entry.Show.Title, entry.Program.Start.UTC().Format(time.RFC3339)}, "\x00")
+			id := icalUID(entry.Show, entry.Program)
 			if view.Notified[id] {
 				continue
 			}

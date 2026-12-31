@@ -16,10 +16,11 @@ import (
 )
 
 type radioProgram struct {
-	Title, Description string
-	ShowID             string
-	Start, End         time.Time
-	Cancelled          bool
+	Title, Description               string
+	ShowID, AiringID, OriginalSeries string
+	OriginalStart                    time.Time
+	Start, End                       time.Time
+	Cancelled                        bool
 }
 
 type stationSchedule struct {

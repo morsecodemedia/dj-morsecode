@@ -401,3 +401,16 @@ func (c *Client) SetAudioLeveling(level int) error {
 	}
 	return err
 }
+
+type AudioDevice struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+func (c *Client) AudioDevices() ([]AudioDevice, error) {
+	return getProperty[[]AudioDevice](c, "audio-device-list")
+}
+
+func (c *Client) SetAudioDevice(name string) error {
+	return c.setProperty("audio-device", name)
+}

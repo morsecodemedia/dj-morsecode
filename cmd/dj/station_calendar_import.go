@@ -17,10 +17,10 @@ import (
 const localSchedulePrefix = "local-schedule:"
 
 type importedCalendarEvent struct {
-	title, uid, rule       string
-	start, end, recurrence time.Time
-	excluded               []time.Time
-	cancelled              bool
+	title, uid, rule, description string
+	start, end, recurrence        time.Time
+	excluded                      []time.Time
+	cancelled                     bool
 }
 
 func calendarStamp(key, value string) (time.Time, error) {
@@ -82,6 +82,8 @@ func parseImportedCalendar(raw string) ([]importedCalendarEvent, error) {
 			switch field {
 			case "SUMMARY":
 				event.title = ui.PlainLine(titles.Replace(value))
+			case "DESCRIPTION":
+				event.description = ui.PlainLine(titles.Replace(value))
 			case "UID":
 				event.uid = ui.PlainLine(value)
 			case "STATUS":
@@ -134,11 +136,16 @@ func importedCalendarScheduleRange(raw string, startAt, endAt time.Time) (statio
 			overrides[eventKey{e.uid, e.recurrence.Unix()}] = e
 		}
 	}
-	add := func(e importedCalendarEvent, start, end time.Time) {
+	add := func(e importedCalendarEvent, start, end, occurrence time.Time) {
 		if !end.After(startAt) || !start.Before(endAt) {
 			return
 		}
-		result.Programs = append(result.Programs, radioProgram{Title: e.title, ShowID: e.uid, Start: start, End: end, Cancelled: e.cancelled})
+		id := e.uid
+		if !occurrence.IsZero() {
+			id += "\x00" + occurrence.UTC().Format(time.RFC3339)
+		}
+		result.Programs = append(result.Programs, radioProgram{Title: e.title, Description: e.description, ShowID: e.uid,
+			AiringID: id, OriginalStart: occurrence, Start: start, End: end, Cancelled: e.cancelled})
 	}
 	for _, e := range events {
 		if !e.recurrence.IsZero() {
@@ -147,10 +154,10 @@ func importedCalendarScheduleRange(raw string, startAt, endAt time.Time) (statio
 		if e.rule == "" {
 			if !slices.ContainsFunc(e.excluded, func(at time.Time) bool { return at.Equal(e.start) }) {
 				if override, ok := overrides[eventKey{e.uid, e.start.Unix()}]; !ok {
-					add(e, e.start, e.end)
+					add(e, e.start, e.end, time.Time{})
 				} else if override.cancelled {
 					e.cancelled = true
-					add(e, e.start, e.end)
+					add(e, e.start, e.end, time.Time{})
 				}
 			}
 			continue
@@ -227,18 +234,24 @@ func importedCalendarScheduleRange(raw string, startAt, endAt time.Time) (statio
 				if replacement.cancelled {
 					eCopy := e
 					eCopy.cancelled = true
-					add(eCopy, at, at.Add(duration))
+					add(eCopy, at, at.Add(duration), at)
 				}
 				continue
 			}
 			if !slices.ContainsFunc(e.excluded, func(excluded time.Time) bool { return excluded.Equal(at) }) {
-				add(e, at, at.Add(duration))
+				add(e, at, at.Add(duration), at)
 			}
 		}
 	}
 	for _, e := range overrides {
 		if !e.cancelled {
-			add(e, e.start, e.end)
+			occurrence := e.recurrence
+			if slices.ContainsFunc(events, func(base importedCalendarEvent) bool {
+				return base.uid == e.uid && base.recurrence.IsZero() && base.rule == ""
+			}) {
+				occurrence = time.Time{}
+			}
+			add(e, e.start, e.end, occurrence)
 		}
 	}
 	slices.SortFunc(result.Programs, func(a, b radioProgram) int {

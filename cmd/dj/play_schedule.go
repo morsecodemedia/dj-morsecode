@@ -24,10 +24,10 @@ type scheduleBlindBlock struct {
 }
 
 type scheduledListen struct {
-	Start, End               time.Time
-	Title, StationID, ShowID string
-	Set                      *savedDJSet
-	Blind                    *scheduleBlindBlock
+	Start, End                         time.Time
+	Title, StationID, ShowID, AiringID string
+	Set                                *savedDJSet
+	Blind                              *scheduleBlindBlock
 }
 
 type playScheduleState struct {
@@ -55,7 +55,7 @@ func (m model) preparePlaySchedule(now time.Time) (playScheduleState, error) {
 	for _, e := range m.ShowCalendar.Entries {
 		p := e.Program
 		if !p.Cancelled && p.End.After(now) && p.Start.Before(until) {
-			slots = append(slots, scheduledListen{Start: p.Start, End: p.End, Title: p.Title, StationID: e.Show.StationID, ShowID: p.ShowID})
+			slots = append(slots, scheduledListen{Start: p.Start, End: p.End, Title: p.Title, StationID: e.Show.StationID, ShowID: p.ShowID, AiringID: icalUID(e.Show, p)})
 		}
 	}
 	rules, err := readDJSchedule()
@@ -195,7 +195,7 @@ func (m model) tickPlaySchedule(now time.Time) model {
 		}
 	}
 	state.Current, state.LastPick = picked, now
-	m = m.cancelActiveDJSet()
+	m = m.cancelDJSetFor("Play Schedule switched to the next slot.")
 	if slot.Blind == nil {
 		m = m.finishBlindStation()
 	}

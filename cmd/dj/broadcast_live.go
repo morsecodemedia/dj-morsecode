@@ -134,7 +134,7 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 		clock := time.NewTicker(100 * time.Millisecond)
 		defer clock.Stop()
 		onAir, lastMicOpen := false, false
-		tries, slot := 0, 0
+		tries, slot, interruptedSlot := 0, 0, 0
 		var lastBed *liveBed
 		var retry <-chan time.Time
 		var accepted <-chan error
@@ -152,6 +152,21 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 					return err
 				}
 				fmt.Fprintln(out, "Source accepted. Mic muted. Commands: unmute, mute, gain 0–200, status, stop.")
+				if interruptedSlot > 0 {
+					active, ok := broadcastSlotAt(program.segments, time.Since(program.clock.started))
+					if ok && active.index == interruptedSlot {
+						switch policy := program.segments[active.index-1]; policy.Recovery {
+						case "skip":
+							program.clock.recoverySkip = true
+						case "fallback":
+							program.clock.recoveryFallback = policy.RecoveryFallback
+							program.startHybridFallback(ctx, out)
+						default:
+							program.startHybridFallback(ctx, out)
+						}
+					}
+					interruptedSlot = 0
+				}
 				if len(program.segments) > 0 {
 					fmt.Fprintln(out, "Program commands: rundown, cue NUMBER, take [NUMBER], cue-stop, bed-stop, music 0–100, duck 0–100, auto, fallback NUMBER, host, return, next.")
 				}
@@ -165,7 +180,19 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 						return err
 					}
 				}
-				if !program.hybridCommand(ctx, mic, line, onAir, time.Now(), out) && !program.command(ctx, line, onAir, out) {
+				wasRunning := !program.clock.started.IsZero()
+				now := time.Now()
+				handled := program.hybridCommand(ctx, mic, line, onAir, now, out)
+				if !wasRunning && !program.clock.started.IsZero() {
+					slot = program.clock.index
+					if err := record.event("automation-start", slot, now); err != nil {
+						return err
+					}
+					if err := record.event("cue", slot, now); err != nil {
+						return err
+					}
+				}
+				if !handled && !program.command(ctx, line, onAir, out) {
 					if strings.TrimSpace(line) == "unmute" && !program.clock.started.IsZero() && !program.clock.hosting {
 						fmt.Fprintln(out, "Use host at a live cue while the rundown is active.")
 						continue
@@ -182,7 +209,13 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 						attempt.cancel()
 						continue
 					}
+					running := !program.clock.started.IsZero()
 					program.tickHybrid(ctx, mic, now, out)
+					if running && program.clock.started.IsZero() {
+						if err := record.event("rundown-complete", slot, now); err != nil {
+							return err
+						}
+					}
 					if open := !mic.muted.Load(); open != lastMicOpen {
 						lastMicOpen = open
 						label := "mic-muted"
@@ -237,8 +270,13 @@ func broadcastLive(ctx context.Context, args []string, in io.Reader, out io.Writ
 				// The rundown clock continues during the outage. Discard
 				// interrupted audio and use fallback until the next cue.
 				program.stopProgramAudio()
-				if !program.clock.started.IsZero() {
-					program.startHybridFallback(ctx, out)
+				if active, ok := broadcastSlotAt(program.segments, time.Since(program.clock.started)); ok {
+					if program.segments[active.index-1].Recovery == "stop" {
+						return errors.Join(err, record.event("recovery-stopped", active.index, time.Now()))
+					}
+					if active.index == program.clock.index {
+						interruptedSlot = active.index
+					}
 				}
 				tries++
 				fmt.Fprintf(out, "Live source interrupted. Reconnect %d of 2 with mic muted.\n", tries)

@@ -17,6 +17,13 @@ type scheduleResumeState struct {
 }
 
 func scheduleResumeKey(slot scheduledListen) string {
+	if slot.AiringID != "" {
+		return slot.AiringID
+	}
+	return legacyScheduleResumeKey(slot)
+}
+
+func legacyScheduleResumeKey(slot scheduledListen) string {
 	kind := "radio"
 	var block []byte
 	switch {
@@ -85,7 +92,7 @@ func (m model) reopenScheduleFromCheckpoint(now time.Time) model {
 	plan.Skipped = make(map[int]bool)
 	included := 0
 	for i, slot := range plan.Slots {
-		if slices.Contains(saved.Selected, scheduleResumeKey(slot)) {
+		if slices.Contains(saved.Selected, scheduleResumeKey(slot)) || slices.Contains(saved.Selected, legacyScheduleResumeKey(slot)) {
 			included++
 		} else {
 			plan.Skipped[i] = true

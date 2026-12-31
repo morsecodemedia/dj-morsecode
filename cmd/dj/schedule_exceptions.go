@@ -69,6 +69,19 @@ func applyScheduleExceptions(address string, schedule stationSchedule, now time.
 					out = append(out, p)
 					continue
 				}
+				r.AiringID, r.OriginalStart, r.OriginalSeries = p.AiringID, p.OriginalStart, p.OriginalSeries
+				if r.OriginalSeries == "" {
+					r.OriginalSeries = p.ShowID
+					if r.OriginalSeries == "" {
+						r.OriginalSeries = strings.ToLower(p.Title)
+					}
+				}
+				if r.OriginalStart.IsZero() {
+					r.OriginalStart = p.Start
+				}
+				if r.ShowID == "" {
+					r.ShowID = p.ShowID
+				}
 				out = append(out, r)
 				matched = true
 				continue

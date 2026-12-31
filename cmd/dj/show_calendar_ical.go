@@ -106,7 +106,15 @@ func icalUID(show followedRadioShow, program radioProgram) string {
 	if identity == "" {
 		identity = strings.ToLower(show.Title)
 	}
+	if program.OriginalSeries != "" {
+		identity = program.OriginalSeries
+	}
 	key := strings.Join([]string{show.StationID, identity, program.Start.UTC().Format(time.RFC3339)}, "\x00")
+	if program.AiringID != "" {
+		key = show.StationID + "\x00" + program.AiringID
+	} else if !program.OriginalStart.IsZero() {
+		key = strings.Join([]string{show.StationID, identity, program.OriginalStart.UTC().Format(time.RFC3339)}, "\x00")
+	}
 	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:]) + "@dj-morsecode"
 }

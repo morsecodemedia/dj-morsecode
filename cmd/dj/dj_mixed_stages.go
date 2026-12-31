@@ -129,6 +129,7 @@ func (m model) startMixedStage(now time.Time) (model, bool) {
 	m.MixedStage = mixedSetStage{Active: true}
 	items, err := m.resolveStageItems(stage)
 	if err != nil || len(items) == 0 {
+		m.DJSet.StageResults[m.DJSet.Phase].QueueUnavailable = true
 		if err != nil {
 			m.PlaybackStatus = err.Error()
 		} else {
@@ -147,6 +148,7 @@ func (m model) playNextMixedStageItem(now time.Time) (model, bool) {
 		next, started := m.loadSourceMediaForSet(item, false, true, false)
 		if started {
 			next.MixedStage.Current = item
+			next.DJSet.StageResults[next.DJSet.Phase].QueueStarts++
 			next.MixedStage.Position = 0
 			return next.saveDJSetProgress(now, true), true
 		}

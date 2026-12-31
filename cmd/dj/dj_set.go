@@ -23,6 +23,7 @@ type djSet struct {
 	Naming, Browsing      bool
 	Name                  string
 	Visits                []setVisit
+	StageResults          [3]setStageResult
 	Saved                 []savedDJSet
 	SavedIndex            int
 }
@@ -96,6 +97,7 @@ func (m model) updateDJSetKey(key string) model {
 		candidate := *set
 		candidate.Intent = radio.VibeIntent(radio.Presets[set.Vibe])
 		candidate.Started, candidate.Visits, candidate.Phase = time.Time{}, nil, 0
+		candidate.StageResults = [3]setStageResult{}
 		preview := m
 		preview.DJSet, preview.FailedStationIDs = candidate, nil
 		if candidate.Custom[0].QueueKind != "" {
@@ -113,6 +115,7 @@ func (m model) updateDJSetKey(key string) model {
 		if showStation, title, remaining, found := preview.stageBroadcast(0, time.Now()); found {
 			station, reasons, ok = showStation, []string{"Followed show · " + title}, true
 			candidate.Custom[0].BroadcastSeconds = int((remaining + time.Second - 1) / time.Second)
+			candidate.StageResults[0].FollowedShow = true
 		}
 		if !ok {
 			m.PlaybackStatus = "No station fits this set."
@@ -121,6 +124,8 @@ func (m model) updateDJSetKey(key string) model {
 		next, started := m.loadStation(station)
 		if !started && candidate.Custom[0].BroadcastSeconds > 0 {
 			candidate.Custom[0].BroadcastSeconds = 0
+			candidate.StageResults[0].FollowedShow = false
+			candidate.StageResults[0].ShowUnavailable = true
 			if fallback, fallbackReasons, eligible := preview.chooseSetStation(append(preview.automaticExclusions(), station.ID)); eligible {
 				next, started = m.loadStation(fallback)
 				reasons = fallbackReasons
@@ -157,7 +162,7 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 				return m, true
 			}
 		}
-		m = m.clearLoadedPlayback().finishSetRecap(true).clearDJSetProgress()
+		m = m.clearLoadedPlayback().finishSetRecap(true, "").clearDJSetProgress()
 		m.DJSet = djSet{}
 		m.MixedStage = mixedSetStage{}
 		m.ActiveIntent = radio.Intent{}
@@ -188,10 +193,14 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 				if next, started := m.loadStation(station); started {
 					next.MixedStage = mixedSetStage{}
 					next.DJSet.Custom[phase].BroadcastSeconds = int((span + time.Second - 1) / time.Second)
+					next.DJSet.StageResults[phase].FollowedShow = true
 					next.StationReasons = []string{"Followed show · " + title}
 					return next.saveDJSetProgress(now, true), true
 				}
 			}
+		}
+		if s.Custom[phase].ShowStation != "" {
+			m.DJSet.StageResults[phase].ShowUnavailable = true
 		}
 		if next, switched := m.switchFromMixedStage(now); switched {
 			return next, true
@@ -213,7 +222,7 @@ func (m model) advanceDJSet(now time.Time) (model, bool) {
 					return m, true
 				}
 			}
-			m = m.clearLoadedPlayback().cancelActiveDJSet()
+			m = m.clearLoadedPlayback().cancelDJSetFor("No eligible station was available for the next stage.")
 			m.ActiveIntent = radio.Intent{}
 			m.PlaybackStatus = "DJ Set ended because the next stage has no available station."
 			return m, true

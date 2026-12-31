@@ -63,9 +63,9 @@ func (m model) openTranscript() (tea.Model, tea.Cmd) {
 		return m.loadTranscriptVersion(m.Transcript.Versions - 1)
 	}
 
-	if offline := readOfflineEpisodeMetadata(m.Transcript.Item); len(offline.Transcript.Cues) > 0 {
-		m.Transcript.Data, m.Transcript.Version, m.Transcript.Follow = offline.Transcript, offline.TranscriptVersion, offline.Transcript.Timed
-		m.Transcript.Status = "Downloaded publisher transcript."
+	if data, version, status := availablePublisherTranscript(m.Transcript.Item); len(data.Cues) > 0 {
+		m.Transcript.Data, m.Transcript.Version, m.Transcript.Follow = data, version, data.Timed
+		m.Transcript.Status = status
 		return m, nil
 	}
 	if m.Transcript.Versions == 0 {
@@ -87,11 +87,11 @@ func (m model) loadTranscriptVersion(start int) (tea.Model, tea.Cmd) {
 		view.Offset, view.Match, view.Follow = 0, 0, view.Local.Timed
 		return m, nil
 	}
-	if offline := readOfflineEpisodeMetadata(view.Item); len(offline.Transcript.Cues) > 0 && offline.TranscriptVersion == start {
+	if data, version, status := availablePublisherTranscript(view.Item); len(data.Cues) > 0 && version == start {
 		view.Request++
 		view.Cancel = nil
-		view.Data, view.Version, view.Status, view.Speaker = offline.Transcript, start, "Downloaded publisher transcript.", ""
-		view.Offset, view.Match, view.Follow = 0, 0, offline.Transcript.Timed
+		view.Data, view.Version, view.Status, view.Speaker = data, start, status, ""
+		view.Offset, view.Match, view.Follow = 0, 0, data.Timed
 		return m, nil
 	}
 
@@ -123,8 +123,9 @@ func (m model) updateTranscript(msg transcriptMsg) model {
 		view.Status = "Other transcript versions are unavailable."
 		return m
 	}
-	view.Data, view.Version, view.Status, view.Speaker = msg.Data, msg.Version, "", ""
-	view.Offset, view.Match, view.Follow = 0, 0, msg.Data.Timed
+	data, warning := reviewedTranscript(view.Item, msg.Data, [32]byte{})
+	view.Data, view.Version, view.Status, view.Speaker = data, msg.Version, warning, ""
+	view.Offset, view.Match, view.Follow = 0, 0, data.Timed
 	return m
 }
 
@@ -375,4 +376,18 @@ func (m model) bookmarkTranscriptCue() model {
 		m.MediaBookmarks.Name = string(label[:min(len(label), 100)])
 	}
 	return m
+}
+
+func availablePublisherTranscript(item source.MediaItem) (podcast.Transcript, int, string) {
+	meta := readOfflineEpisodeMetadata(item)
+	if len(meta.Transcript.Cues) > 0 {
+		data, status := reviewedTranscript(item, meta.Transcript, meta.TranscriptEnclosure)
+		return data, meta.TranscriptVersion, appendPlaybackStatus("Downloaded publisher transcript.", status)
+	}
+	cached := cachedTranscript(item)
+	if len(cached.Data.Cues) > 0 {
+		data, status := reviewedTranscript(item, cached.Data, cached.Enclosure)
+		return data, cached.Version, appendPlaybackStatus("Cached publisher transcript.", status)
+	}
+	return podcast.Transcript{}, 0, ""
 }

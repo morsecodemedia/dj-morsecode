@@ -274,13 +274,23 @@ func scheduleApprovedOfflinePack(path string, pack approvedOfflinePack, out io.W
 	if err != nil {
 		return err
 	}
-	reserved := int64(0)
-	for _, job := range jobs {
-		if _, size := localPodcastEpisode(job.Job.Item); size <= 0 && job.Job.Review == "" {
-			reserved += min(episodeDownloadLimit, max(0, job.Job.Item.EnclosureBytes))
-		}
+	var reserved int64
+	for _, size := range queuedOfflineReservations(jobs) {
+		reserved += size
 	}
 	available := max(0, podcastBudget()-used-reserved)
+	limit, err := offlineShowLimit(pack.Feed)
+	if err != nil {
+		return err
+	}
+	showAvailable := int64(1 << 62)
+	if limit > 0 {
+		space, err := inspectShowSpace(dir, pack.Feed, "", true)
+		if err != nil {
+			return err
+		}
+		showAvailable = max(0, limit-space.Used-space.Reserved)
+	}
 	for len(pack.Episodes) > 0 {
 		item := pack.Episodes[0]
 		_, size := localPodcastEpisode(item)
@@ -288,13 +298,15 @@ func scheduleApprovedOfflinePack(path string, pack approvedOfflinePack, out io.W
 			return progressKey(job.Job.Item) == progressKey(item) && !job.Job.RunAfter.IsZero()
 		})
 		if size <= 0 && !scheduled {
-			if item.EnclosureBytes <= 0 || item.EnclosureBytes > available {
+			additional := offlineAdditionalBytes(item)
+			if item.EnclosureBytes <= 0 || item.EnclosureBytes > episodeDownloadLimit || additional > min(available, showAvailable) {
 				return fmt.Errorf("insufficient space remains; the pack is saved for resume")
 			}
 			if err := scheduleOfflineEpisode(pack.Feed, item.Ref.ID, now.Format(time.RFC3339), out); err != nil {
 				return err
 			}
-			available -= item.EnclosureBytes
+			available -= additional
+			showAvailable -= additional
 		}
 		pack.Episodes = pack.Episodes[1:]
 		if err := saveStateJSON(path, pack); err != nil {

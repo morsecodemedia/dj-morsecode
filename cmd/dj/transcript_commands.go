@@ -292,7 +292,7 @@ func searchOfflineTranscripts(args []string, out io.Writer) error {
 	for _, feed := range feeds {
 		for _, item := range feed.Episodes {
 			key := progressKey(item)
-			if !seenItems[key] && len(readLocalTranscript(item).Cues) > 0 {
+			if !seenItems[key] && (len(readLocalTranscript(item).Cues) > 0 || len(cachedTranscript(item).Data.Cues) > 0) {
 				items = append(items, item)
 				seenItems[key] = true
 			}
@@ -307,11 +307,17 @@ func searchOfflineTranscripts(args []string, out io.Writer) error {
 			label string
 		}
 		var hits []hit
+		metadata := readOfflineEpisodeMetadata(item)
+		publisher, _ := reviewedTranscript(item, metadata.Transcript, metadata.TranscriptEnclosure)
+		if len(publisher.Cues) == 0 {
+			cached := cachedTranscript(item)
+			publisher, _ = reviewedTranscript(item, cached.Data, cached.Enclosure)
+		}
 		for _, edition := range []struct {
 			label string
 			data  podcast.Transcript
 		}{
-			{"publisher", readOfflineEpisodeMetadata(item).Transcript}, {"local", readLocalTranscript(item)},
+			{"publisher", publisher}, {"local", readLocalTranscript(item)},
 		} {
 			for _, cue := range edition.data.Cues {
 				if !matchesOfflineTranscriptTerms(args, item, cue) {
@@ -352,7 +358,7 @@ func searchOfflineTranscripts(args []string, out io.Writer) error {
 	}
 
 	if count == 0 {
-		_, err = fmt.Fprintln(out, "No matches in downloaded transcripts.")
+		_, err = fmt.Fprintln(out, "No matches in saved transcripts.")
 	}
 	return err
 }

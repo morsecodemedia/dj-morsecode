@@ -16,6 +16,7 @@ import (
 type batchRelinkRow struct {
 	Old, New source.MediaItem
 	Uses     []string
+	Move     *libraryMove
 	Selected bool
 }
 
@@ -60,6 +61,15 @@ func (m model) openBatchRelink() (tea.Model, tea.Cmd) {
 	for _, item := range m.MediaQueue {
 		add(item, "queue")
 	}
+	if dir, err := queuePresetsDir(); err == nil {
+		if queues, err := readNamedQueues(dir); err == nil {
+			for _, queue := range queues {
+				for _, item := range queue.Items {
+					add(item, "named queue "+queue.Name)
+				}
+			}
+		}
+	}
 	for _, track := range m.savedTracks() {
 		add(track.Media, "Saved Tracks")
 		for _, item := range track.Alternates {
@@ -91,6 +101,15 @@ func (m model) openBatchRelink() (tea.Model, tea.Cmd) {
 		for _, row := range missing {
 			if ctx.Err() != nil {
 				break
+			}
+			moveIndex := slices.IndexFunc(m.LibraryChangeScan.Moves, func(move libraryMove) bool {
+				return progressKey(move.Old) == progressKey(row.Old) && move.matchesCurrent()
+			})
+			if moveIndex >= 0 {
+				move := m.LibraryChangeScan.Moves[moveIndex]
+				row.New, row.Move = move.New, &move
+				result.Rows = append(result.Rows, row)
+				continue
 			}
 			var best []source.MediaItem
 			for _, item := range items {
@@ -171,6 +190,9 @@ func (m model) updateBatchRelink(key string) model {
 					if !row.Selected {
 						continue
 					}
+					if row.Move != nil && !row.Move.matchesCurrent() {
+						return errStateChanged
+					}
 					if _, err := m.configuredLocalPlaybackPath(row.New); err != nil {
 						return err
 					}
@@ -209,7 +231,14 @@ func (m model) renderBatchRelink() string {
 		if i+start == v.Index {
 			mark = "▶ " + mark
 		}
-		rows = append(rows, mark+r.Old.Ref.ID+" → "+r.New.Ref.ID+" · "+strings.Join(r.Uses, ", "))
+		detail := mark + r.Old.Ref.ID + " → " + r.New.Ref.ID + " · " + strings.Join(r.Uses, ", ")
+		if r.Move != nil {
+			if r.Old.Ref.Source.URI != r.New.Ref.Source.URI {
+				detail += " · root " + r.Old.Ref.Source.URI + " → " + r.New.Ref.Source.URI
+			}
+			detail += " · matching filename, size and modification time"
+		}
+		rows = append(rows, detail)
 	}
 	return ui.RenderWrappedControls("BATCH FILE RELINK", rows, m.Width, footer)
 }

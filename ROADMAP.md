@@ -11,10 +11,8 @@ Start with live-radio lyric verification and timing, then use the findings to gu
 
 ## Radio discovery, catalog, and station reliability
 
-- [ ] **Previously identified · Gather better classification evidence.** Add useful publisher descriptions and richer recording evidence beyond existing ICY samples. Carry the source, observation date, and reason for each proposed field through import and refresh.
 - [ ] **Previously identified · Extend reviewable classification.** Let the optional classifier suggest additional catalog fields, such as language or region, when the source supports them. Validate accepted values against the catalog schema and preserve listener edits.
 - [ ] **Proposed · Expand directory coverage selectively.** Add sources that fill language, region, or community-radio gaps. Measure overlap with the existing directory adapters and preserve attribution and existing station IDs.
-- [ ] **Proposed · Review directory and publisher conflicts together.** Group competing names, classifications, and endpoints into one field-level decision. Explain why a conflict was surfaced and recheck the reviewed baseline before saving.
 
 ## Schedules, DJ Sets, and session programming
 
@@ -51,9 +49,6 @@ Extend the existing followed-show calendar so listeners can see external program
 
 - [ ] **Proposed · Add release and artist browsing across libraries.** Browse albums and artist credits across local, Navidrome, and Jellyfin sources. Preserve edition and disc order and show which copies are playable.
 - [ ] **Proposed · Resume large remote-library scans safely.** Checkpoint provider pages and retry interrupted scans without advancing the comparison baseline until a complete scan succeeds. Measure behavior against libraries beyond the current comparison cap.
-- [ ] **Proposed · Detect local library moves during normal indexing.** Report moved roots and files with evidence, consolidate related repairs for bookmarks and queues, and require review before changing references.
-- [ ] **Proposed · Add named queue revision history.** Compare revisions and restore selected entries or groups with a baseline check. Include edits made in another terminal.
-- [ ] **Proposed · Recover deliberately from finite-media failures.** Distinguish temporary network failures, missing media, and authorization issues. Expose a bounded retry policy and allow an approved alternate to inherit the checkpoint only when its recording and duration are compatible.
 - [ ] **Needs account verification · Validate remote-library integrations.** Exercise real Jellyfin and Navidrome accounts for setup, multiple libraries, search, playback and seek, credential changes, and recovery. Document differences seen on the server versions tested.
 
 ## Spotify and YouTube Music backlog
@@ -72,9 +67,7 @@ Extend the existing followed-show calendar so listeners can see external program
 ## Podcasts, transcripts, and audiobooks
 
 - [ ] **Previously identified · Expand transcript and publisher coverage.** Add formats and timing variants backed by real publisher examples. Preserve cue order, timing, and speaker information where present, with readable untimed fallback.
-- [ ] **Proposed · Verify which audio edition a transcript describes.** Flag timing risks from dynamically inserted ads, replaced enclosures, and alternate editions. Offer separately saved alignment when the listener can verify the match.
-- [ ] **Proposed · Search publisher transcripts before downloading audio.** Let listeners explicitly fetch and index selected show transcripts for text search. Show access and cache status and keep fetches bounded.
-- [ ] **Proposed · Make offline download policies work across shows.** Add pack priorities, per-show storage limits, and plan previews that account for existing downloads, partials, protected episodes, and concurrent jobs.
+- [ ] **Proposed · Detect transcript drift within an unchanged enclosure.** Build on enclosure fingerprints, duration checks, and reviewed offsets. Detect mid-episode shifts from dynamic ads where publisher metadata can support that conclusion.
 - [ ] **Proposed · Expand audiobook library formats.** Recognize ordered multi-file books beyond M4B through explicit grouping or dependable tags. Preserve chapter and part mapping for progress and bookmarks.
 - [ ] **Proposed · Add book-level navigation.** Seek by chapter or whole-book position across parts with known durations, and carry the chapter and book context into saved moments and resume.
 - [ ] **Proposed · Support bookmarked ranges that span parts.** Play a reviewed passage across audiobook files and retain a valid checkpoint within the passage after restart.
@@ -89,12 +82,11 @@ Extend the existing followed-show calendar so listeners can see external program
 
 ## Privacy, performance, diagnostics, and releases
 
-- [ ] **Proposed · Audit private data across all report and export paths.** Use synthetic identifiers to check diagnostics, trace files, terminal output, and artifacts. Document which explicit exports contain private paths, history, or publisher content.
+- [ ] **Proposed · Extend private-export regression coverage.** Expand synthetic identifier checks beyond shareable diagnostic, incident, and trace output to additional portability and publisher-content commands. Keep the user manual’s export inventory current.
 - [ ] **Proposed · Verify credential lifecycle behavior.** Test credential replacement and removal, permission denial, expired credentials, and repeated prompt suppression.
 - [ ] **Needs interactive verification · Validate OS keyrings.** Exercise permission prompts, locked or missing stores, and recovery on macOS Keychain and Linux Secret Service.
 - [ ] **Proposed · Harden external media and metadata inputs.** Cover redirect limits, content-size limits, cancellation, malformed playlists and feeds, and the distinction between public sources and explicitly configured private servers.
 - [ ] **Proposed · Add latency and memory budgets for long sessions.** Measure playback updates, lyric lookup, cross-source search, journal reopening, and sustained cache growth on representative large datasets. Track regressions with repeatable fixtures.
-- [ ] **Proposed · Correlate playback incidents with provider and queue activity.** Expose a bounded, redacted timeline from an explicit capture and identify transport, metadata, storage, or credential failures.
 - [ ] **Needs a tagged release · Verify live provenance.** Confirm that the first eligible release publishes the expected archives, checksums, dependency inventory, and attestations. Verify the artifacts as a consumer.
 - [ ] **Proposed · Extend packaged upgrade coverage.** Exercise upgrades on the remaining architecture targets and check whether representative upgrade paths preserve station catalogs, calibration, and offline metadata.
 

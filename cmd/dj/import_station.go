@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/morsecodemedia/dj-morsecode/internal/observation"
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
@@ -28,11 +29,12 @@ func importStationWithHomepage(rawURL, rawHomepage string, input io.Reader, out 
 }
 
 type stationImportDraft struct {
-	Proposal       radio.StationProposal
-	NameSuggestion *radio.FieldEvidence
-	Metadata       stationMetadataSuggestions
-	Evidence       map[string][]radio.FieldEvidence
-	Vocabulary     map[string][]string
+	Proposal          radio.StationProposal
+	NameSuggestion    *radio.FieldEvidence
+	RecordingEvidence []string
+	Metadata          stationMetadataSuggestions
+	Evidence          map[string][]radio.FieldEvidence
+	Vocabulary        map[string][]string
 }
 
 func prepareStationImport(rawURL, rawHomepage string, out io.Writer, result *directoryStation) (stationImportDraft, error) {
@@ -139,24 +141,13 @@ func prepareStationEvidence(rawURL, rawHomepage string, out io.Writer, result *d
 			evidence = append(evidence, page...)
 		}
 	}
+	var recordingEvidence []string
 	for _, station := range stations {
-		if station.ID != stationID || station.ScheduleURL == "" {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), stationProbeTimeout)
-		schedule, err := fetchStationSchedule(ctx, station.ScheduleURL)
-		cancel()
-		if err != nil {
-			fmt.Fprintln(out, "Publisher schedule unavailable.")
+		if station.ID == stationID && stationID != "" {
+			evidence = append(evidence, scheduledStationEvidence(station)...)
+			recordingEvidence = qualifiedStationRecordingRows(station.ID, observation.OpenUserListeningSink().RadioListens(), time.Now())
 			break
 		}
-		for _, program := range schedule.Programs[:min(8, len(schedule.Programs))] {
-			text := cleanStationName(program.Title + " " + program.Description)
-			if text != "" {
-				evidence = append(evidence, stationEvidence{"Publisher schedule", text})
-			}
-		}
-		break
 	}
 	enrichSample := os.Getenv("DJ_MORSECODE_ENRICH_STATION_SAMPLE") == "1"
 	if enrichSample || os.Getenv("DJ_MORSECODE_SAMPLE_STATION") == "1" {
@@ -253,7 +244,13 @@ func prepareStationEvidence(rawURL, rawHomepage string, out io.Writer, result *d
 			fmt.Fprintf(out, "Classifier unavailable (%q). Review the existing proposals.\n", err.Error())
 		}
 	}
-	return stationImportDraft{Proposal: proposal, NameSuggestion: nameSuggestion, Metadata: suggestStationMetadata(proposal.Homepage, headers, result), Evidence: evidenceByField, Vocabulary: map[string][]string{"tags": tags, "moods": moods, "contexts": contexts, "genre": genres}}, nil
+	stampStationEvidence(evidenceByField, time.Now())
+	if nameSuggestion != nil {
+		details := map[string][]radio.FieldEvidence{"name": {*nameSuggestion}}
+		stampStationEvidence(details, time.Now())
+		*nameSuggestion = details["name"][0]
+	}
+	return stationImportDraft{Proposal: proposal, NameSuggestion: nameSuggestion, RecordingEvidence: recordingEvidence, Metadata: suggestStationMetadata(proposal.Homepage, headers, result), Evidence: evidenceByField, Vocabulary: map[string][]string{"tags": tags, "moods": moods, "contexts": contexts, "genre": genres}}, nil
 }
 
 func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out io.Writer, result *directoryStation) error {
@@ -316,6 +313,9 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 			}
 			for _, entry := range reviewed[field.name] {
 				fmt.Fprintf(out, "  %q from %s", entry.Value, entry.Source)
+				if entry.ObservedOn != "" {
+					fmt.Fprintf(out, " · observed %s · %s", entry.ObservedOn, entry.Reason)
+				}
 				if entry.Text != "" {
 					fmt.Fprintf(out, " (%q)", entry.Text)
 				}
@@ -344,6 +344,7 @@ func reviewStationImport(rawURL, rawHomepage string, scanner *bufio.Scanner, out
 			}
 		case "s":
 			draft.metadataEvidence(reviewed)
+			stampStationEvidence(reviewed, time.Now())
 			station, path, err := saveStationProposal(proposal, reviewed)
 			if err != nil {
 				return err

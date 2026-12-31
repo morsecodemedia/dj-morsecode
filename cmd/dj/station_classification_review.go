@@ -82,7 +82,10 @@ func (v stationClassificationReview) fieldEvidence() []string {
 	field := reviewedClassificationFields[v.Index]
 	var rows []string
 	for _, detail := range v.Draft.Evidence[field] {
-		rows = append(rows, fmt.Sprintf("%s · %s · %s", detail.Value, detail.Source, detail.Text))
+		rows = append(rows, describeStationFieldEvidence(detail))
+	}
+	if field == "genre" || field == "tags" {
+		rows = append(rows, v.Draft.RecordingEvidence...)
 	}
 	return rows
 }

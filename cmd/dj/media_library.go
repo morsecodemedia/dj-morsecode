@@ -15,22 +15,23 @@ import (
 )
 
 type libraryPicker struct {
-	MatchedTrack   observation.SavedTrack
-	Open           bool
-	Index          int
-	Items          []source.MediaItem
-	Query          string
-	Searching      bool
-	Status         string
-	CancelScan     context.CancelFunc
-	Request        uint64
-	Scanned        bool
-	Remote         source.Kind
-	Matches        bool
-	RemoteTrail    []libraryPage
-	QueueAlbum     bool
-	QueueAlbumNext bool
-	PageTitle      string
+	AlternateCheckpoint time.Duration
+	MatchedTrack        observation.SavedTrack
+	Open                bool
+	Index               int
+	Items               []source.MediaItem
+	Query               string
+	Searching           bool
+	Status              string
+	CancelScan          context.CancelFunc
+	Request             uint64
+	Scanned             bool
+	Remote              source.Kind
+	Matches             bool
+	RemoteTrail         []libraryPage
+	QueueAlbum          bool
+	QueueAlbumNext      bool
+	PageTitle           string
 }
 
 type libraryPage struct {
@@ -228,6 +229,9 @@ func (m model) updateLocalLibrary(msg tea.KeyMsg) model {
 			next.LibraryPicker.Open = false
 			if p.Matches {
 				next.SavedTracksOpen = false
+				if p.AlternateCheckpoint > 0 && p.AlternateCheckpoint < item.Duration && compatibleMediaCheckpoint(p.MatchedTrack.Media, item) {
+					next.PendingMediaOffset = p.AlternateCheckpoint
+				}
 			}
 			next.LibraryPicker.Matches = false
 			return next

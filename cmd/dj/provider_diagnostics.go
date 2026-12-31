@@ -57,6 +57,7 @@ func diagnosticProviderCooldown(scope string, now time.Time) string {
 }
 
 func (m model) checkProviders() (tea.Model, tea.Cmd) {
+	m = m.notePlaybackIncident(time.Now(), incidentProviderStart, time.Time{})
 	m = m.leaveCommandMode()
 	if m.ProviderDiagnostics.Cancel != nil {
 		m.ProviderDiagnostics.Cancel()
@@ -136,6 +137,7 @@ func (m model) receiveProviderReport(report providerReport) model {
 		v.Cancel()
 		v.Cancel = nil
 		v.Rows = report.Rows
+		m = m.notePlaybackIncident(time.Now(), incidentProviderFinish, time.Time{})
 	}
 	return m
 }

@@ -75,7 +75,7 @@ func (m model) loadSourceMediaForSet(item source.MediaItem, suspendSet, keepSet,
 	address, err := m.mediaPlaybackAddress(item)
 	if err != nil {
 		m.PlaybackStatus = safeDiagnostic(err.Error())
-		return m, false
+		return m.notePlaybackIncidentFor(time.Now(), incidentForFailure(classifyMediaFailure(err.Error())), time.Time{}, item.Ref.Source.Kind), false
 	}
 	if m.Player == nil {
 		m.PlaybackStatus = "Playback is unavailable."
@@ -91,11 +91,11 @@ func (m model) loadSourceMediaForSet(item source.MediaItem, suspendSet, keepSet,
 		}
 		if err != nil {
 			m.PlaybackStatus = safeDiagnostic(err.Error())
-			return m, false
+			return m.notePlaybackIncidentFor(time.Now(), incidentForFailure(classifyMediaFailure(err.Error())), time.Time{}, item.Ref.Source.Kind), false
 		}
 	}
 	requested := time.Now()
-	m = m.notePlaybackIncident(requested, incidentMediaRequest, time.Time{})
+	m = m.notePlaybackIncidentFor(requested, incidentMediaRequest, time.Time{}, item.Ref.Source.Kind)
 	var id int64
 	if item.Ref.Source.Kind == source.KindLocal {
 		id, err = m.Player.Load(address)
@@ -105,7 +105,7 @@ func (m model) loadSourceMediaForSet(item source.MediaItem, suspendSet, keepSet,
 	}
 	if err != nil {
 		m.PlaybackStatus = safeDiagnostic(err.Error())
-		return m.notePlaybackIncident(time.Now(), incidentFailed, requested), false
+		return m.notePlaybackIncidentFor(time.Now(), incidentForFailure(classifyMediaFailure(err.Error())), requested, item.Ref.Source.Kind), false
 	}
 
 	m = m.clearLoadedPlayback()
@@ -155,6 +155,7 @@ func (m model) clearLoadedPlayback() model {
 	m.SpokenOutroSkipped = false
 	m.ExcerptRoot, m.ExcerptEnd = 0, 0
 	m.SavedTrackPlayback = nil
+	m.FiniteMediaRetried = false
 	m.PlayingFromQueue = false
 	m.PendingMediaOffset = 0
 	m.MediaProgressAt = time.Time{}
@@ -260,6 +261,11 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 					m = next
 				}
 			}
+			if m.PendingMedia.Valid() {
+				if next, retried := m.retryFiniteMedia(m.PendingMedia, m.sourceMediaFailure(m.PendingMedia, failureTransport), now); retried {
+					return next, false
+				}
+			}
 			if m.PendingMedia.Valid() && m.PlayingFromQueue {
 				if !m.recordFailedQueuePlayback(m.PendingMedia, "Timed out waiting for playback.") {
 					m.PendingSince = now
@@ -272,7 +278,7 @@ func (m model) reconcilePlayback(snapshot playbackSnapshot, now time.Time) (mode
 			}
 			next := m.stationPlaybackFailed(failed, m.RecoveringStation)
 			if m.SavedTrackPlayback != nil {
-				return next.offerSavedAlternates(m.SavedTrackPlayback), false
+				return next.offerSavedAlternatesAt(m.SavedTrackPlayback, m.PendingMediaOffset), false
 			}
 			if m.PendingMedia.Valid() && (len(next.MediaQueue) > 0 || m.PlayingFromQueue) {
 				next = next.playNextQueuedMedia()

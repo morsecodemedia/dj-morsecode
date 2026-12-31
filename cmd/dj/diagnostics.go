@@ -18,7 +18,7 @@ var credentialField = regexp.MustCompile(`(?i)\b(authorization|api[-_]?key|acces
 
 func safeDiagnostic(text string) string {
 	text = credentialField.ReplaceAllString(text, "$1=[redacted]")
-	for _, key := range []string{"DJ_MORSECODE_NAVIDROME_API_KEY", "DJ_MORSECODE_JELLYFIN_PASSWORD", "LASTFM_API_KEY"} {
+	for _, key := range []string{"DJ_MORSECODE_NAVIDROME_API_KEY", "DJ_MORSECODE_JELLYFIN_PASSWORD", "LASTFM_API_KEY", "DJ_MORSECODE_BROADCAST_PASSWORD", "DJ_MORSECODE_APPLE_MUSIC_TOKEN", "DJ_MORSECODE_JELLYFIN_TOKEN"} {
 		if secret := os.Getenv(key); secret != "" {
 			text = strings.ReplaceAll(text, secret, "[redacted]")
 			text = strings.ReplaceAll(text, url.QueryEscape(secret), "[redacted]")
@@ -60,10 +60,6 @@ func (m model) diagnosticReport() string {
 		if m.LyricMatchReason != "" {
 			report += "Radio lyric lookup " + shareableLyricReason(m.LyricMatchReason) + "\n"
 		}
-		if m.LyricProviderRecordID > 0 {
-			report += fmt.Sprintf("LRCLIB record %d\n", m.LyricProviderRecordID)
-		}
-
 	}
 	if rows := m.playbackIncidentRows(); len(rows) > 0 {
 		report += strings.Join(rows, "\n") + "\n"

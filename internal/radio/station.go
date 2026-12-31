@@ -29,6 +29,8 @@ type FieldEvidence struct {
 	Source     string `json:"source"`
 	Text       string `json:"text,omitempty"`
 	VerifiedOn string `json:"verified_on,omitempty"`
+	ObservedOn string `json:"observed_on,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 func (s Station) SpokenWord() bool {

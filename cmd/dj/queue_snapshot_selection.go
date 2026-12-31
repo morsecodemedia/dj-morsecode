@@ -123,18 +123,22 @@ func selectiveQueueRestore(filename string, in io.Reader, out io.Writer) error {
 	current := queues[i]
 	changes := selectiveQueueChanges(current.Items, snapshot.Items[0].Items)
 	for i, change := range changes {
-		fmt.Fprintf(out, "%d · %s · position %d · %q\n", i+1, change.action, change.position, change.item.Title)
+		fmt.Fprintf(out, "%d · %s · position %d · %q", i+1, change.action, change.position, change.item.Title)
+		if change.item.QueueGroup != "" {
+			fmt.Fprintf(out, " · group %q", change.item.QueueGroup)
+		}
+		fmt.Fprintln(out)
 	}
 	if len(changes) == 0 {
 		_, err := fmt.Fprintln(out, "The queue matches the snapshot.")
 		return err
 	}
-	fmt.Fprintln(out, "Enter change numbers separated by spaces, or press Enter to cancel.")
+	fmt.Fprintln(out, "Enter change numbers, group:NAME, or press Enter to cancel.")
 	scanner := bufio.NewScanner(in)
 	if !scanner.Scan() || scanner.Text() == "" {
 		return scanner.Err()
 	}
-	selected, err := reviewedQueueNumbers(scanner.Text(), len(changes))
+	selected, err := queueRevisionSelection(scanner.Text(), changes)
 	if err != nil {
 		return err
 	}

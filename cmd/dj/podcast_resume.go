@@ -90,6 +90,17 @@ func downloadPodcastFile(ctx context.Context, item source.MediaItem, path string
 		return err
 	}
 	limit := min(int64(episodeDownloadLimit), podcastBudget()-usage+partialSize)
+	showLimit, err := offlineShowLimit(item.Ref.Source.URI)
+	if err != nil {
+		return err
+	}
+	if showLimit > 0 {
+		space, err := inspectShowSpace(filepath.Dir(path), item.Ref.Source.URI, path, false)
+		if err != nil {
+			return err
+		}
+		limit = min(limit, max(0, showLimit-space.Used))
+	}
 	if offset >= limit || total > limit {
 		return offlineReviewError("episode exceeds the available offline storage")
 	}

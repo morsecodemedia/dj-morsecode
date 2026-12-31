@@ -17,6 +17,7 @@ type StreamRelay struct {
 	address, route, target, origin string
 	authorize                      func(*http.Request) error
 	directRadio                    bool
+	failureStatus                  int
 }
 
 func OpenStreamRelay() (*StreamRelay, func(), error) {
@@ -64,8 +65,27 @@ func (r *StreamRelay) prepareAddress(target, origin string, authorize func(*http
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.route = "/" + rand.Text()
+	r.failureStatus = 0
 	r.target, r.origin, r.authorize, r.directRadio = u.String(), origin, authorize, directRadio
 	return r.address + r.route, nil
+}
+
+// FailureStatus returns the last upstream failure for the currently scoped stream.
+func (r *StreamRelay) FailureStatus() int {
+	if r == nil {
+		return 0
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.failureStatus
+}
+
+func (r *StreamRelay) rememberFailure(route string, status int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.route == route {
+		r.failureStatus = status
+	}
 }
 
 func (r *StreamRelay) serve(w http.ResponseWriter, req *http.Request) {
@@ -92,12 +112,16 @@ func (r *StreamRelay) serve(w http.ResponseWriter, req *http.Request) {
 	if authorize != nil {
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		if err := authorize(request); err != nil {
+			r.rememberFailure(route, http.StatusUnauthorized)
 			http.Error(w, "Could not authorize the audio stream", http.StatusBadGateway)
 			return
 		}
 	}
 	resp, err := client.Do(request)
 	if err != nil {
+		if req.Context().Err() == nil {
+			r.rememberFailure(route, http.StatusBadGateway)
+		}
 		http.Error(w, "Publisher enclosure unavailable", http.StatusBadGateway)
 		return
 	}
@@ -114,6 +138,7 @@ func (r *StreamRelay) serve(w http.ResponseWriter, req *http.Request) {
 	}
 	if (resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent) ||
 		(!directRadio && !IsMediaEnclosureType(resp.Header.Get("Content-Type"), true)) {
+		r.rememberFailure(route, resp.StatusCode)
 		http.Error(w, "Publisher did not return an audio enclosure", http.StatusBadGateway)
 		return
 	}

@@ -1497,6 +1497,8 @@ func main() {
 			err = savedStationChanges(record, os.Stdout)
 		case "show-agenda-export":
 			err = exportShowAgenda(os.Args[2:], time.Now())
+		case "ascii-video":
+			err = playASCIIVideo(context.Background(), os.Args[2:])
 		case "show-agenda":
 			err = renderShowAgenda(os.Args[2:], os.Stdout, time.Now())
 		case "agenda-youtube":
@@ -2019,6 +2021,7 @@ Programming and listening
   dj station-discovery-digest [--save NAME | --show NAME]
   dj station-backup-metadata STATION_ID
   dj saved-station-changes [--baseline]
+  dj ascii-video --demo | FILE | --open YOUTUBE_URL
   dj show-agenda [DATE [day|week|month [radio|youtube|broadcast]]]
   dj agenda-youtube save URL START END TITLE [HOST]
   dj agenda-youtube open|remove VIDEO_ID

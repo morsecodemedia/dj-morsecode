@@ -50,6 +50,19 @@ func TestListeningDrilldownReportsCachedPublisherAiring(t *testing.T) {
 	if !strings.Contains(output.String(), "1 radio observations · \"fixture-history\" · \"Verified fixture show\"") {
 		t.Fatalf("expected schedule context in %q", output.String())
 	}
+	if err := retainPublisherAirings(path+".airings", time.Now(), cachedRadioSchedule{Checked: now, Data: schedule}); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveStateJSON(path, cachedRadioSchedule{Checked: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	output.Reset()
+	if err := listeningDrilldown(args, &output); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "1 radio observations · \"fixture-history\" · \"Verified fixture show\"") {
+		t.Fatalf("expected archived schedule context in %q", output.String())
+	}
 }
 
 func TestHistoricalAiringsRequireConsistentPublisherEvidence(t *testing.T) {
@@ -92,5 +105,38 @@ func TestHistoricalAiringsRequireConsistentPublisherEvidence(t *testing.T) {
 				t.Fatalf("match = %#v, %t", got, ok)
 			}
 		})
+	}
+}
+
+func TestHistoricalAiringArchiveRetainsReviewedEvidenceAfterRollover(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "schedule.airings")
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	program := radioProgram{Title: "Past show", AiringID: "fixture-1", PublisherDated: true,
+		Start: now.AddDate(0, 0, -14), End: now.AddDate(0, 0, -14).Add(time.Hour), Description: "unneeded publisher text"}
+	old := program
+	old.Start, old.End = old.Start.AddDate(0, 0, -airingArchiveDays), old.End.AddDate(0, 0, -airingArchiveDays)
+	predicted := program
+	predicted.AiringID, predicted.Start, predicted.End = "fixture-2", program.End, program.End.Add(time.Hour)
+	snapshot := cachedRadioSchedule{Checked: program.End, Data: stationSchedule{Programs: []radioProgram{program, old, predicted}}}
+	if err := retainPublisherAirings(path, now, snapshot, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := readOfflineAuditFile[[]archivedPublisherAiring](path, airingArchiveMaxBytes)
+	if err != nil || len(rows) != 1 || rows[0].Program.Description != "" {
+		t.Fatalf("unexpected retained rows: %+v, %v", rows, err)
+	}
+	archived := func() historicalAirings {
+		return historicalAirings{"station": readArchivedPublisherAirings(path, program.Start, now, now)}
+	}
+	if found, ok := archived().match("station", program.Start); !ok || found.title != program.Title {
+		t.Fatalf("archived airing was not found: %+v", found)
+	}
+	program.Cancelled = true
+	correction := cachedRadioSchedule{Checked: program.End.Add(time.Hour), Data: stationSchedule{Programs: []radioProgram{program}}}
+	if err := retainPublisherAirings(path, now, correction); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := archived().match("station", program.Start); ok {
+		t.Fatal("publisher cancellation did not veto archived airing")
 	}
 }

@@ -40,7 +40,7 @@ func listeningDrilldown(args []string, out io.Writer) error {
 	showCounts := make(map[historicalAiring]int)
 	countShow := func(station string, at time.Time) {
 		if airings == nil {
-			airings = loadHistoricalAirings()
+			airings = loadHistoricalAirings(from, to, time.Now())
 		}
 		if show, ok := airings.match(station, at); ok {
 			showCounts[show]++

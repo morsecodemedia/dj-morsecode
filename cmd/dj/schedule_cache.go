@@ -59,7 +59,10 @@ func fetchStationSchedule(ctx context.Context, address string, week ...bool) (st
 						return err
 					}
 				}
-				return saveStateJSON(path, cachedRadioSchedule{time.Now(), fresh})
+				now := time.Now()
+				current := cachedRadioSchedule{now, fresh}
+				_ = retainPublisherAirings(path+".airings", now, prior, current)
+				return saveStateJSON(path, current)
 			})
 		}
 		return applyScheduleExceptions(endpoint.String(), fresh, time.Now()), nil

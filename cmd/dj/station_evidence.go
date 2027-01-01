@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"io"
 	"slices"
 	"strings"
 	"unicode"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/radio"
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"golang.org/x/net/html"
 )
 
@@ -69,6 +69,15 @@ func homepageClassification(content []byte) []stationEvidence {
 					for _, field := range []string{"description", "genre"} {
 						for _, value := range metadataStrings(node[field]) {
 							add("Homepage JSON-LD "+field, value)
+						}
+					}
+				}
+				if kind == "RadioStation" {
+					if address, ok := node["address"].(map[string]any); ok {
+						for _, country := range metadataStrings(address["addressCountry"]) {
+							if code := radio.StationRegion(country); code != "" {
+								add("Publisher station address country code", code)
+							}
 						}
 					}
 				}

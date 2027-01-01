@@ -14,7 +14,43 @@ import (
 	"github.com/morsecodemedia/dj-morsecode/internal/ui"
 )
 
-var reviewedClassificationFields = []string{"name", "genre", "tags", "moods", "contexts", "energy"}
+var reviewedClassificationFields = []string{"name", "genre", "tags", "moods", "contexts", "energy", "language", "region"}
+
+func stationLocaleEvidence(evidence []stationEvidence) map[string][]radio.FieldEvidence {
+	fields := make(map[string][]radio.FieldEvidence)
+	for _, fact := range evidence {
+		var field, value string
+		switch {
+		case fact.source == "Publisher HTML language":
+			field, value = "language", radio.StationLanguage(fact.text)
+		case strings.HasSuffix(fact.source, " country code"):
+			field, value = "region", radio.StationRegion(fact.text)
+		}
+		if value != "" {
+			fields[field] = append(fields[field], radio.FieldEvidence{Value: value, Source: fact.source, Text: fact.text})
+		}
+	}
+	return fields
+}
+
+func localeValues(evidence []radio.FieldEvidence) []string {
+	var values []string
+	for _, item := range evidence {
+		if !slices.Contains(values, item.Value) {
+			values = append(values, item.Value)
+		}
+	}
+	return values
+}
+
+func suggestRefreshLocale(evidence []radio.FieldEvidence, fields map[string][]radio.FieldEvidence, field string) string {
+	values := localeValues(evidence)
+	if len(values) != 1 {
+		return ""
+	}
+	fields[field] = evidence
+	return values[0]
+}
 
 type stationClassificationReview struct {
 	Open, Loading bool
@@ -113,6 +149,10 @@ func (v stationClassificationReview) apply(s radio.Station) radio.Station {
 			s.Contexts = slices.Clone(next.Contexts)
 		case "energy":
 			s.Energy = next.Energy
+		case "language":
+			s.Language = next.Language
+		case "region":
+			s.Region = next.Region
 		}
 		var current []radio.FieldEvidence
 		for _, detail := range v.Draft.Evidence[field] {

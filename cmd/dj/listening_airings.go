@@ -16,7 +16,7 @@ type historicalAiring struct {
 
 type historicalAirings map[string][]cachedRadioSchedule
 
-func loadHistoricalAirings() historicalAirings {
+func loadHistoricalAirings(from, to, now time.Time) historicalAirings {
 	result := make(historicalAirings)
 	catalog, err := radio.OpenUserCatalog()
 	if err != nil {
@@ -32,6 +32,7 @@ func loadHistoricalAirings() historicalAirings {
 			if err != nil {
 				continue
 			}
+			result[station.ID] = append(result[station.ID], readArchivedPublisherAirings(path+".airings", from, to, now)...)
 			snapshot, err := readOfflineAuditFile[cachedRadioSchedule](path, 8<<20)
 			if err == nil && !snapshot.Checked.IsZero() {
 				result[station.ID] = append(result[station.ID], snapshot)

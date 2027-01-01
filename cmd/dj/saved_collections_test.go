@@ -228,3 +228,30 @@ func TestHistoryExportOmitsStreamAndLibraryPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestStationRefreshReviewsPublisherLanguageAndCountryIndependently(t *testing.T) {
+	evidence := stationLocaleEvidence(homepageClassification([]byte(`<html lang="fr-CA"><head>
+<script type="application/ld+json">{"@type":"RadioStation","address":{"addressCountry":"CA"}}</script>
+</head></html>`)))
+	fields := make(map[string][]radio.FieldEvidence)
+	draft := stationImportDraft{Evidence: fields}
+	draft.Proposal.Language = suggestRefreshLocale(evidence["language"], fields, "language")
+	draft.Proposal.Region = suggestRefreshLocale(evidence["region"], fields, "region")
+	before := radio.Station{ID: "stable", Name: "Fixture", Language: "en", Region: "US"}
+	for _, tc := range []struct{ field, language, region string }{
+		{"language", "fr-CA", "US"}, {"region", "en", "CA"},
+	} {
+		review := stationClassificationReview{Draft: &draft, Accepted: map[string]bool{tc.field: true}}
+		after := review.apply(before)
+		if after.ID != before.ID || after.Language != tc.language || after.Region != tc.region ||
+			len(after.ClassificationEvidence) != 1 || len(after.ClassificationEvidence[tc.field]) != 1 ||
+			after.ClassificationEvidence[tc.field][0].VerifiedOn == "" ||
+			len((stationEditor{Before: before, After: after}).changes()) == 0 {
+			t.Fatalf("%s review: %+v", tc.field, after)
+		}
+	}
+	conflicting := append(evidence["region"], radio.FieldEvidence{Value: "US"})
+	if value := suggestRefreshLocale(conflicting, nil, "region"); value != "" {
+		t.Fatalf("conflicting country evidence produced %q", value)
+	}
+}

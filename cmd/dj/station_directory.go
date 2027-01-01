@@ -185,6 +185,10 @@ func (d stationImportDraft) values(field string) []string {
 		return p.Moods
 	case "contexts":
 		return p.Contexts
+	case "language":
+		return []string{p.Language}
+	case "region":
+		return []string{p.Region}
 	case "energy":
 		if p.Energy > 0 {
 			return []string{strconv.Itoa(p.Energy)}

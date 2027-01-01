@@ -20,6 +20,7 @@ type SavedTrack struct {
 type savedTrackChange struct {
 	Track   SavedTrack
 	Removed bool
+	Import  string `json:",omitempty"`
 }
 
 type IntentChoice struct {

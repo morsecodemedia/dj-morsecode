@@ -1,11 +1,12 @@
 package podcast
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"github.com/morsecodemedia/dj-morsecode/internal/remote"
+	"io"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/morsecodemedia/dj-morsecode/internal/remote"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
@@ -135,7 +137,7 @@ func refreshFeed(ctx context.Context, address string, cached Feed, publicOnly bo
 			} `xml:"item"`
 		} `xml:"channel"`
 	}
-	if err = xml.Unmarshal(data, &doc); err != nil || strings.TrimSpace(doc.Channel.Title) == "" {
+	if err = decodePublisherRSS(data, &doc); err != nil || strings.TrimSpace(doc.Channel.Title) == "" {
 		return Feed{}, errors.New("publisher did not return a valid RSS podcast feed")
 	}
 	feed := Feed{Version: currentFeedVersion, URL: parsed.String(), Title: strings.TrimSpace(doc.Channel.Title), ETag: response.Header.Get("ETag"), Modified: response.Header.Get("Last-Modified")}
@@ -188,4 +190,29 @@ func refreshFeed(ctx context.Context, address string, cached Feed, publicOnly bo
 		feed.Episodes = append(feed.Episodes, item)
 	}
 	return feed, nil
+}
+
+func decodePublisherRSS(data []byte, document any) error {
+	decoder := xml.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(document); err != nil {
+		return err
+	}
+	for {
+		token, err := decoder.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		switch value := token.(type) {
+		case xml.Comment, xml.ProcInst:
+			continue
+		case xml.CharData:
+			if len(bytes.TrimSpace(value)) == 0 {
+				continue
+			}
+		}
+		return errors.New("unexpected data after the RSS document")
+	}
 }

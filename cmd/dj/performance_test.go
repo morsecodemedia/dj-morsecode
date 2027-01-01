@@ -3,9 +3,14 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/morsecodemedia/dj-morsecode/internal/lrclib"
+	"github.com/morsecodemedia/dj-morsecode/internal/metadata"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -94,5 +99,41 @@ func BenchmarkHomeKey(b *testing.B) {
 	key := tea.KeyMsg{Type: tea.KeyDown}
 	for range b.N {
 		_, _ = m.updateKey(key)
+	}
+}
+
+func BenchmarkEnrichmentSession(b *testing.B) {
+	titles := make([]string, 4096)
+	for i := range titles {
+		titles[i] = fmt.Sprintf("Synthetic track %d", i)
+	}
+	match := metadata.EnrichmentMatch{Provider: "fixture", Track: metadata.CanonicalTrack{Artist: "Fixture artist"}}
+	b.ReportAllocs()
+	for b.Loop() {
+		store := metadata.NewEnrichmentStore()
+		for _, title := range titles {
+			store.Put("Fixture artist", title, match)
+			if _, ok := store.Get("Fixture artist", title); !ok {
+				b.Fatal("enrichment cache missed the current track")
+			}
+		}
+	}
+}
+
+type lyricBenchmarkTransport struct{}
+
+func (lyricBenchmarkTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	const payload = `[{"id":42,"trackName":"Fixture song","artistName":"Fixture artist","albumName":"Fixture album","duration":180,"plainLyrics":"An authored synthetic fixture","syncedLyrics":"[00:01.00]An authored synthetic fixture\n[00:03.00]Second fixture line"}]`
+	return &http.Response{StatusCode: http.StatusOK, Request: req, Body: io.NopCloser(strings.NewReader(payload))}, nil
+}
+
+func BenchmarkRadioLyricLookup(b *testing.B) {
+	client := lrclib.Client{BaseURL: "https://fixture.test", HTTPClient: &http.Client{Transport: lyricBenchmarkTransport{}}}
+	b.ReportAllocs()
+	for b.Loop() {
+		match, err := client.FindRadioLyrics(b.Context(), "Fixture artist", "Fixture song", "Fixture album", 180*time.Second)
+		if err != nil || match.RecordID != 42 || !match.Timed {
+			b.Fatalf("unexpected fixture match: %+v, %v", match, err)
+		}
 	}
 }

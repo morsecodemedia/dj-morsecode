@@ -33,6 +33,9 @@ func guideScheduleURL(station radio.Station) string {
 	if station.ScheduleURL != "" {
 		return station.ScheduleURL
 	}
+	if isTheCurrentEndpoint(station.StreamURL) {
+		return theCurrentScheduleURL
+	}
 	for _, provider := range broadcasterAdapters {
 		if provider.matches(station.Homepage) {
 			return provider.scheduleURL

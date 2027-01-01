@@ -111,10 +111,27 @@ var djStories = map[string]metadata.TrackNote{
 		Source: "Tracy Chapman interview for the Library of Congress",
 		URL:    "https://www.about-tracy-chapman.net/library-of-congress-picks-tracy-chapmans-debut-album-for-the-national-recording-registry/",
 	},
+	"4203240e-57fe-4beb-a299-21dc8f04cf45": { // The Cranberries — Dreams (original studio recording)
+		Text:   "Mike Mahoney contributed backing vocals and additional sounds to the album recording.",
+		Source: "Island album liner notes, archived by Cranberries World",
+		URL:    "https://cranberriesworld.com/music/discography/everybody-else-is-doing-it-so-why-cant-we/",
+	},
+	"c181fb92-5699-43ee-9f6e-c7ddc338aea3": { // The Cranberries — Linger (album version)
+		Text:   "The opening with guitar, strings and Dolores O’Riordan’s humming was already part of the demo arrangement.",
+		Source: "Stephen Street and Noel Hogan, Sound On Sound",
+		URL:    "https://www.soundonsound.com/techniques/classic-tracks-cranberries-linger",
+	},
 }
 
 // These facts refer to the same confirmed recordings as their lead notes.
 var additionalDJStories = map[string][]metadata.TrackNote{
+	"4203240e-57fe-4beb-a299-21dc8f04cf45": {
+		{Text: "The single arrived before the debut album. Producer Stephen Street recalled that Island postponed the album after early reviews had already gone out.", Source: "Stephen Street, Life of the Record", URL: "https://lifeoftherecord.com/the-cranberries-notes"},
+	},
+	"c181fb92-5699-43ee-9f6e-c7ddc338aea3": {
+		{Text: "The band asked to work with Stephen Street after signing to Island because they admired his work with the Smiths.", Source: "Noel Hogan, The Guardian", URL: "https://www.theguardian.com/music/2017/may/08/the-cranberries-how-we-made-linger-dolores-oriordan-noel-hogan"},
+		{Text: "The album version was recorded at Windmill Lane in Dublin and mixed at Maison Rouge in London.", Source: "MusicBrainz album recording credits", URL: "https://musicbrainz.org/release/4352d3f2-d530-34f8-b680-68d29995943e"},
+	},
 	"9aa2be7b-8fb0-4187-bce4-9bb4e84815fc": {
 		{Text: "Peter Hook played the bass part on a six-string instrument tuned an octave below a guitar.", Source: "Peter Hook, Song Exploder", URL: "https://songexploder.net/wp-content/uploads/2023/05/Song-Exploder-New-Order-Transcript.pdf"},
 		{Text: "The band sent Bernard Sumner’s vocal through spring reverb, then recorded the result back through a speaker.", Source: "Peter Hook, Song Exploder", URL: "https://songexploder.net/wp-content/uploads/2023/05/Song-Exploder-New-Order-Transcript.pdf"},

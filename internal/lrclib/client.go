@@ -15,6 +15,8 @@ import (
 const baseURL = "https://lrclib.net"
 const durationTolerance = 5 * time.Second
 
+var lookupHTTPClient = remote.WithBudget(remote.Client(8*time.Second, ""), "lrclib")
+
 type Result struct {
 	ID           int     `json:"id"`
 	TrackName    string  `json:"trackName"`
@@ -104,7 +106,7 @@ func NewClient() *Client {
 
 	return &Client{
 		BaseURL:    baseURL,
-		HTTPClient: remote.WithBudget(http.DefaultClient, "lrclib"),
+		HTTPClient: lookupHTTPClient,
 	}
 
 }

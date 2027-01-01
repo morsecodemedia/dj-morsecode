@@ -33,7 +33,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - run: go test ./cmd/dj -run '^TestShareableDiagnosticsRedactProviderAndPathSentinels$' -count=1
+      - run: go test ./cmd/dj -run '^Test(ShareableDiagnosticsRedactProviderAndPathSentinels|PrivatePortabilityExcludesCredentialsAndAbsoluteLocalPaths|PublisherCalendarOmitPrivateLocators|PublicBroadcastListingOmitsPrivateDestination)$' -count=1
 
   playback:
     name: mpv smoke
@@ -77,6 +77,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+      - run: python3 -B tools/check_performance.py
       - name: Check large-library operation budgets
         shell: bash
         run: |

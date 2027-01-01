@@ -666,7 +666,7 @@ dj queue-import-review list.m3u8 NAME substitutions.json
 dj state-check
 ```
 
-Transcript import supports local VTT, SRT, and text. Press `v` in the transcript reader to move between available editions. Moment collections play through local files and downloaded episodes. Each finished excerpt advances the saved checkpoint. Use `--restart` to begin again.
+Transcript import supports local VTT, SRT, plain text, and Changelog-style Markdown. Markdown speaker labels and published time anchors are preserved. [Changelog transcript format](https://github.com/thechangelog/transcripts) Press `v` in the transcript reader to move between available editions. Moment collections play through local files and downloaded episodes. Each finished excerpt advances the saved checkpoint. Use `--restart` to begin again.
 
 An approved offline pack keeps the remaining unscheduled episodes if scheduling is interrupted. Resume checks estimated space again. Episode identity review keeps the original local identity for approved feed changes so existing status and bookmarks still resolve. Audiobook rehearsal compares ordered parts and reports where the book checkpoint, completion markers, and moments would map. Queue import review accepts an optional JSON object mapping original playlist rows to reviewed local replacement paths. Use `--apply` to confirm and save the resulting queue.
 
@@ -1008,6 +1008,7 @@ Set `DJ_MORSECODE_PLAYBACK_INCIDENTS=1` to keep a bounded local capture for `dj 
 | Listening and history CSV, backup and migration bundles | Listening timestamps, preferences, and potentially private paths or source URLs. |
 | Playlist exports, transcript editions, broadcast recordings and clip exports | File references, publisher text, or recorded audio. |
 | Agenda iCalendar | Scheduled show titles and times, with supported public links. |
+| Reversible migration receipt | Private copies of the destination files changed by the reviewed migration. |
 
 Review explicit exports before sharing them outside your own devices.
 
@@ -1015,9 +1016,11 @@ Review explicit exports before sharing them outside your own devices.
 
 For a station that publishes a direct iCalendar feed, set its schedule URL to the feed URL and run `agenda-radio refresh`. The CLI uses explicit publisher occurrence identifiers to preserve moves, including across calendar days. Unambiguous same-day matching is available for publisher rows with series identity alone.
 
+Find **The Current** in the built-in station catalog. Its schedule provides dated show and host metadata for published current and past airings. Its direct MP3 and AAC endpoints also support publisher playlist timing when the track identity matches and the endpoint is calibrated. [The Current schedule](https://www.thecurrent.org/schedule/the-current)
+
 WWOZ's dated schedule uses Central time and the current published week. The adapter rejects an out-of-date week when refreshing. KEXP, KUTX, and WFMU expose presenter information where their listings separate it from the show title. [WWOZ schedule](https://www.wwoz.org/schedule)
 
-Run `python3 -B tools/check_performance.py` to check playback sampling, large history projection, and library search latency and allocations.
+Run `python3 -B tools/check_performance.py` to check playback sampling, large history projection, library search, enrichment cache churn, and fixture-backed lyric lookup latency and allocations. The in-memory enrichment cache holds up to 512 track matches.
 
 For a local release check, pass `--rollback` to `tools/release/rehearse_upgrade.py` with archives for your platform. The older build reopens the catalog, calibration, and offline metadata using `state-check`, `radio-lyric-calibrate`, and `offline-audit`. Use a baseline archive that has these commands.
 
@@ -1027,7 +1030,7 @@ For a local release check, pass `--rollback` to `tools/release/rehearse_upgrade.
 | `dj agenda-radio details STATION_ID` | See program descriptions, followed status, and any supplied presenter, language, or topic. Imported iCalendar can supply these with `X-PRESENTER`, `X-LANGUAGE`, and `CATEGORIES`. |
 | `dj agenda-next` | Check what is on now and what starts next. Saved YouTube events offer the explicit browser handoff command. |
 | `dj blind-blocks` | List configured blocks. Use `preview` for today's windows, `add FILE.json` for a reviewed addition, and `remove NUMBER` for a reviewed removal. The JSON uses the same block fields as `schedule-blind-blocks.json`. |
-| `dj library-editions local QUERY` | Browse artist and album matches in local files. The `jellyfin` and `navidrome` scopes show a preview over the first 1,000 tracks of the configured default library. |
+| `dj library-editions local QUERY` | Find editions by artist or album and list all their tracks. Use `jellyfin` or `navidrome` for a configured default server, add `--library ID` to select a named server, or use `all` to compare local and configured remote libraries. Remote scans read up to 200,000 tracks per library within a two-minute command budget. The combined view accepts up to 200,000 tracks with album metadata and keeps different provider album IDs separate. |
 | `dj music-handoff preview URL` | See the canonical browser destination and existing saved link. Use `save` to review a new link or a changed playlist context, `import FILE` to review a batch, or `open` to confirm opening it. Use `group NAME ORDERED_LINKS.txt` to review and save a collection in playlist order. |
 | `dj recording-connections MUSICBRAINZ_ID` | View sourced relationships and indexed local copies. Add `--remote` to check configured Jellyfin and Navidrome libraries for exact recording IDs. Use `--open NUMBER` for a reviewed browser handoff. |
 
@@ -1064,6 +1067,8 @@ dj migration-manifest export private-bundle
 dj migration-manifest preview private-bundle
 dj migration-manifest apply private-bundle
 dj migration-manifest resume private-bundle
+dj migration-manifest apply-reversible private-bundle
+dj migration-manifest rollback private-bundle
 dj offline-migration export private-audio DOWNLOAD_ID
 dj offline-migration preview private-audio
 dj offline-migration import private-audio
@@ -1072,6 +1077,10 @@ dj listening-drilldown 2026-12-01 2026-12-31 station:STATION_ID
 ```
 
 The migration manifest records verified fingerprints for catalog, state, calibration, listening editions and subscriptions. Preview verifies the bundle and checks the destination using the existing import reviews. Use `apply` to review and confirm each component in order. Decline a component to pause. Use `resume` with the same bundle and destination to skip completed components and review the pending one again. An interrupted component may already have made some changes. Keep the bundle and the destination's migration receipts private.
+
+Use `apply-reversible` to stage the catalog, portable listening state, calibration, listening editions, and podcast subscriptions in a temporary profile. It supports up to 1,000 destination files and 32 MiB of state per snapshot. Use `rollback` with the same bundle to review the recorded changes. Rollback refuses files edited since the migration and removes only saved-track rows created by that import. Close other DJ MorseCode sessions and stop queue playback before applying or rolling back. Keep the destination receipt private.
+
+Keep the saved-track import ID printed by a confirmed `state-import` or regular migration. Run `dj state-undo-saved-tracks IMPORT_ID` to review and undo the saved-track rows added by that import. Earlier saved tracks, later edits, playback history, and other imported settings stay in place.
 
 Offline migration carries selected completed episodes, their metadata and protection flags. Preview checks the audio against the manifest and reports space needed. Import checks the destination budget and available disk space, asks for confirmation, and keeps existing downloads. Progress and bookmarks travel with the state and listening editions exports.
 

@@ -31,6 +31,7 @@ type MediaItem struct {
 	Artist               string
 	Title                string
 	Album                string                                  `json:",omitempty"`
+	AlbumID              string                                  `json:",omitempty"`
 	Genre                string                                  `json:",omitempty"`
 	ISRC                 string                                  `json:",omitempty"`
 	RecordingID          string                                  `json:",omitempty"`

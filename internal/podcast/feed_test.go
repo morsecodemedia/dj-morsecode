@@ -2,6 +2,7 @@ package podcast
 
 import (
 	"context"
+	"encoding/xml"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -100,5 +101,19 @@ func TestTranscriptFallsBackAndCanChangeVersions(t *testing.T) {
 	plain, version, err := ReadTranscriptVersion(t.Context(), item, 3)
 	if err != nil || version != 3 || plain.Timed || len(plain.Cues) != 1 || plain.Cues[0].Text != "Plain version" {
 		t.Fatalf("alternate: %+v, %d, %v", plain, version, err)
+	}
+}
+
+func TestPublisherRSSRejectsTrailingDocuments(t *testing.T) {
+	var doc struct {
+		XMLName xml.Name `xml:"rss"`
+	}
+	if err := decodePublisherRSS([]byte("<rss/> <!-- ok -->\n"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range []string{"<rss/>", "junk", "<unclosed"} {
+		if err := decodePublisherRSS([]byte("<rss/>"+extra), &doc); err == nil {
+			t.Fatalf("accepted trailing RSS data %q", extra)
+		}
 	}
 }

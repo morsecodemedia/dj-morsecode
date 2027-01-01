@@ -29,13 +29,15 @@ type Client struct {
 	lastRequest time.Time
 }
 
+var lookupHTTPClient = remote.WithBudget(remote.Client(10*time.Second, ""), "musicbrainz")
+
 func NewClient(
 	userAgent string,
 ) *Client {
 
 	return &Client{
 		baseURL:         defaultBaseURL,
-		httpClient:      remote.WithBudget(&http.Client{Timeout: 10 * time.Second}, "musicbrainz"),
+		httpClient:      lookupHTTPClient,
 		userAgent:       userAgent,
 		requestInterval: minimumRequestInterval,
 	}

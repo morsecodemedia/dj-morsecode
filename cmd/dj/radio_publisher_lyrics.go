@@ -127,6 +127,8 @@ func radioPublisherAdapter(station radio.Station, endpoint string) (string, stri
 		address, scope, read = soma, "somafm-playlist", readSomaRadioPlay
 	} else if fm := twentyFourSevenPlaylistURL(endpoint); fm != "" {
 		address, scope, read = fm, "24seven-fm-now-playing", readTwentyFourSevenRadioPlay
+	} else if isTheCurrentEndpoint(endpoint) {
+		address, scope, read = theCurrentScheduleURL, "the-current-schedule", readTheCurrentRadioPlay
 	} else if !isKEXPURL(station.Homepage) {
 		return "", "", nil
 	}

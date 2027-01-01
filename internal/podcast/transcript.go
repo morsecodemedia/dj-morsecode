@@ -60,7 +60,7 @@ func transcriptPriority(kind string) int {
 		return 4
 	case "application/json", "application/xml", "text/xml", "application/podlove+xml":
 		return 3
-	case "text/html":
+	case "text/html", "text/markdown":
 		return 2
 	case "text/plain":
 		return 1
@@ -157,6 +157,9 @@ var plainSpeaker = regexp.MustCompile(`^(?:[\pL][\pL\pM.'-]*)(?: [\pL][\pL\pM.'-
 func parseTranscript(data, kind string) (Transcript, error) {
 	kind = transcriptMediaType(kind)
 	content := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(strings.TrimPrefix(data, "\ufeff"))
+	if kind == "text/markdown" {
+		return parseMarkdownTranscript(content), nil
+	}
 	if kind == "application/podlove+xml" || kind == "application/xml" || kind == "text/xml" {
 		return parsePodloveTranscript(content)
 	}
@@ -301,7 +304,9 @@ func ParseLocalTranscript(data, extension string) (Transcript, error) {
 		return parseTranscript(data, "application/x-subrip")
 	case ".vtt":
 		return parseTranscript(data, "text/vtt")
+	case ".md", ".markdown":
+		return parseTranscript(data, "text/markdown")
 	default:
-		return Transcript{}, fmt.Errorf("choose a local .txt, .srt, or .vtt file")
+		return Transcript{}, fmt.Errorf("choose a local .txt, .srt, .vtt, or .md file")
 	}
 }

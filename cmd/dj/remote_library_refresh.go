@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -41,50 +40,15 @@ func refreshRemoteLibraryCommand(args []string, out io.Writer) error {
 	if len(args) < 1 || len(args) > 2 || len(args) == 2 && strings.HasPrefix(args[1], "--") {
 		return fmt.Errorf("use dj remote-library-refresh jellyfin|navidrome [LIBRARY_ID] [--apply] [--skip-unchanged]")
 	}
-	var client remoteCatalogPager
+	id := ""
 	if len(args) == 2 {
-		libraries, close, err := openExtraRemoteLibraries()
-		defer close()
-		switch args[0] {
-		case "jellyfin":
-			i := slices.IndexFunc(libraries.Jellyfin, func(c *jellyfin.Client) bool { return strings.EqualFold(c.CatalogSource().ID, args[1]) })
-			if i >= 0 {
-				client = libraries.Jellyfin[i]
-			}
-		case "navidrome":
-			i := slices.IndexFunc(libraries.Navidrome, func(c *navidrome.Client) bool { return strings.EqualFold(c.CatalogSource().ID, args[1]) })
-			if i >= 0 {
-				client = libraries.Navidrome[i]
-			}
-		}
-		if client == nil && err != nil {
-			return err
-		}
-	} else {
-		switch args[0] {
-		case "jellyfin":
-			c, close, err := jellyfin.Open(os.Getenv("DJ_MORSECODE_JELLYFIN_URL"), os.Getenv("DJ_MORSECODE_JELLYFIN_USERNAME"), providerCredential("jellyfin"))
-			if err != nil {
-				return err
-			}
-			if c != nil {
-				defer close()
-				client = c
-			}
-		case "navidrome":
-			c, close, err := navidrome.Open(os.Getenv("DJ_MORSECODE_NAVIDROME_URL"), providerCredential("navidrome"))
-			if err != nil {
-				return err
-			}
-			if c != nil {
-				defer close()
-				client = c
-			}
-		}
+		id = args[1]
 	}
-	if client == nil {
-		return fmt.Errorf("the selected remote music library is unavailable")
+	client, close, err := openRemoteCatalog(args[0], id)
+	if err != nil {
+		return err
 	}
+	defer close()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	report, reused, err := refreshRemoteCatalog(ctx, client, apply, skipUnchanged)
@@ -97,6 +61,59 @@ func refreshRemoteLibraryCommand(args []string, out io.Writer) error {
 	}
 	_, err = fmt.Fprintf(out, "%d added · %d changed · %d removed · %d unchanged\n", report.Added, report.Changed, report.Removed, report.Unchanged)
 	return err
+}
+
+func openRemoteCatalog(provider, id string) (remoteCatalogPager, func(), error) {
+	if id != "" {
+		libraries, close, err := openExtraRemoteLibraries()
+		clients := catalogPagers(libraries, provider)
+		for _, client := range clients {
+			if strings.EqualFold(client.CatalogSource().ID, id) {
+				return client, close, nil
+			}
+		}
+		close()
+		if err != nil {
+			return nil, nil, err
+		}
+	} else {
+		switch provider {
+		case "jellyfin":
+			client, close, err := jellyfin.Open(os.Getenv("DJ_MORSECODE_JELLYFIN_URL"), os.Getenv("DJ_MORSECODE_JELLYFIN_USERNAME"), providerCredential("jellyfin"))
+			if err != nil {
+				return nil, nil, err
+			}
+			if client != nil {
+				return client, close, nil
+			}
+		case "navidrome":
+			client, close, err := navidrome.Open(os.Getenv("DJ_MORSECODE_NAVIDROME_URL"), providerCredential("navidrome"))
+			if err != nil {
+				return nil, nil, err
+			}
+			if client != nil {
+				return client, close, nil
+			}
+		}
+	}
+	return nil, nil, errRemoteCatalogUnavailable
+}
+
+var errRemoteCatalogUnavailable = errors.New("the selected remote music library is unavailable")
+
+func catalogPagers(libraries remoteLibraries, provider string) []remoteCatalogPager {
+	var clients []remoteCatalogPager
+	if provider == "jellyfin" || provider == "all" {
+		for _, client := range libraries.Jellyfin {
+			clients = append(clients, client)
+		}
+	}
+	if provider == "navidrome" || provider == "all" {
+		for _, client := range libraries.Navidrome {
+			clients = append(clients, client)
+		}
+	}
+	return clients
 }
 
 type remoteCatalogBaseline struct {

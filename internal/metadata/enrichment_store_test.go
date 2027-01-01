@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"strconv"
 	"testing"
 	"time"
 )
@@ -102,5 +103,21 @@ func TestPlaybackEnrichmentSeparatesAlbumAndDuration(t *testing.T) {
 		if _, ok := store.GetPlayback(other); ok {
 			t.Fatalf("studio match crossed recording versions: %+v", other)
 		}
+	}
+}
+
+func TestEnrichmentStoreBoundsLongSessions(t *testing.T) {
+	store := NewEnrichmentStore()
+	for i := range 8 * enrichmentStoreLimit {
+		store.Put("fixture", strconv.Itoa(i), EnrichmentMatch{Provider: "fixture"})
+	}
+	if len(store.matches) != enrichmentStoreLimit || len(store.order) != enrichmentStoreLimit {
+		t.Fatalf("cache has %d entries and %d slots", len(store.matches), len(store.order))
+	}
+	if _, ok := store.Get("fixture", "0"); ok {
+		t.Fatal("old track was not evicted")
+	}
+	if _, ok := store.Get("fixture", strconv.Itoa(8*enrichmentStoreLimit-1)); !ok {
+		t.Fatal("newest track was not retained")
 	}
 }

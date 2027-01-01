@@ -36,9 +36,9 @@ func (m model) paletteCommands() []paletteCommand {
 		{Label: "Customize Home", Shortcut: "H"},
 		{Label: "Audio leveling"},
 		{Label: "ASCII visualizer"},
+		{Label: "Show calendar"},
 		{Label: "Radio show guide"},
 		{Label: "Followed radio shows"},
-		{Label: "Followed show calendar"},
 		{Label: "DJ schedule"},
 		{Label: "Programming rules"},
 		{Label: "Rotation preview"},
@@ -152,7 +152,7 @@ func (m model) updatePalette(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if command.Label == "DJ schedule" {
 			return m.openDJSchedule(), nil
 		}
-		if command.Label == "Followed show calendar" {
+		if command.Label == "Show calendar" {
 			return m.openShowCalendar()
 		}
 		if command.Label == "Followed radio shows" {

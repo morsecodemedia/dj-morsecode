@@ -54,10 +54,26 @@ func (m model) preparePlaySchedule(now time.Time) (playScheduleState, error) {
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	until := midnight.AddDate(0, 0, 1)
 	var slots []scheduledListen
+	unfollowed := make(map[string]bool)
 	for _, e := range m.ShowCalendar.Entries {
 		p := e.Program
 		if !p.Cancelled && p.End.After(now) && p.Start.Before(until) {
 			slots = append(slots, scheduledListen{Start: p.Start, End: p.End, Title: p.Title, StationID: e.Show.StationID, ShowID: p.ShowID, AiringID: icalUID(e.Show, p)})
+		}
+	}
+	if m.ShowCalendar.Agenda != nil {
+		rows, _, err := collectShowAgenda([]string{now.Format(time.DateOnly), "day", "radio"}, now)
+		if err != nil {
+			return playScheduleState{}, err
+		}
+		for _, row := range rows {
+			if row.Cancelled || !row.End.After(now) || slices.ContainsFunc(slots, func(slot scheduledListen) bool {
+				return slot.AiringID == row.ID
+			}) {
+				continue
+			}
+			slots = append(slots, scheduledListen{Start: row.Start, End: row.End, Title: row.Title, StationID: row.Source, ShowID: row.ShowID, AiringID: row.ID})
+			unfollowed[row.ID] = !row.Followed
 		}
 	}
 	rules, err := readDJSchedule()
@@ -113,7 +129,13 @@ func (m model) preparePlaySchedule(now time.Time) (playScheduleState, error) {
 			}
 		}
 	}
-	return playScheduleState{Policy: policy, Slots: slots, Current: -1, Until: until, BlindMusic: music}, nil
+	skipped := make(map[int]bool)
+	for i, slot := range slots {
+		if unfollowed[slot.AiringID] {
+			skipped[i] = true
+		}
+	}
+	return playScheduleState{Policy: policy, Slots: slots, Current: -1, Until: until, BlindMusic: music, Skipped: skipped}, nil
 }
 
 func blindBlockWindow(block scheduleBlindBlock, day time.Time) (time.Time, time.Time, bool, error) {

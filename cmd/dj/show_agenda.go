@@ -26,14 +26,16 @@ type agendaYouTubeEvent struct {
 }
 
 type agendaEntry struct {
-	BroadcastStatus            string
-	Series, Description, Link  string
-	Presenter, Language, Topic string
-	OriginalStart              time.Time
-	Kind, Title, Source, ID    string
-	Start, End                 time.Time
-	CachedAt                   time.Time
-	Cancelled                  bool
+	Followed                         bool
+	ShowID, VideoStatus, StationName string
+	BroadcastStatus                  string
+	Series, Description, Link        string
+	Presenter, Language, Topic       string
+	OriginalStart                    time.Time
+	Kind, Title, Source, ID          string
+	Start, End                       time.Time
+	CachedAt                         time.Time
+	Cancelled                        bool
 }
 
 func agendaYouTubeID(raw string) string {
@@ -226,6 +228,7 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 		if err != nil {
 			return nil, 0, err
 		}
+		followed, _ := readFollowedRadioShows()
 		for _, station := range catalog.Stations() {
 			if guideScheduleURL(station) == "" {
 				continue
@@ -238,7 +241,10 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 			for _, program := range schedule.Programs {
 				show := followedRadioShow{StationID: station.ID, ShowID: program.ShowID, Title: program.Title}
 				id := icalUID(show, program)
-				add(agendaEntry{Kind: "radio", Title: program.Title, Source: station.ID, Series: station.ID + "/" + agendaSeriesName(program), Description: station.Name + " " + program.Description, Presenter: program.Presenter, Language: program.Language, Topic: program.Topic, Link: agendaStationLink(station.ID, station.Homepage), ID: id, OriginalStart: program.OriginalStart, Start: program.Start, End: program.End, CachedAt: schedule.CachedAt, Cancelled: program.Cancelled})
+				isFollowed := slices.ContainsFunc(followed, func(f followedRadioShow) bool {
+					return f.StationID == station.ID && showMatches(f, program)
+				})
+				add(agendaEntry{Kind: "radio", Title: program.Title, Source: station.ID, StationName: station.Name, Series: station.ID + "/" + agendaSeriesName(program), Description: station.Name + " " + program.Description, Presenter: program.Presenter, Language: program.Language, Topic: program.Topic, Link: agendaStationLink(station.ID, station.Homepage), ID: id, ShowID: program.ShowID, Followed: isFollowed, OriginalStart: program.OriginalStart, Start: program.Start, End: program.End, CachedAt: schedule.CachedAt, Cancelled: program.Cancelled})
 			}
 		}
 	}
@@ -251,9 +257,10 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 		if err != nil {
 			return nil, 0, err
 		}
+		metadata := readAgendaVideoCache()
 		for id, e := range events {
 			if agendaVideoID.MatchString(id) {
-				add(agendaEntry{Kind: "youtube", Title: e.Title, Source: e.Host, Series: id, ID: id, Start: e.Start, End: e.End})
+				add(projectAgendaVideo(id, e, metadata[id], now))
 			}
 		}
 	}
@@ -276,7 +283,7 @@ func collectShowAgenda(args []string, now time.Time) ([]agendaEntry, int, error)
 		}
 		for key, airing := range schedule {
 			add(agendaEntry{Kind: "broadcast", Title: airing.Title, Source: airing.Plan,
-				Series: airing.Plan, ID: "broadcast:" + key, Start: airing.Start, End: airing.End, BroadcastStatus: airing.Status, Cancelled: airing.Status == "canceled"})
+				Series: airing.Plan, ID: "broadcast:" + key, Start: airing.Start, End: airing.End, BroadcastStatus: airing.Status, Cancelled: airing.Status == "canceled" || airing.Status == "rescheduled"})
 		}
 		for name, plan := range plans {
 			key := broadcastAiringKey(broadcastAiring{Plan: name, Start: plan.Start})
@@ -304,7 +311,7 @@ func renderShowAgenda(args []string, out io.Writer, now time.Time) error {
 		case row.Kind == "broadcast":
 			status = " · " + row.BroadcastStatus
 		case row.Kind == "youtube":
-			status = " · saved time"
+			status = " · " + row.VideoStatus
 		case !row.CachedAt.IsZero():
 			status = " · cached on " + row.CachedAt.In(now.Location()).Format(time.DateOnly)
 		}

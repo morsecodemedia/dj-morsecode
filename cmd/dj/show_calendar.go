@@ -20,17 +20,19 @@ type showAiring struct {
 }
 
 type showCalendar struct {
-	Lineup      *scheduleLineupReview
-	Open        bool
-	Index       int
-	Entries     []showAiring
-	LastFetch   time.Time
-	Request     uint64
-	Status      string
-	Notice      string
-	NoticeUntil time.Time
-	Notified    map[string]bool
-	Settings    reminderSettings
+	Agenda        *unifiedCalendar
+	AgendaRequest uint64
+	Lineup        *scheduleLineupReview
+	Open          bool
+	Index         int
+	Entries       []showAiring
+	LastFetch     time.Time
+	Request       uint64
+	Status        string
+	Notice        string
+	NoticeUntil   time.Time
+	Notified      map[string]bool
+	Settings      reminderSettings
 }
 
 type reminderSettings struct {
@@ -40,13 +42,14 @@ type reminderSettings struct {
 type showCalendarResult struct {
 	Request  uint64
 	Entries  []showAiring
+	Selected []showAiring
 	Failures int
 }
 
-func showCalendarCommand(shows []followedRadioShow, request uint64, now time.Time) tea.Cmd {
+func showCalendarCommand(shows, selected []followedRadioShow, request uint64, now time.Time) tea.Cmd {
 	// Capture station data on the UI goroutine before fetching publisher data.
 	byURL := make(map[string][]followedRadioShow)
-	for _, show := range shows {
+	for _, show := range slices.Concat(shows, selected) {
 		if station, ok := radio.Find(show.StationID); ok {
 			if address := guideScheduleURL(*station); address != "" {
 				byURL[address] = append(byURL[address], show)
@@ -78,7 +81,12 @@ func showCalendarCommand(shows []followedRadioShow, request uint64, now time.Tim
 						Start: program.Start, End: program.End, OriginalStart: program.OriginalStart, Cancelled: program.Cancelled}, overrides)
 					adjusted.Start, adjusted.End, adjusted.Cancelled, adjusted.OriginalStart = row.Start, row.End, row.Cancelled, row.OriginalStart
 					if adjusted.End.After(now) && adjusted.Start.Before(end) {
-						result.Entries = append(result.Entries, showAiring{show, adjusted, !schedule.CachedAt.IsZero()})
+						airing := showAiring{show, adjusted, !schedule.CachedAt.IsZero()}
+						if slices.Contains(shows, show) {
+							result.Entries = append(result.Entries, airing)
+						} else {
+							result.Selected = append(result.Selected, airing)
+						}
 					}
 				}
 			}
@@ -96,7 +104,11 @@ func showCalendarCommand(shows []followedRadioShow, request uint64, now time.Tim
 func (m model) openShowCalendar() (tea.Model, tea.Cmd) {
 	m = m.leaveCommandMode()
 	m.ShowCalendar.Open = true
-	return m.refreshShowCalendar(time.Now(), false)
+	now := time.Now()
+	m.ShowCalendar.Agenda = &unifiedCalendar{date: now, rangeName: "week"}
+	m, agenda := m.loadUnifiedCalendar(false, "", now)
+	m, followed := m.refreshShowCalendar(now, false)
+	return m, tea.Batch(agenda, followed)
 }
 
 func (m model) refreshShowCalendar(now time.Time, remindersOnly bool) (model, tea.Cmd) {
@@ -117,7 +129,23 @@ func (m model) refreshShowCalendar(now time.Time, remindersOnly bool) (model, te
 	if view.Open {
 		view.Status = "Loading the next seven days…"
 	}
-	return m, showCalendarCommand(shows, view.Request, now)
+	var selected []followedRadioShow
+	if m.PlaySchedule.Enabled {
+		for i, slot := range m.PlaySchedule.Slots {
+			if slot.StationID == "" || m.PlaySchedule.Skipped[i] || !slot.End.After(now) {
+				continue
+			}
+			show := followedRadioShow{StationID: slot.StationID, ShowID: slot.ShowID, Title: slot.Title}
+			matches := func(candidate followedRadioShow) bool {
+				return candidate.StationID == slot.StationID &&
+					sameScheduledShow(slot, radioProgram{ShowID: candidate.ShowID, Title: candidate.Title})
+			}
+			if !slices.ContainsFunc(shows, matches) && !slices.ContainsFunc(selected, matches) {
+				selected = append(selected, show)
+			}
+		}
+	}
+	return m, showCalendarCommand(shows, selected, view.Request, now)
 }
 
 func (m model) receiveShowCalendar(msg showCalendarResult) model {
@@ -132,7 +160,7 @@ func (m model) receiveShowCalendar(msg showCalendarResult) model {
 		view.Status = fmt.Sprintf("%d publisher schedules unavailable.", msg.Failures)
 	}
 	var changed string
-	m.PlaySchedule, changed = reconcilePlaySchedule(m.PlaySchedule, msg.Entries, time.Now())
+	m.PlaySchedule, changed = reconcilePlaySchedule(m.PlaySchedule, slices.Concat(msg.Entries, msg.Selected), time.Now())
 	if changed != "" {
 		m.ShowCalendar.Status = appendPlaybackStatus(m.ShowCalendar.Status, changed)
 		m = m.updateScheduleResume()

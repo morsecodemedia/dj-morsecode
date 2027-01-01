@@ -232,13 +232,15 @@ func prepareStationEvidence(rawURL, rawHomepage string, out io.Writer, result *d
 	}
 	fmt.Fprintf(out, "Stream URL %q\n", proposal.StreamURL)
 
-	var locale map[string][]string = make(map[string][]string)
-	for _, fact := range evidence {
-		switch {
-		case fact.source == "Publisher HTML language":
-			locale["language"] = append(locale["language"], fact.text)
-		case strings.HasSuffix(fact.source, " country code"):
-			locale["region"] = append(locale["region"], fact.text)
+	locale := stationLocaleEvidence(evidence)
+	if stationID != "" {
+		proposal.Language = suggestRefreshLocale(locale["language"], evidenceByField, "language")
+		proposal.Region = suggestRefreshLocale(locale["region"], evidenceByField, "region")
+		if proposal.Language == "" {
+			delete(locale, "language")
+		}
+		if proposal.Region == "" {
+			delete(locale, "region")
 		}
 	}
 	var nameSuggestion *radio.FieldEvidence
@@ -250,7 +252,8 @@ func prepareStationEvidence(rawURL, rawHomepage string, out io.Writer, result *d
 			classifierEvidence = append(classifierEvidence, stationEvidence{result.Source + " name", result.Name})
 		}
 		nameSuggestion, err = classifyStation(classifier, &proposal, evidenceByField, classifierEvidence, map[string][]string{
-			"genre": genres, "tags": tags, "moods": moods, "contexts": contexts, "language": locale["language"], "region": locale["region"],
+			"genre": genres, "tags": tags, "moods": moods, "contexts": contexts,
+			"language": localeValues(locale["language"]), "region": localeValues(locale["region"]),
 		})
 		if err != nil {
 			fmt.Fprintf(out, "Classifier unavailable (%q). Review the existing proposals.\n", err.Error())

@@ -169,7 +169,7 @@ func (e stationEditor) changes() []string {
 			rows = append(rows, field.Name, "− "+before, "+ "+after)
 		}
 	}
-	for _, field := range []string{"genre", "moods", "contexts", "energy"} {
+	for _, field := range []string{"genre", "moods", "contexts", "energy", "language", "region"} {
 		before, after := stationClassificationValue(e.Before, field), stationClassificationValue(e.After, field)
 		if before != after {
 			rows = append(rows, field, "− "+before, "+ "+after)
@@ -247,6 +247,10 @@ func stationClassificationValue(s radio.Station, field string) string {
 		return strings.Join(s.Moods, ", ")
 	case "contexts":
 		return strings.Join(s.Contexts, ", ")
+	case "language":
+		return s.Language
+	case "region":
+		return s.Region
 	case "energy":
 		if s.Energy > 0 {
 			return strconv.Itoa(s.Energy)

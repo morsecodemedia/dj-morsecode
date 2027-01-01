@@ -966,6 +966,8 @@ Audio output selection takes effect on the next launch. DJ MorseCode uses the sy
 
 Assisted Station Import and classification refresh show the source, observation date, and reason for catalog suggestions. Publisher descriptions and schedules can support classification. Recent qualified recording matches appear as supporting context in refresh and batch evidence reviews.
 
+In the station editor, press `r` to refresh classification. Review language and region as separate fields with **Space**. Language can come from the publisher page’s declared language. A country code can come from the station address in the publisher’s structured metadata. Press **Enter** to review the accepted changes before saving.
+
 Use `dj catalog-conflicts STATION_ID SOURCES.json` to compare two or more directory or publisher candidates against an existing station. In the JSON array, provide `Source` and `ObservedOn` in YYYY-MM-DD format, plus the available `Name`, `Genre`, `Tags`, `Moods`, `Contexts`, or `StreamURL` values. Choose a source for each changed field or press Enter to keep your current value. The command previews all changes, asks for final confirmation, and checks that the catalog still matches the reviewed version. When you change the primary stream, the previous stream becomes a backup.
 
 ```bash
@@ -1073,7 +1075,7 @@ The migration manifest records verified fingerprints for catalog, state, calibra
 
 Offline migration carries selected completed episodes, their metadata and protection flags. Preview checks the audio against the manifest and reports space needed. Import checks the destination budget and available disk space, asks for confirmation, and keeps existing downloads. Progress and bookmarks travel with the state and listening editions exports.
 
-The retention preview shows journal and derived-view counts before and after the proposed limits. The drilldown groups activity by station and recording or media item. It can filter by station, source or session and reports indexed local copies when recording IDs match. Its publisher schedule rows count matching radio observations only when an explicitly dated station schedule was checked at or after the airing ended. Refresh supported publisher schedules after upgrading to cache dated occurrences. Ambiguous, cancelled, or rescheduled occurrences can be omitted. The count includes confirmed tunes and qualified track listens.
+The retention preview shows journal and derived-view counts before and after the proposed limits. The drilldown groups activity by station and recording or media item. It can filter by station, source or session and reports indexed local copies when recording IDs match. Its publisher schedule rows count matching radio observations only when an explicitly dated station schedule was checked at or after the airing ended. Refresh supported publisher schedules to build a private archive of dated evidence. The archive retains up to 90 days and 2,048 occurrences per publisher schedule cache. Ambiguous, cancelled, or rescheduled occurrences can be omitted. The count includes confirmed tunes and qualified track listens.
 
 ## ASCII video preview
 

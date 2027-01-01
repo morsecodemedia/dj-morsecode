@@ -11,7 +11,7 @@ Start with live-radio lyric verification and timing, then use the findings to gu
 
 ## Radio discovery, catalog, and station reliability
 
-- [ ] **Proposed · Extend locale evidence in station refreshes.** CLI assisted import can review validated language and country suggestions. Add independent language and region decisions to the station refresh workflow when its UI is revisited.
+Station refresh supports separate review of language and country when the publisher supplies evidence.
 
 ## Schedules, DJ Sets, and session programming
 
@@ -61,7 +61,7 @@ The terminal calendar now shows radio schedules, saved YouTube events, and owned
 
 ## History, portability, and recovery
 
-- [ ] **Proposed · Retain more verified historical airings.** Listening drilldown uses unambiguous, post-airing publisher schedule snapshots. Add bounded retention for these snapshots when newer listings replace them.
+Listening drilldown retains dated publisher airing evidence for up to 90 days as schedule listings roll over.
 - [ ] **Proposed · Roll back a multi-component migration.** The component transfers preserve their individual review and consistency checks. Add a reviewed rollback only when the destination still matches the migration's recorded writes.
 
 ## Privacy, performance, diagnostics, and releases

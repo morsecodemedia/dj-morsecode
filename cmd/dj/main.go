@@ -604,17 +604,17 @@ func (m model) footerText() string {
 
 	case controls.ModeEnhancements:
 		if m.SourceMedia.Kind == source.MediaAudiobook {
-			return fmt.Sprintf("ENHANCEMENTS • h chapters • m moments • s speed %g× • esc back", m.spokenSpeed())
+			return fmt.Sprintf("ENHANCEMENTS • v ASCII visualizer (off) • h chapters • m moments • s speed %g× • esc back", m.spokenSpeed())
 		}
 		if m.SourceMedia.Ref.Source.Kind == source.KindPodcast {
-			return fmt.Sprintf("ENHANCEMENTS • p transcript • h chapters • m moments • s speed %g× • esc back", m.spokenSpeed())
+			return fmt.Sprintf("ENHANCEMENTS • v ASCII visualizer (off) • p transcript • h chapters • m moments • s speed %g× • esc back", m.spokenSpeed())
 		}
 
-		return "ENHANCEMENTS • l lyrics • t track context • r related tracks\nb save track • w music search • esc cancel"
+		return "ENHANCEMENTS • v ASCII visualizer (off) • l lyrics • t track context • r related tracks\nb save track • w music search • esc cancel"
 
 	case controls.ModeInfo:
 
-		return "INFO • o observations • h history • s station health\np playback • u sessions • f follow mode\nw why this station • t trends • b saved tracks • d providers • esc cancel"
+		return "INFO • c show calendar • o observations • h history • s station health\np playback • u sessions • f follow mode\nw why this station • t trends • b saved tracks • d providers • esc cancel"
 
 	default:
 
@@ -886,7 +886,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m model) View() string {
 	if m.ASCIIVisualizer != nil {
-		return m.ASCIIVisualizer.View()
+		visual := *m.ASCIIVisualizer
+		visual.enhancements = m.CommandMode == controls.ModeEnhancements
+		return visual.View()
 	}
 	view := m.renderPresentation()
 	if time.Now().Before(m.ShowCalendar.NoticeUntil) {

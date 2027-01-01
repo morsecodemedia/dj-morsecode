@@ -143,6 +143,8 @@ func Resolve(
 	case ModeEnhancements:
 
 		switch key {
+		case "v":
+			return ActionToggleASCIIVisualizer
 		case "w":
 			return ActionTrackBrowserSearch
 		case "h":
@@ -168,6 +170,8 @@ func Resolve(
 	case ModeInfo:
 
 		switch key {
+		case "c":
+			return ActionOpenShowCalendar
 		case "d":
 			return ActionProviderDiagnostics
 		case "t":

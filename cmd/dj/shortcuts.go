@@ -32,6 +32,7 @@ var paletteAliases = map[string]string{
 	"Media queue":          "play next upcoming playlist",
 	"Listening profiles":   "preset preferences settings",
 	"Radio show guide":     "calendar epg lineup schedule",
+	"Show calendar":        "unified agenda broadcast followed shows schedule play schedule",
 	"Followed radio shows": "subscriptions calendar on air",
 	"Provider diagnostics": "connection doctor troubleshooting",
 	"Station health":       "stream failure repair reliability",

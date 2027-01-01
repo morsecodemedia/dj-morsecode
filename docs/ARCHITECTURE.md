@@ -280,7 +280,7 @@ A downloaded episode retains that identity. Downloads use a bounded HTTP transfe
 
 The app stores resume positions after attributed playback samples and seeks after the requested item confirms. Continue Listening projects in-progress podcasts and audiobooks. Saved Moments have their own source item and timestamp. The sleep timer uses wall-clock deadlines or the playing root and chapter boundary. End-of-item timers stop before queue advancement.
 
-Publisher transcripts are fetched on demand and parsed into shared cues. Timed cues can drive search, speaker filtering, seeking, and Saved Moments. Supported timed formats include WebVTT, SRT, Podcast Namespace JSON, HTML with cue timing, media-time TTML with parallel timing, and Podlove XML. Podlove shortcode HTML can supply visible timestamps and speaker names. Reviewed transcript offsets can change at cue boundaries and are tied to the exact enclosure and transcript. Local M4B audiobooks use the embedded chapter list from mpv. Podcasts and audiobooks share a saved playback speed, and music and radio use normal speed.
+Publisher transcripts are fetched on demand and parsed into shared cues. Timed cues can drive search, speaker filtering, seeking, and Saved Moments. Supported timed formats include WebVTT, SRT, Podcast Namespace JSON, HTML with cue timing, media-time TTML with parallel timing, and Podlove XML. Podlove shortcode HTML and Changelog-style Markdown retain speaker names and published timestamps. Markdown turns without timing stay readable in source order. Reviewed transcript offsets can change at cue boundaries and are tied to the exact enclosure and transcript. Local M4B audiobooks use the embedded chapter list from mpv. Podcasts and audiobooks share a saved playback speed, and music and radio use normal speed.
 
 ## Listening History
 
@@ -315,6 +315,8 @@ The projection keeps navigation independent from listening chronology. Session p
 CLI schedule tools use the same cached publisher and imported calendar data as the followed-show calendar. Personal overrides are stored separately from those source listings. Imported audiobook part manifests classify and order sibling audio files at library scan time.
 
 Remote catalog refreshes keep an in-progress checkpoint apart from the completed comparison baseline. A checkpoint is reusable only for the same provider scan revision and prior baseline. The migration manifest groups component-specific exports and reviews. A private destination receipt binds reviewed imports to the source bundle and records progress across component boundaries. Offline migration verifies audio before passing it to the normal download installer, which enforces the destination storage rules.
+
+Reversible migration runs those reviews against a private temporary profile, then records exact destination file changes before installing them under an exclusive profile lock. A durable receipt survives an interrupted apply or rollback. Rollback checks the installed content and file identity before restoration. Saved-track imports carry an ID on their journal rows so undo can remove just those entries while preserving later observations and edits.
 
 The broadcast preflight tests the encoder and can check the destination connection. Armed output uses approved local audio, and the public schedule listing includes only the reviewed public fields. Broadcast credentials can come from the same optional OS store as other provider credentials.
 
@@ -1108,6 +1110,8 @@ Publisher schedules enter through broadcaster adapters and a bounded local cache
 
 Remote music source references identify the originating provider and library. The remote browser and discovery aggregate catalog results, then route album expansion, lyrics, and playback by the saved reference. Provider metadata clients share concurrency limits and publisher cooldowns. Stream transfers use their playback relay paths. Endpoint trend reports use the local observation journal. Opt-in recovery and rotation rules affect a session’s choices while preserving the station catalog. Playback incident exports contain bounded phase and timing data.
 
+Edition browsing pages configured library catalogs under a track limit and shared deadline. It groups remote tracks by source-qualified album ID and local tracks by library and album folder. The playback enrichment store caps retained per-track results so memory for old metadata stays bounded in long sessions.
+
 Release packaging generates a CycloneDX inventory from each compiled Go binary. CI verifies checksums and package smoke tests for each target. The tag workflow verifies the combined checksums, attests archives, inventories, and the checksum manifest, then verifies the signed bundle against each artifact, the release workflow identity, and the source tag before publishing. The archive smoke test compares the packaged inventory with the separately distributed copy.
 
 
@@ -1115,7 +1119,7 @@ Release packaging generates a CycloneDX inventory from each compiled Go binary. 
 
 The radio lyric clock tracks the active stream entry and track. Version selection uses broadcaster metadata, accepted enrichment, and LRCLIB candidates. Provisional plain text is kept in memory. Radio provider requests are canceled when the track changes, and request IDs prevent late responses from populating a later play of the same track.
 
-A continuous playback transition can anchor the clock. Publisher timing can provide an alternate anchor after version checks and station or endpoint calibration. KEXP provides recent playlist airtime. Radio Paradise can supply an estimate when trustworthy duration evidence is available. The clock advances with playback samples, preserves the last playing position across pauses and buffering, and drops its anchor on a discontinuity. A bounded retry can re-establish publisher timing for the same track. The lookup path records match provenance and caches confirmed misses briefly. User-supplied lyric folders and adjacent sidecars provide local inputs. Recording offsets change lyric cue selection while playback retains its normal position.
+A continuous playback transition can anchor the clock. Publisher timing can provide an alternate anchor after version checks and station or endpoint calibration. KEXP and The Current provide recent playlist airtime. The Current adapter reads serialized schedule and playlist data from its public page and scopes lyric timing to the station's direct endpoints. Radio Paradise can supply an estimate when trustworthy duration evidence is available. The clock advances with playback samples, preserves the last playing position across pauses and buffering, and drops its anchor on a discontinuity. A bounded retry can re-establish publisher timing for the same track. The lookup path records match provenance and caches confirmed misses briefly. User-supplied lyric folders and adjacent sidecars provide local inputs. Recording offsets change lyric cue selection while playback retains its normal position.
 
 
 ## Offline and automation workflows

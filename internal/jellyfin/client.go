@@ -135,6 +135,7 @@ type item struct {
 	RunTimeTicks                       int64
 	Genres                             []string
 	ID, Name, Type, Album, AlbumArtist string
+	AlbumID                            string
 	Artists                            []string
 	ProviderIDs                        map[string]string `json:"ProviderIds"`
 	IndexNumber, ParentIndexNumber     int
@@ -196,7 +197,7 @@ func (c *Client) items(entries []item) []source.MediaItem {
 				}
 			}
 		}
-		items = append(items, source.MediaItem{Kind: kind, Title: entry.Name, Artist: artist, Album: entry.Album, AlbumArtist: entry.AlbumArtist,
+		items = append(items, source.MediaItem{Kind: kind, Title: entry.Name, Artist: artist, Album: entry.Album, AlbumArtist: entry.AlbumArtist, AlbumID: entry.AlbumID,
 			RecordingID: recordingID,
 			Duration:    time.Duration(max(0, min(entry.RunTimeTicks, 1000000000000000))) * 100, Genre: strings.Join(entry.Genres, ", "),
 			DiscNumber: entry.ParentIndexNumber, TrackNumber: entry.IndexNumber, Ref: source.ItemRef{

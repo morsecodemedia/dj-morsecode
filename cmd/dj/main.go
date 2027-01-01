@@ -1207,6 +1207,16 @@ func (m model) renderView() string {
 }
 
 func main() {
+	if len(os.Args) == 1 || (os.Args[1] != "help" && os.Args[1] != "--help" && os.Args[1] != "-h") {
+		exclusive := len(os.Args) == 4 && os.Args[1] == "migration-manifest" &&
+			(os.Args[2] == "apply-reversible" || os.Args[2] == "rollback")
+		unlock, err := lockProfileSession(exclusive)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		defer unlock()
+	}
 	if len(os.Args) > 1 {
 		var err error
 		switch os.Args[1] {
@@ -1228,6 +1238,8 @@ func main() {
 			err = reportHistoryDeletionImpact(os.Args[2:], os.Stdin, os.Stdout)
 		case "history-import":
 			err = importFilteredHistory(os.Args[2:], os.Stdin, os.Stdout)
+		case "state-undo-saved-tracks":
+			err = undoPortableSavedTracks(os.Args[2:], os.Stdin, os.Stdout)
 		case "listening-context-export":
 			if len(os.Args) < 3 {
 				stationImportUsage()
@@ -2031,7 +2043,7 @@ Recovery and portability
   dj recovery-preview SNAPSHOT [FILE...]
   dj recovery-restore SNAPSHOT [FILE...]
   dj state-export FILE [--podcast-rules]
-  dj migration-manifest export|preview|apply|resume DIR
+  dj migration-manifest export|preview|apply|resume|apply-reversible|rollback DIR
   dj state-preview FILE [--map FILE]
   dj state-import FILE [--map FILE]
   dj pack-export SET FILE
@@ -2097,7 +2109,7 @@ Programming and listening
   dj station-calendar-import STATION_ID FILE
   dj station-calendar-retire STATION_ID
   dj set-compare FIRST SECOND SEED RFC3339_START
-  dj library-editions local|jellyfin|navidrome QUERY
+  dj library-editions local|jellyfin|navidrome|all QUERY [--library ID]
   dj music-handoff [preview|save|open URL | import FILE | group [NAME [ORDERED_LINKS.txt]]]
   dj audiobook-navigate PART_ID [position DURATION | chapter NUMBER] [--apply]
   dj audiobook-passage [save NAME PART_ID START END | play NAME [--restart]]
@@ -2124,6 +2136,7 @@ Programming and listening
   dj history-retention-preview [STATION_DAYS MEDIA_DAYS TRACK_DAYS]
   dj listening-drilldown FROM TO [station:ID|source:KIND|session:ID]
   dj history-import JOURNAL FROM TO station,media,track
+  dj state-undo-saved-tracks IMPORT_ID
   dj radio-lyric-offset [STATION_ID MILLISECONDS|reset]
   dj lyric-shift [MUSICBRAINZ_RECORDING_ID MILLISECONDS|reset]
   dj lyric-retry ARTIST TITLE

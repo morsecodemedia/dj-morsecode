@@ -359,3 +359,11 @@ func TestParseRealExtendedPlaylist(
 	}
 
 }
+
+func TestParsePlaylistWithBOMAndMalformedEntry(t *testing.T) {
+	input := "\uFEFF#EXTM3U\n#EXTINF:-1,Discard this title\nhttps://fixture.example/bad\x00stream\nhttps://fixture.example/good\n"
+	entries, err := Parse(strings.NewReader(input), source.Source{Kind: source.KindM3U})
+	if err != nil || len(entries) != 1 || entries[0].Ref.URI != "https://fixture.example/good" || entries[0].Ref.Name != "" {
+		t.Fatalf("playlist: %+v, %v", entries, err)
+	}
+}

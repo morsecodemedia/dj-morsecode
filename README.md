@@ -327,6 +327,7 @@ Select **Discovery recap** on Home for stations first heard in the past week, re
 - Press `e` in DJ Set to edit stage durations, energy ranges, and station collections. The builder previews candidate stations. **Discovery variety** in the command palette configures station repeats and selection bias. **Audio leveling** has separate strengths for radio, music, and spoken word.
 - Set `DJ_MORSECODE_MUSIC_ROOTS` to a JSON object such as `{"music":"/Volumes/Media/Music","books":"/Volumes/Media/Books"}`. Keep the library IDs when changing paths. `DJ_MORSECODE_MUSIC_DIR` continues to serve the original library and its existing bookmarks.
 - Use `dj queue-import-m3u8 FILE NAME` or `dj queue-export-m3u8 NAME FILE` to exchange local tracks with another player. **Smart queues** saves rules and previews the resulting queue before replacing upcoming items.
+- Use `dj library-editions all QUERY` to compare releases across local music and configured Jellyfin or Navidrome libraries. Open a single named remote library with `--library ID`.
 - In the station editor, use `g` to set a public schedule URL. The **Radio show guide** reads JSON with `TimeZone` (an IANA name), `UpdatedAt` (RFC 3339), and `Programs` with `Title`, `Description`, `Start`, and `End` (RFC 3339 times). The entry appears in the command palette.
 - In the M3U feed screen, press `Ctrl+E` to switch to a portable catalog. Review it and press `b` to remember the source or `s` to apply selected changes. Run `dj catalog-history` to review recent edits and selectively restore prior values.
 
@@ -335,6 +336,8 @@ Select **Discovery recap** on Home for stations first heard in the past week, re
 Use `dj catalog-export FILE` to export custom stations and edited built-in entries, including their IDs, endpoints, tags, and provenance. Use `dj catalog-import FILE` to review additions and field changes. Identical entries are skipped, and station IDs stay stable when an approved update replaces a local record. Run `dj catalog-undo` to review and undo the most recent catalog change.
 
 Use `dj state-export FILE` to save favorites, pinned intents, Saved Tracks, the upcoming queue, resumable positions, named Music Links, named DJ Sets, hidden stations, Less like this feedback, named queues, Saved Moments, personal DJ Notes, station collections, Music Links collections, and DJ Set recaps. Import previews name conflicts and keeps existing local sets. Existing links keep their local labels when you import a backup. Local audio paths are stored relative to their library. Named roots resolve by library ID and legacy items use `DJ_MORSECODE_MUSIC_DIR`. Entries requiring credential-bearing URLs are omitted. Use `dj state-import FILE [--map FILE]` to review and merge a backup, then restart the app. For podcast subscriptions, use `dj opml-export FILE` and `dj opml-import FILE`. Exports create a private file and require a new filename.
+
+Use the printed import ID with `dj state-undo-saved-tracks IMPORT_ID` to undo newly imported saved tracks while preserving later listening history and edits. The user manual covers destination previews and reversible migrations. [User manual](docs/USER-MANUAL.md)
 
 ## Autonomous Sessions
 

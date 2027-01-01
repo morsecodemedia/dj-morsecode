@@ -32,6 +32,7 @@ var broadcasterAdapters = []broadcasterAdapter{
 	{kutxScheduleURL, isKUTXURL, readKUTXSchedule},
 	{wfmuScheduleURL, isWFMUURL, readWFMUSchedule},
 	{wwozScheduleURL, isWWOZURL, readWWOZSchedule},
+	{theCurrentScheduleURL, isTheCurrentSchedule, readTheCurrentSchedule},
 }
 
 func scheduleAdapter(address string) *broadcasterAdapter {

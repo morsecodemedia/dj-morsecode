@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
@@ -28,12 +29,17 @@ func Parse(
 	var entries []Entry
 	var pendingName, pendingID string
 	var pendingDuration int
+	first := true
 
 	for scanner.Scan() {
 
 		line := strings.TrimSpace(
 			scanner.Text(),
 		)
+		if first {
+			line = strings.TrimSpace(strings.TrimPrefix(line, "\uFEFF"))
+			first = false
+		}
 
 		if line == "" {
 			continue
@@ -56,6 +62,10 @@ func Parse(
 			"#",
 		) {
 
+			continue
+		}
+		if strings.ContainsFunc(line, unicode.IsControl) {
+			pendingName, pendingID, pendingDuration = "", "", 0
 			continue
 		}
 

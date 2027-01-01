@@ -5,10 +5,14 @@ import (
 	"time"
 )
 
+const enrichmentStoreLimit = 512
+
 type EnrichmentStore struct {
 	mu sync.RWMutex
 
 	matches map[string]EnrichmentMatch
+	order   []string
+	next    int
 }
 
 func NewEnrichmentStore() *EnrichmentStore {
@@ -54,6 +58,15 @@ func (s *EnrichmentStore) Put(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if _, exists := s.matches[key]; !exists {
+		if len(s.order) == enrichmentStoreLimit {
+			delete(s.matches, s.order[s.next])
+			s.order[s.next] = key
+			s.next = (s.next + 1) % enrichmentStoreLimit
+		} else {
+			s.order = append(s.order, key)
+		}
+	}
 	s.matches[key] = match
 
 }

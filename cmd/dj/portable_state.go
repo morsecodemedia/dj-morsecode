@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"crypto/rand"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -163,6 +164,7 @@ func portableItem(item source.MediaItem) source.MediaItem {
 			return source.MediaItem{}
 		}
 		item.Ref.Source.URI, item.Ref.URI = "", ""
+		item.TranscriptURL, item.TranscriptType, item.ChaptersURL = "", "", ""
 		clear(item.TranscriptAlternates[:])
 	case source.KindNavidrome, source.KindJellyfin, source.KindPodcast, source.KindYouTube:
 		if item.Ref.Source.Kind == source.KindYouTube {
@@ -212,7 +214,7 @@ func portableYouTubeQuery(address *url.URL) bool {
 		return false
 	}
 	params := address.Query()
-	return address.Path == "/watch" && len(params) == 1 && len(params["v"]) == 1 && params.Get("v") != ""
+	return address.Path == "/watch" && len(params) == 1 && len(params["v"]) == 1 && agendaVideoID.MatchString(params.Get("v"))
 }
 
 func restorePortableItem(item source.MediaItem, root string) source.MediaItem {
@@ -331,11 +333,7 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 		return err
 	}
 	for index, track := range state.Saved {
-		state.Saved[index].Media = restore(track.Media)
-		state.Saved[index].Alternates = portableSavedCopies(track.Alternates, restore)
-		if !state.Saved[index].Media.Valid() && len(state.Saved[index].Alternates) > 0 {
-			state.Saved[index].Media, state.Saved[index].Alternates = state.Saved[index].Alternates[0], state.Saved[index].Alternates[1:]
-		}
+		state.Saved[index] = restoreSavedTrack(track, restore)
 	}
 	var upcoming []source.MediaItem
 	existingCounts := make(map[string]int)
@@ -428,12 +426,16 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 			}
 		}
 	}
-	for _, track := range state.Saved {
-		if strings.TrimSpace(track.Title) != "" && !sink.IsTrackSaved(track.Artist, track.Title) {
-			if err := sink.SaveTrack(track); err != nil {
-				return err
-			}
+	if len(state.Saved) > 0 {
+		id := rand.Text()
+		if _, err := fmt.Fprintf(out, "Saved-track import ID %s. Use dj state-undo-saved-tracks %s to review undo.\n", id, id); err != nil {
+			return err
 		}
+		count, err := sink.ImportSavedTracks(id, state.Saved)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Imported %d saved tracks.\n", count)
 	}
 	if len(upcoming) > 0 {
 		if err := withStateLock(queuePath, func() error {
@@ -490,8 +492,48 @@ func importState(path string, input io.Reader, out io.Writer, mappingPath ...str
 	return err
 }
 
-func confirmTransfer(input io.Reader, out io.Writer) (bool, error) {
-	fmt.Fprintln(out, "Type yes to merge or press Enter to cancel.")
+func restoreSavedTrack(track observation.SavedTrack, restore func(source.MediaItem) source.MediaItem) observation.SavedTrack {
+	track.Media = restore(track.Media)
+	track.Alternates = portableSavedCopies(track.Alternates, restore)
+	if !track.Media.Valid() && len(track.Alternates) > 0 {
+		track.Media, track.Alternates = track.Alternates[0], track.Alternates[1:]
+	}
+	return track
+}
+
+func undoPortableSavedTracks(args []string, input io.Reader, out io.Writer) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: dj state-undo-saved-tracks IMPORT_ID")
+	}
+	sink := observation.OpenUserListeningSink()
+	if err := sink.Err(); err != nil {
+		return err
+	}
+	plan, err := sink.PreviewSavedTrackImportUndo(args[0])
+	if err != nil {
+		return err
+	}
+	if plan.Count == 0 {
+		_, err := fmt.Fprintln(out, "No saved-track import entries match that ID.")
+		return err
+	}
+	fmt.Fprintf(out, "Review removal of %d saved-track import entries. Later changes and listening history are preserved.\n", plan.Count)
+	if approved, err := confirmTransfer(input, out, "undo the saved-track import"); err != nil || !approved {
+		return err
+	}
+	if err := sink.ApplyDeletion(plan); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, "Saved-track import undone.")
+	return err
+}
+
+func confirmTransfer(input io.Reader, out io.Writer, action ...string) (bool, error) {
+	verb := "merge"
+	if len(action) > 0 {
+		verb = action[0]
+	}
+	fmt.Fprintf(out, "Type yes to %s or press Enter to cancel.\n", verb)
 	scanner := bufio.NewScanner(input)
 	if !scanner.Scan() {
 		return false, scanner.Err()

@@ -653,6 +653,22 @@ var builtinStations = []Station{
 	// 	},
 	// 	Energy: 3,
 	// },
+	{
+		ID: "the-current", Name: "The Current", Genre: "Eclectic", Energy: 3,
+		StreamURL:   "https://current.stream.publicradio.org/current.mp3",
+		BackupURLs:  []string{"https://current.stream.publicradio.org/current.aac"},
+		Homepage:    "https://www.thecurrent.org/",
+		ScheduleURL: "https://www.thecurrent.org/schedule/the-current",
+		Language:    "en",
+		Region:      "US",
+		Tags:        []string{"adult alternative", "indie", "local music"},
+		Moods:       []string{"curious", "varied"},
+		Contexts:    []string{"discovery", "casual"},
+		EndpointMetadata: map[string]EndpointMetadata{
+			"https://current.stream.publicradio.org/current.mp3": {Codec: "mp3"},
+			"https://current.stream.publicradio.org/current.aac": {Codec: "aac"},
+		},
+	},
 }
 
 func Find(id string) (*Station, bool) {

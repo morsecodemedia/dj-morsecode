@@ -78,6 +78,7 @@ type catalogEntry struct {
 	Genre                          string
 	ID, Name, Artist, Album, Title string
 	MusicBrainzID, MediaType       string
+	AlbumID, DisplayAlbumArtist    string
 	DiscNumber                     int
 	Track                          int
 }
@@ -145,7 +146,7 @@ func (c *Client) items(entries []catalogEntry, kind source.MediaKind) []source.M
 		}
 		items = append(items, source.MediaItem{Kind: kind, Artist: entry.Artist, Title: name, Album: entry.Album, Genre: entry.Genre, Duration: time.Duration(max(0, min(entry.Duration, 100000000))) * time.Second, DiscNumber: entry.DiscNumber, TrackNumber: entry.Track, Ref: source.ItemRef{
 			Source: source.Source{Kind: source.KindNavidrome, ID: c.libraryID, URI: c.base}, ID: entry.ID, Name: name,
-		}, RecordingID: recordingID})
+		}, RecordingID: recordingID, AlbumID: entry.AlbumID, AlbumArtist: entry.DisplayAlbumArtist})
 	}
 	return items
 }

@@ -58,7 +58,7 @@ func copyMigrationFile(dir, name string, destination io.Writer) (migrationArtifa
 
 func migrationManifestCLI(args []string, out io.Writer) error {
 	if len(args) != 2 {
-		return fmt.Errorf("use migration-manifest export|preview|apply|resume BUNDLE_DIR")
+		return fmt.Errorf("use migration-manifest export|preview|apply|resume|apply-reversible|rollback BUNDLE_DIR")
 	}
 	dir := args[1]
 	manifestPath := filepath.Join(dir, "manifest.json")
@@ -95,12 +95,25 @@ func migrationManifestCLI(args []string, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintln(out, "Migration manifest saved for catalog, state, calibration, editions, and subscriptions.")
-	case "apply", "resume":
+	case "apply-reversible", "rollback":
+		return reversibleMigrationCLI(args[0], dir, os.Stdin, out)
+	case "apply", "resume", "_review-reversible":
 		root, err := appConfigPath(".")
 		if err != nil {
 			return err
 		}
-		return runMigrationApplication(args[0], dir, root, os.Stdin, out, migrationImports())
+		mode := args[0]
+		imports := migrationImports()
+		if mode == "_review-reversible" {
+			if os.Getenv(reversibleMigrationStageEnv) != root {
+				return fmt.Errorf("reversible review requires a temporary profile prepared by apply-reversible")
+			}
+			mode = "apply"
+			imports[1] = func(_ string, in io.Reader, out io.Writer) error {
+				return reviewReversiblePortableState(root, in, out)
+			}
+		}
+		return runMigrationApplication(mode, dir, root, os.Stdin, out, imports)
 	case "preview":
 		manifest, err := readMigrationManifest(dir)
 		if err != nil {
@@ -122,7 +135,7 @@ func migrationManifestCLI(args []string, out io.Writer) error {
 			}
 		}
 	default:
-		return fmt.Errorf("choose export, preview, apply, or resume")
+		return fmt.Errorf("choose export, preview, apply, resume, apply-reversible, or rollback")
 	}
 	fmt.Fprintln(out, "Credentials, raw listening history, and offline audio are managed separately.")
 	return nil

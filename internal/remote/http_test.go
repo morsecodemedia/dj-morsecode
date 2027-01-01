@@ -1,11 +1,14 @@
 package remote
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -114,5 +117,59 @@ func TestDirectRadioRelayRejectsRestrictedDestinationsAndPlaylists(t *testing.T)
 		!isDirectRadioContentType("audio/aac") ||
 		!isDirectRadioContentType("application/ogg") {
 		t.Fatal("unexpected direct audio MIME policy")
+	}
+}
+
+func TestMetadataRedirectBudgetAndRequestCancellation(t *testing.T) {
+	var redirects atomic.Int32
+	received := make(chan struct{})
+	released := make(chan struct{})
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" {
+			close(received)
+			<-r.Context().Done()
+			close(released)
+			return
+		}
+		redirects.Add(1)
+		http.Redirect(w, r, "/redirect", http.StatusFound)
+	}))
+	defer origin.Close()
+	client := Client(2*time.Second, origin.URL)
+	defer client.CloseIdleConnections()
+	if response, err := client.Get(origin.URL + "/redirect"); err == nil {
+		response.Body.Close()
+		t.Fatal("redirect loop was accepted")
+	}
+	if count := redirects.Load(); count != 5 {
+		t.Fatalf("expected five bounded redirect requests, got %d", count)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, origin.URL+"/slow", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		resp, err := client.Do(req)
+		if resp != nil {
+			resp.Body.Close()
+		}
+		result <- err
+	}()
+	select {
+	case <-received:
+	case <-time.After(time.Second):
+		t.Fatal("metadata request did not reach the fixture")
+	}
+	cancel()
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Fatalf("unexpected cancellation: %v", err)
+	}
+	select {
+	case <-released:
+	case <-time.After(time.Second):
+		t.Fatal("publisher request did not release after cancellation")
 	}
 }

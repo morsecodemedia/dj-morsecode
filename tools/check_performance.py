@@ -9,6 +9,8 @@ BUDGETS = {
     "PlaybackSnapshot": (15_000_000, 128_000),
     "HistoryProjection100K": (500_000_000, 75_000_000),
     "LibrarySearch": (500_000_000, 8_000_000),
+    "EnrichmentSession": (100_000_000, 4_000_000),
+    "RadioLyricLookup": (5_000_000, 128_000),
 }
 
 

@@ -13,7 +13,7 @@ func showAgendaNext(args []string, out io.Writer, now time.Time) error {
 	}
 	foundUpcoming := false
 	for _, row := range rows {
-		if row.Cancelled || !row.End.After(now) {
+		if row.Cancelled || row.VideoStatus == "unavailable" || row.VideoStatus == "ended" || !row.End.After(now) && !calendarOnAir(row, now) {
 			continue
 		}
 		if row.Start.After(now) {

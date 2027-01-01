@@ -51,6 +51,9 @@ func (m model) updateKey(
 		return m.updateDJSchedule(key)
 	}
 	if m.ShowCalendar.Open {
+		if m.ShowCalendar.Agenda != nil {
+			return m.updateUnifiedCalendar(msg, time.Now())
+		}
 		return m.updateShowCalendar(key)
 	}
 	if m.AudiobookParts.Open {

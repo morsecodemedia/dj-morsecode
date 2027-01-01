@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -13,6 +14,8 @@ type scheduleLineupReview struct {
 	Plan   playScheduleState
 	Index  int
 	Status string
+	Active bool
+	Before map[int]bool
 }
 
 func (m model) startPlaySchedule(now time.Time) model {
@@ -35,13 +38,34 @@ func (m model) activatePlaySchedule(plan playScheduleState) model {
 }
 
 func (m model) openScheduleLineup(now time.Time) model {
-	plan, err := m.preparePlaySchedule(now)
-	if err != nil {
-		m.ShowCalendar.Status = err.Error()
-		return m
+	plan := m.PlaySchedule
+	if m.ShowCalendar.Agenda != nil && plan.Enabled {
+		plan.Slots = slices.Clone(plan.Slots)
+		plan.Skipped = maps.Clone(plan.Skipped)
+	} else {
+		var err error
+		plan, err = m.preparePlaySchedule(now)
+		if err != nil {
+			m.ShowCalendar.Status = err.Error()
+			return m
+		}
 	}
-	plan.Skipped = make(map[int]bool)
-	m.ShowCalendar.Lineup = &scheduleLineupReview{Plan: plan}
+	if plan.Skipped == nil {
+		plan.Skipped = make(map[int]bool)
+	}
+	review := &scheduleLineupReview{Plan: plan}
+	if m.ShowCalendar.Agenda != nil && plan.Enabled {
+		review.Active, review.Before = true, maps.Clone(plan.Skipped)
+	}
+	if v := m.ShowCalendar.Agenda; v != nil {
+		id := v.selected().ID
+		if id != "" {
+			if i := slices.IndexFunc(plan.Slots, func(slot scheduledListen) bool { return slot.AiringID == id }); i >= 0 {
+				review.Index = i
+			}
+		}
+	}
+	m.ShowCalendar.Lineup = review
 	return m
 }
 
@@ -71,6 +95,21 @@ func (m model) updateScheduleLineup(key string, now time.Time) (tea.Model, tea.C
 		if len(review.Plan.Slots) == len(review.Plan.Skipped) {
 			review.Status = "Include at least one upcoming or active slot."
 			return m, nil
+		}
+		if review.Active {
+			current := m.PlaySchedule
+			sameSlot := func(a, b scheduledListen) bool {
+				return scheduleResumeKey(a) == scheduleResumeKey(b) && a.Start.Equal(b.Start) && a.End.Equal(b.End)
+			}
+			if !current.Enabled || !current.Until.Equal(review.Plan.Until) ||
+				!maps.Equal(current.Skipped, review.Before) || !slices.EqualFunc(current.Slots, review.Plan.Slots, sameSlot) {
+				review.Status = "The lineup changed while open. Close and reopen it to review the latest slots."
+				return m, nil
+			}
+			m.PlaySchedule.Skipped = review.Plan.Skipped
+			m.ShowCalendar.Lineup = nil
+			m.ShowCalendar.Status = "Play Schedule lineup updated."
+			return m.updateScheduleResume(), nil
 		}
 		m = m.finishBlindStation()
 		m = m.activatePlaySchedule(review.Plan)

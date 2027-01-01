@@ -742,7 +742,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m, libraryUpdate := m.watchLocalLibrary(time.Time(msg))
 		m, outputUpdate := m.watchPlaybackOutput(time.Time(msg))
-		return m, tea.Batch(m.samplePlayback(), reminder, blindMusic, libraryUpdate, outputUpdate)
+		var agenda tea.Cmd
+		if view := m.ShowCalendar.Agenda; view != nil && strings.TrimSpace(os.Getenv(agendaVideoKeyEnv)) != "" &&
+			time.Time(msg).Sub(view.videoCheck) >= agendaVideoRefreshInterval {
+			m, agenda = m.loadUnifiedCalendar(false, "", time.Time(msg))
+		}
+		return m, tea.Batch(m.samplePlayback(), reminder, blindMusic, libraryUpdate, outputUpdate, agenda)
+	case unifiedCalendarLoaded:
+		return m.receiveUnifiedCalendar(msg), nil
+	case calendarActionResult:
+		if view := m.ShowCalendar.Agenda; view != nil {
+			if msg.err != nil {
+				view.status = "Calendar action did not complete."
+			} else if msg.reload {
+				return m.loadUnifiedCalendar(false, "", time.Now())
+			} else {
+				view.status = msg.status
+			}
+		}
+		return m, nil
 	case blindRemoteMusicResult:
 		return m.receiveBlindRemoteMusic(msg), nil
 	case playbackOutputResult:
@@ -818,7 +836,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case smartQueueResult:
 		return m.receiveSmartQueue(msg), nil
 	case showCalendarResult:
-		return m.receiveShowCalendar(msg), nil
+		m = m.receiveShowCalendar(msg)
+		if view := m.ShowCalendar.Agenda; view != nil && !view.loading && msg.Request == m.ShowCalendar.Request {
+			return m.loadUnifiedCalendar(false, "", time.Now())
+		}
+		return m, nil
 	case followedRadioScheduleMsg:
 		return m.receiveFollowedRadioShow(msg), nil
 	case scheduleResult:
@@ -902,6 +924,9 @@ func (m model) renderPresentation() string {
 		return m.renderDJSchedule()
 	}
 	if m.ShowCalendar.Open {
+		if m.ShowCalendar.Agenda != nil {
+			return m.renderUnifiedCalendar(time.Now())
+		}
 		return m.renderShowCalendar()
 	}
 	if m.AudiobookParts.Open {
@@ -1578,7 +1603,11 @@ func main() {
 		case "agenda-alerts":
 			err = agendaAlerts(os.Args[2:], os.Stdout, time.Now())
 		case "agenda-youtube":
-			err = manageAgendaYouTube(os.Args[2:], os.Stdin, os.Stdout)
+			if len(os.Args) == 3 && os.Args[2] == "refresh" {
+				err = refreshAgendaYouTube(time.Now())
+			} else {
+				err = manageAgendaYouTube(os.Args[2:], os.Stdin, os.Stdout)
+			}
 		case "broadcast-rehearse-live":
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			err = rehearseLiveRundown(ctx, os.Args[2:], os.Stdin, os.Stdout)
@@ -2141,6 +2170,7 @@ Programming and listening
   dj blind-blocks [preview | add FILE.json | remove NUMBER]
   dj agenda-youtube save URL START END TITLE [HOST]
   dj agenda-youtube open|remove VIDEO_ID
+  dj agenda-youtube refresh
   dj show-agenda-export FILE.ics [DATE [day|week|month [radio|youtube|broadcast]]] [--series SERIES]
   dj broadcast-plan NAME RFC3339 RUNDOWN.json
   dj broadcast-arm NAME DESTINATION.json [--weekly ZONE COUNT]

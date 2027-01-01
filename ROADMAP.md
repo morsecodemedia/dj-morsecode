@@ -27,13 +27,9 @@ Build a separate broadcast workflow that reuses DJ Sets, queues, and scheduling 
 
 ## Unified show calendar
 
-Extend the existing followed-show calendar so listeners can see external programming and their own broadcast schedule in one place. Start with radio listings, saved YouTube Live links with user-entered times, and locally scheduled broadcasts.
+The terminal calendar now shows radio schedules, saved YouTube events, and owned broadcasts in day, week, and month views. It includes filters, station playback, reviewed Play Schedule controls, and broadcast draft, armed occurrence, rehearsal, and live actions.
 
-- [ ] **Proposed · Browse all shows in a single calendar.** Extend the CLI day, week, and month agenda to the terminal UI. Show what is on air and what starts next, with station, host, followed-show, and source filters.
-- [ ] **Proposed · Link station schedule details to playback.** The CLI can refresh selected publishers and show program details and followed status. Add a direct tune action in the calendar UI pass.
-- [ ] **Depends on approved metadata access · Refresh YouTube event times automatically.** The official `videos.list` route supports public video IDs and returns scheduled and actual times through `liveStreamingDetails`. Validate access with an approved project before building automatic updates or channel subscriptions. Handle missing videos as unavailable unless the source confirms cancellation. Keep manually entered events usable on their own. [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) · [Video metadata](https://developers.google.com/youtube/data/reference/rest/v3/videos#liveStreamingDetails)
-- [ ] **Proposed · Manage your broadcast schedule from the calendar.** Add in-calendar editing for rundown drafts and armed broadcasts, and open rehearsal and live controls from the event.
-- [ ] **Proposed · Bring the reviewed Play Schedule lineup into the unified agenda.** The CLI can show what is on now and offer an explicit browser handoff for a saved YouTube event. Add playback and lineup controls to the calendar UI pass.
+- [ ] **Needs a YouTube Data API project · Verify public live metadata against real events.** Saved video IDs can refresh through `videos.list` with a configured API key. Fixtures cover rescheduled, live, ended, and unavailable responses, and manually saved times remain usable offline. Verify real upcoming, changing, and ended events from an enabled project. [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) · [Video metadata](https://developers.google.com/youtube/data/reference/rest/v3/videos#liveStreamingDetails)
 
 ## DJ Notes, credits, and music discovery
 

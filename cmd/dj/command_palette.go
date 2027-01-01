@@ -26,6 +26,7 @@ type commandPalette struct {
 
 func (m model) paletteCommands() []paletteCommand {
 	commands := []paletteCommand{
+		{Label: "Show calendar", Shortcut: "i c", Action: controls.ActionOpenShowCalendar},
 		{Label: "Listening reports"},
 		{Label: "Listening history", Shortcut: "i h", Action: controls.ActionOpenHistory},
 		{Label: "Catalog maintenance"},
@@ -35,8 +36,7 @@ func (m model) paletteCommands() []paletteCommand {
 		{Label: "Keyboard help", Shortcut: "?"},
 		{Label: "Customize Home", Shortcut: "H"},
 		{Label: "Audio leveling"},
-		{Label: "ASCII visualizer"},
-		{Label: "Show calendar"},
+		{Label: "ASCII visualizer", Shortcut: "e v", Action: controls.ActionToggleASCIIVisualizer},
 		{Label: "Radio show guide"},
 		{Label: "Followed radio shows"},
 		{Label: "DJ schedule"},
@@ -152,17 +152,11 @@ func (m model) updatePalette(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if command.Label == "DJ schedule" {
 			return m.openDJSchedule(), nil
 		}
-		if command.Label == "Show calendar" {
-			return m.openShowCalendar()
-		}
 		if command.Label == "Followed radio shows" {
 			return m.openFollowedRadioShows()
 		}
 		if command.Label == "Radio show guide" {
 			return m.openRadioShowGuide()
-		}
-		if command.Label == "ASCII visualizer" {
-			return m.openASCIIVisualizer()
 		}
 		if command.Label == "Audio leveling" {
 			m.AudioLevelOpen = true

@@ -82,4 +82,6 @@ const (
 	ActionOpenMusicLinks
 	ActionTrackBrowserSearch
 	ActionResumeRadioInterlude
+	ActionOpenShowCalendar
+	ActionToggleASCIIVisualizer
 )

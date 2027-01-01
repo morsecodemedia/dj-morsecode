@@ -35,6 +35,7 @@ type asciiVideoTick struct{ playlist *asciiPlaylist }
 type asciiVideoModel struct {
 	playlist                *asciiPlaylist
 	embedded                bool
+	enhancements            bool
 	width, height           int
 	paused, ended, received bool
 	frame                   asciiFrame
@@ -198,7 +199,7 @@ func (m asciiVideoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "left":
 			m = m.stepAnimation(-1)
 		case "l":
-			if m.playlist != nil {
+			if m.playlist != nil && len(m.playlist.paths) > 0 {
 				m.playlist.loop = !m.playlist.loop
 				if m.ended && m.playlist.loop {
 					m = m.stepAnimation(0)
@@ -264,10 +265,10 @@ func (m asciiVideoModel) View() string {
 			status += " · b blocks · c mono"
 		}
 	}
-	if p := m.playlist; p != nil {
-		if m.embedded {
-			status = strings.ReplaceAll(status, "q quit", "Esc back")
-		}
+	if m.embedded {
+		status = "e enhancements · " + strings.ReplaceAll(status, "q quit", "Esc back")
+	}
+	if p := m.playlist; p != nil && len(p.paths) > 0 {
 		if len(p.paths) > 1 {
 			status += fmt.Sprintf(" · %d/%d · n next", p.index+1, len(p.paths))
 		}
@@ -283,6 +284,9 @@ func (m asciiVideoModel) View() string {
 				status += " · s song sync off"
 			}
 		}
+	}
+	if m.enhancements {
+		status = "ENHANCEMENTS · v turn ASCII visualizer off · Esc back"
 	}
 	if m.width < len([]rune(status)) {
 		status = string([]rune(status)[:max(0, m.width)])

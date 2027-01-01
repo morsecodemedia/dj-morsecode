@@ -251,6 +251,13 @@ func (m model) applyControlAction(
 		m.FollowMode = !m.FollowMode
 		return m.leaveCommandMode(), nil
 
+	case controls.ActionOpenShowCalendar:
+		return m.openShowCalendar()
+	case controls.ActionToggleASCIIVisualizer:
+		if m.ASCIIVisualizer != nil {
+			return m.closeASCIIVisualizer(), nil
+		}
+		return m.openASCIIVisualizer()
 	case controls.ActionToggleLyrics:
 
 		m.LyricsVisible =

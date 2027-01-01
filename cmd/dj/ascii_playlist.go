@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/morsecodemedia/dj-morsecode/internal/controls"
 	"github.com/morsecodemedia/dj-morsecode/internal/source"
 )
 
@@ -49,7 +50,7 @@ func (m asciiVideoModel) selectAnimation(index int) asciiVideoModel {
 
 func (m asciiVideoModel) stepAnimation(step int) asciiVideoModel {
 	p := m.playlist
-	if p == nil {
+	if p == nil || len(p.paths) == 0 {
 		return m
 	}
 	p.failures = 0
@@ -148,37 +149,59 @@ func (m model) animationSongKey(isRadio bool, trackID, artist, title string) str
 
 func (m model) openASCIIVisualizer() (tea.Model, tea.Cmd) {
 	path := os.Getenv("DJ_MORSECODE_ANIMATIONS_DIR")
-	if path == "" {
-		m.PlaybackStatus = "Set DJ_MORSECODE_ANIMATIONS_DIR to a local animation folder."
-		return m, nil
-	}
-	paths, err := localAnimationPaths(path)
-	if err != nil {
-		m.PlaybackStatus = safeDiagnostic(err.Error())
-		return m, nil
-	}
 	support := asciiTerminalColor(os.Getenv("TERM"), os.Getenv("COLORTERM"))
 	visual := asciiVideoModel{width: m.Width, height: m.Height, colorSupport: support, colorMode: support, embedded: true,
-		playlist: &asciiPlaylist{ctx: context.Background(), paths: paths, loop: true, onSongChange: true,
-			song: m.animationSongKey(m.CurrentStationID != "", m.LastTrack, m.Song.Artist, m.Song.Title)}}
-	visual = visual.selectAnimation(0)
+		playlist: &asciiPlaylist{ctx: context.Background()}}
+	if path == "" {
+		visual.frame = asciiDemoFrame(0)
+	} else {
+		paths, err := localAnimationPaths(path)
+		if err != nil {
+			m.PlaybackStatus = safeDiagnostic(err.Error())
+			return m.leaveCommandMode(), nil
+		}
+		visual.playlist.paths = paths
+		visual.playlist.loop, visual.playlist.onSongChange = true, true
+		visual.playlist.song = m.animationSongKey(m.CurrentStationID != "", m.LastTrack, m.Song.Artist, m.Song.Title)
+		visual = visual.selectAnimation(0)
+	}
 	m.ASCIIVisualizer = &visual
-	return m, visual.Init()
+	return m.leaveCommandMode(), visual.Init()
+}
+
+func (m model) closeASCIIVisualizer() model {
+	m.ASCIIVisualizer.playlist.stop()
+	m.ASCIIVisualizer = nil
+	return m.leaveCommandMode()
 }
 
 func (m model) updateASCIIVisualizer(msg tea.Msg) (tea.Model, tea.Cmd) {
 	view := m.ASCIIVisualizer
 	if key, ok := msg.(tea.KeyMsg); ok {
+		if m.CommandMode == controls.ModeEnhancements {
+			switch key.String() {
+			case "v":
+				return m.applyControlAction(controls.ActionToggleASCIIVisualizer)
+			case "e", "esc":
+				return m.leaveCommandMode(), nil
+			case "q", "ctrl+c":
+			default:
+				return m, nil
+			}
+		}
 		switch key.String() {
+		case "e":
+			return m.enterCommandMode(controls.ModeEnhancements), nil
 		case "q", "esc", "ctrl+c":
-			view.playlist.stop()
-			m.ASCIIVisualizer = nil
+			m = m.closeASCIIVisualizer()
 			if key.String() == "ctrl+c" {
 				return m, tea.Quit
 			}
 			return m, nil
 		case "s":
-			view.playlist.onSongChange = !view.playlist.onSongChange
+			if len(view.playlist.paths) > 0 {
+				view.playlist.onSongChange = !view.playlist.onSongChange
+			}
 			return m, nil
 		}
 	}
